@@ -1,165 +1,175 @@
 # Personal Money Console
 
-**Personal Money Console** is a privacy-focused desktop application for managing personal finances, inspired by the Japanese Kakeibo method. It is designed to run locally, keep financial information under the user's control, and remain useful without an Internet connection.
+**Personal Money Console** es una aplicación de escritorio para la gestión de finanzas personales, inspirada en el método japonés Kakeibo. Su objetivo es permitir que cada persona registre, organice, revise y comprenda sus hábitos financieros, manteniendo el control de sus datos en un entorno local y privado.
 
-> **Project status:** Planning / initial development  
-> **Target platform:** Windows desktop (initial target)  
-> **Primary language:** Python  
-> **Database:** Local PostgreSQL instance
-
----
-
-## 1. Project vision
-
-Build a practical personal finance workspace that helps users record, organize, review, and understand their money habits. The application will combine everyday financial management tools with the reflective approach of Kakeibo: not only tracking how much money is spent, but also encouraging conscious decisions about spending and saving.
-
-The project is intended as a personal software-development and portfolio project. Its initial scope is local desktop use; commercial distribution is not part of the current plan.
-
-## 2. Guiding principles
-
-- **Privacy first:** financial information stays in the user's local environment.
-- **Offline-first:** core features must work without an Internet connection.
-- **User control:** transactions and financial records are entered and managed explicitly by the user.
-- **Accuracy:** financial calculations must use decimal arithmetic rather than binary floating-point arithmetic.
-- **Maintainability:** use clear architectural boundaries, automated tests, migrations, and technical documentation.
-- **Incremental development:** implement and validate the product in small, reviewable phases.
-
-## 3. Scope and main features
-
-The following modules describe the intended product scope. They are a roadmap, not a claim that these features have already been implemented.
-
-### 3.1 Dashboard
-
-- Monthly overview of income, expenses, and savings.
-- Summary of budgets and savings goals.
-- Basic indicators and trends for the selected period.
-
-### 3.2 Income and expense records
-
-- Manually register income and expenses.
-- Store date, amount, currency, category, description, and relevant notes.
-- Edit, delete, search, filter, and review records.
-
-### 3.3 Categories and Kakeibo method
-
-Use the four traditional Kakeibo spending groups as the initial classification model:
-
-- **Survival:** essential needs and everyday necessities.
-- **Optional:** non-essential purchases and discretionary spending.
-- **Culture:** learning, books, events, and cultural activities.
-- **Extra:** unexpected, occasional, or exceptional expenses.
-
-Categories should be configurable while preserving the relationship with the four initial groups. The exact category model will be documented during database design.
-
-### 3.4 Budgets
-
-- Define monthly budgets.
-- Set spending limits by category or group.
-- Compare planned amounts with actual spending.
-
-### 3.5 Savings and financial goals
-
-- Create savings goals with target amounts and dates.
-- Record contributions and withdrawals where appropriate.
-- Track progress toward each goal.
-
-### 3.6 Reports and analysis
-
-- Review income and expenses over time.
-- Compare months and categories.
-- Visualize trends and spending distribution.
-- Export selected information for personal analysis and backup.
-
-### 3.7 Kakeibo monthly reflection
-
-Provide a monthly review to help the user reflect on questions such as:
-
-- How much money was available?
-- How much was spent and saved?
-- Which expenses were necessary or avoidable?
-- What went well, and what could be improved next month?
-
-### 3.8 Financial tools: CLP, USD, and UF
-
-An optional module will support currency and unit-of-account calculations involving:
-
-- Chilean peso (CLP).
-- United States dollar (USD).
-- Chilean Unidad de Fomento (UF).
-
-The module may provide conversions, historical reference values, and simple financial simulations. It must not become a dependency for the core application.
-
-Exchange-value handling principles:
-
-- Refreshing external values is voluntary and initiated by the user; no background polling.
-- Values used by the application are stored locally.
-- Each imported value should retain its source, effective date, and retrieval date.
-- Users may enter values manually when they prefer not to connect to an external source.
-- Historical calculations must retain the rate or reference value used at the time of calculation.
-- A reliable Chilean source will be selected and documented before implementing online updates.
+> **Estado del proyecto:** planificación y desarrollo inicial  
+> **Plataforma objetivo inicial:** Windows  
+> **Lenguaje principal:** Python  
+> **Interfaz de escritorio:** PySide6  
+> **Base de datos:** PostgreSQL local
 
 ---
 
-## 4. Privacy and connectivity
+## 1. Visión del proyecto
 
-The application is designed to avoid unnecessary external dependencies.
+Desarrollar una aplicación de escritorio funcional que facilite la administración de las finanzas personales mediante herramientas de registro, planificación, análisis y seguimiento.
 
-**Out of scope for the initial project:**
+El proyecto toma como referencia la filosofía Kakeibo: no se trata solamente de registrar cuánto dinero se gasta, sino también de promover decisiones financieras conscientes, identificar hábitos de consumo y establecer objetivos de ahorro.
 
-- Cloud accounts or cloud synchronization.
-- External authentication providers.
-- Direct bank-account connections or automatic bank transactions.
-- Advertising, analytics, or telemetry.
-- Mandatory online services.
-- Automatic background retrieval of exchange rates.
+Personal Money Console es, en esta etapa, un proyecto personal de aprendizaje y portafolio profesional. Su uso inicial será local. La comercialización o distribución pública no forma parte del alcance actual.
 
-Internet access may be used by the optional exchange-value module only after an explicit user action. The main finance-management workflow must continue to work offline.
+## 2. Principios del proyecto
 
-Local operation does not remove the need to protect the computer, PostgreSQL credentials, and backups. Backup and restore procedures will be designed and documented as part of the project.
+- **Privacidad:** la información financiera debe permanecer bajo el control del usuario y almacenarse localmente.
+- **Funcionamiento sin conexión:** las funcionalidades principales deben operar sin necesitar Internet.
+- **Control manual:** el usuario decide qué información registra y cuándo la modifica.
+- **Precisión financiera:** los cálculos monetarios deben utilizar tipos de datos decimales, evitando errores propios de la aritmética de punto flotante.
+- **Mantenibilidad:** el código debe organizarse mediante responsabilidades claras, pruebas automatizadas y documentación técnica.
+- **Desarrollo incremental:** cada etapa debe implementarse, probarse y revisarse antes de avanzar.
 
-## 5. Proposed technology stack
+## 3. Alcance y funcionalidades previstas
 
-| Area | Technology | Purpose |
+Los siguientes módulos representan el alcance proyectado del producto. Son objetivos de desarrollo y no funcionalidades que ya estén implementadas.
+
+### 3.1 Panel principal
+
+- Resumen de ingresos, gastos y ahorro del período seleccionado.
+- Estado de presupuestos y objetivos de ahorro.
+- Indicadores financieros y evolución mensual.
+- Acceso rápido a las principales funciones.
+
+### 3.2 Registro de ingresos y gastos
+
+- Registrar manualmente ingresos y gastos.
+- Almacenar fecha, monto, moneda, categoría, descripción y observaciones.
+- Editar y eliminar registros.
+- Buscar, filtrar y consultar movimientos por distintos criterios.
+
+### 3.3 Categorías y método Kakeibo
+
+La clasificación inicial considerará los cuatro grupos tradicionales del método Kakeibo:
+
+- **Supervivencia (Survival):** necesidades esenciales y gastos indispensables del día a día.
+- **Opcionales (Optional):** compras y consumos no esenciales.
+- **Cultura (Culture):** libros, aprendizaje, actividades culturales y formación.
+- **Extras (Extra):** gastos imprevistos, ocasionales o excepcionales.
+
+Las categorías podrán personalizarse, procurando conservar su relación con estos cuatro grupos iniciales. El modelo definitivo se establecerá durante el diseño de la base de datos.
+
+### 3.4 Presupuestos
+
+- Crear presupuestos mensuales.
+- Definir límites de gasto por categoría o grupo.
+- Comparar montos planificados con gastos reales.
+- Consultar el nivel de cumplimiento de cada presupuesto.
+
+### 3.5 Ahorros y objetivos financieros
+
+- Crear objetivos de ahorro con montos y fechas de referencia.
+- Registrar aportes y, cuando corresponda, retiros.
+- Consultar el avance de cada objetivo.
+- Visualizar el progreso respecto de la meta establecida.
+
+### 3.6 Informes y análisis
+
+- Consultar ingresos y gastos a lo largo del tiempo.
+- Comparar períodos y categorías.
+- Visualizar tendencias y distribución de gastos mediante gráficos.
+- Exportar información seleccionada para análisis personal y respaldo.
+
+### 3.7 Revisión mensual Kakeibo
+
+Incorporar un espacio de revisión periódica que ayude al usuario a reflexionar sobre preguntas como:
+
+- ¿Cuánto dinero tuve disponible?
+- ¿Cuánto gasté y cuánto logré ahorrar?
+- ¿Qué gastos fueron necesarios y cuáles podría haber evitado?
+- ¿Qué decisiones financieras resultaron positivas?
+- ¿Qué puedo mejorar durante el próximo mes?
+
+### 3.8 Herramientas financieras: CLP, USD y UF
+
+Se contempla un módulo opcional para realizar conversiones, consultar valores de referencia y efectuar simulaciones financieras utilizando:
+
+- Peso chileno (CLP).
+- Dólar estadounidense (USD).
+- Unidad de Fomento (UF).
+
+Este módulo será complementario: no debe ser una dependencia para el funcionamiento de las herramientas principales de administración financiera.
+
+Criterios para el manejo de valores de referencia:
+
+- La actualización de valores externos será voluntaria y solicitada explícitamente por el usuario.
+- No se realizarán consultas automáticas en segundo plano.
+- Los valores utilizados se almacenarán localmente.
+- Cada valor obtenido externamente deberá conservar su fuente, fecha de vigencia y fecha de consulta.
+- El usuario podrá ingresar valores manualmente si prefiere no utilizar una fuente externa.
+- Los cálculos históricos deberán conservar el valor de referencia utilizado originalmente.
+- Antes de implementar consultas en línea se seleccionará y documentará una fuente confiable para los valores aplicables en Chile.
+
+---
+
+## 4. Privacidad y conectividad
+
+La aplicación se diseñará para reducir al mínimo las dependencias externas y mantener la información financiera en el equipo del usuario.
+
+### Fuera del alcance inicial
+
+- Cuentas en la nube o sincronización externa.
+- Autenticación mediante proveedores externos.
+- Conexión directa a cuentas bancarias.
+- Importación automática de movimientos bancarios.
+- Publicidad, analítica de uso o telemetría.
+- Servicios en línea obligatorios.
+- Consulta automática de cotizaciones en segundo plano.
+
+El acceso a Internet podrá utilizarse exclusivamente en el módulo opcional de valores de referencia y solo después de una acción explícita del usuario. El flujo principal de administración financiera deberá seguir funcionando sin conexión.
+
+El funcionamiento local no elimina la necesidad de proteger el equipo, las credenciales de PostgreSQL y las copias de seguridad. Los procedimientos de respaldo y restauración se diseñarán y documentarán durante el desarrollo.
+
+## 5. Tecnologías propuestas
+
+| Área | Tecnología | Propósito |
 |---|---|---|
-| Language | Python | Application logic and domain rules |
-| Desktop UI | PySide6 + Qt Widgets | Native desktop interface |
-| Database | PostgreSQL (local) | Persistent financial data |
-| ORM | SQLAlchemy 2.x | Database mapping and queries |
-| PostgreSQL driver | Psycopg 3 | Database connectivity |
-| Migrations | Alembic | Versioned database schema changes |
-| Charts | Matplotlib | Reports and financial visualizations |
-| Testing | Pytest | Automated tests |
-| Code quality | Ruff | Linting and formatting |
-| Packaging | PyInstaller or `pyside6-deploy` | Windows executable / distribution |
+| Lenguaje | Python | Lógica de la aplicación y reglas de negocio |
+| Interfaz de escritorio | PySide6 + Qt Widgets | Construcción de la interfaz gráfica |
+| Base de datos | PostgreSQL local | Almacenamiento persistente de información |
+| ORM | SQLAlchemy 2.x | Mapeo y consultas a la base de datos |
+| Driver PostgreSQL | Psycopg 3 | Conexión con PostgreSQL |
+| Migraciones | Alembic | Control de versiones del esquema de datos |
+| Gráficos | Matplotlib | Informes y visualizaciones financieras |
+| Pruebas | Pytest | Pruebas automatizadas |
+| Calidad de código | Ruff | Análisis y formato del código |
+| Empaquetado | PyInstaller o `pyside6-deploy` | Generación de ejecutable para Windows |
 
-The application will initially connect directly to the local database through its infrastructure layer. **FastAPI, a web frontend, Docker, AWS, and external deployment are not part of the initial architecture.**
+La arquitectura inicial será de escritorio: la aplicación se conectará a la base de datos local mediante su capa de infraestructura.
 
-### Financial precision
+**FastAPI, un frontend web, Docker, AWS y el despliegue en servicios externos no forman parte de la arquitectura inicial.**
 
-- Use Python `Decimal` for monetary calculations.
-- Use PostgreSQL `NUMERIC` for stored monetary values and rates.
-- Avoid Python `float` for financial arithmetic.
-- Define currency and rounding rules explicitly during domain and database design.
+### Precisión en los cálculos financieros
 
----
+- Utilizar `Decimal` de Python para operaciones monetarias.
+- Utilizar `NUMERIC` en PostgreSQL para almacenar montos y valores decimales.
+- Evitar `float` para cálculos financieros.
+- Definir explícitamente las reglas de monedas, precisión y redondeo durante el diseño del dominio y de la base de datos.
 
-## 6. Architecture direction
+## 6. Enfoque de arquitectura
 
-The codebase will follow a layered structure that separates the interface, use cases, business rules, and technical infrastructure.
+El código se organizará por capas para separar la interfaz, los casos de uso, las reglas de negocio y los detalles técnicos.
 
-- **Presentation:** PySide6 windows, dialogs, and reusable widgets.
-- **Application:** use cases and application services that coordinate workflows.
-- **Domain:** financial entities, value objects, and business rules.
-- **Infrastructure:** PostgreSQL connection, SQLAlchemy mappings, repositories, and external exchange-value adapters.
+- **Presentación (`presentation`):** ventanas, diálogos y componentes reutilizables de PySide6.
+- **Aplicación (`application`):** casos de uso y servicios que coordinan las operaciones.
+- **Dominio (`domain`):** entidades financieras, objetos de valor y reglas de negocio.
+- **Infraestructura (`infrastructure`):** conexión PostgreSQL, modelos SQLAlchemy, repositorios y adaptadores para consultar valores externos.
 
-The goal is to keep financial rules testable without requiring the desktop interface or a live database in every test.
+Este enfoque busca que las reglas financieras puedan probarse sin depender de la interfaz gráfica ni de una conexión real a la base de datos en cada prueba.
 
-### Initial project structure
+### Estructura inicial propuesta
 
 ```text
 personal-money-console/
-├── alembic/                  # Database migrations
-├── docs/                     # Product and technical documentation
+├── alembic/                      # Migraciones de la base de datos
+├── docs/                         # Documentación funcional y técnica
 ├── src/
 │   └── money_console/
 │       ├── main.py
@@ -186,125 +196,136 @@ personal-money-console/
 └── README.md
 ```
 
-This is the proposed initial structure. It may be adjusted when implementation details and module boundaries are validated.
+Esta estructura es una propuesta inicial. Podrá ajustarse a medida que se validen las responsabilidades de cada módulo y las necesidades reales de implementación.
 
----
+## 7. Plan de desarrollo
 
-## 7. Development roadmap
+El desarrollo se organizará en etapas para mantener un avance controlado y verificable.
 
-### Phase 0 — Product and technical definition
+### Fase 0 — Definición del producto y decisiones técnicas
 
-- Confirm product name, purpose, principles, and initial scope.
-- Define functional and non-functional requirements.
-- Document the Kakeibo classification model.
-- Design the initial architecture and database model.
-- Record important technical decisions (ADRs).
+- Confirmar nombre, propósito, principios y alcance inicial.
+- Definir requerimientos funcionales y no funcionales.
+- Documentar el modelo de clasificación Kakeibo.
+- Definir el enfoque inicial de arquitectura y base de datos.
+- Registrar las decisiones técnicas relevantes mediante ADR (*Architecture Decision Records*).
 
-### Phase 1 — Repository and project foundation
+### Fase 1 — Repositorio y estructura base
 
-- Create the GitHub repository and local project directory.
-- Add the initial README, `.gitignore`, and `pyproject.toml`.
-- Establish the `src/` layout and package skeleton.
-- Define the development workflow and commit conventions.
+- Crear el repositorio local y el repositorio remoto en GitHub.
+- Incorporar README, `.gitignore` y `pyproject.toml`.
+- Establecer la estructura `src/` y el paquete inicial.
+- Definir el flujo de trabajo con Git y las convenciones de commits.
 
-### Phase 2 — Development environment and persistence
+### Fase 2 — Entorno de desarrollo y persistencia
 
-- Create and configure the Python virtual environment.
-- Install and configure the initial dependencies.
-- Establish a local PostgreSQL connection.
-- Configure SQLAlchemy and Alembic.
-- Add initial tests and validate database migrations.
+- Crear y configurar el entorno virtual de Python.
+- Instalar y configurar las dependencias iniciales.
+- Establecer la conexión con PostgreSQL local.
+- Configurar SQLAlchemy y Alembic.
+- Incorporar pruebas iniciales y validar las migraciones de base de datos.
 
-### Phase 3 — Core finance MVP
+### Fase 3 — MVP de finanzas personales
 
-- Implement the domain model and application use cases.
-- Implement income and expense records.
-- Implement Kakeibo groups and configurable categories.
-- Add the first desktop screens and connect them to the application layer.
+- Implementar el modelo de dominio y los casos de uso.
+- Desarrollar el registro de ingresos y gastos.
+- Implementar los grupos Kakeibo y las categorías personalizables.
+- Crear las primeras pantallas de escritorio y conectarlas con la capa de aplicación.
 
-### Phase 4 — Budgets, goals, and monthly review
+### Fase 4 — Presupuestos, objetivos y revisión mensual
 
-- Implement monthly budgets and category limits.
-- Implement savings goals and progress tracking.
-- Add the Kakeibo monthly reflection workflow.
-- Add a useful dashboard based on persisted data.
+- Implementar presupuestos mensuales y límites por categoría.
+- Incorporar objetivos de ahorro y seguimiento de avances.
+- Desarrollar el flujo de reflexión mensual Kakeibo.
+- Construir un panel principal con información persistida.
 
-### Phase 5 — Reports and financial analysis
+### Fase 5 — Informes y análisis financiero
 
-- Add date and category filters.
-- Add monthly and period comparisons.
-- Add charts and export capabilities.
+- Incorporar filtros por fecha y categoría.
+- Implementar comparaciones mensuales y por período.
+- Añadir gráficos y opciones de exportación.
 
-### Phase 6 — CLP, USD, and UF tools
+### Fase 6 — Herramientas CLP, USD y UF
 
-- Define conversion and historical-value rules.
-- Add manual value entry.
-- Select and document a reliable source for optional updates.
-- Store source information, effective dates, and retrieval dates.
-- Add conversions and financial simulations.
+- Definir reglas de conversión y manejo de valores históricos.
+- Incorporar ingreso manual de valores.
+- Seleccionar y documentar una fuente confiable para actualizaciones opcionales.
+- Almacenar fuente, fecha de vigencia y fecha de consulta.
+- Implementar conversiones y simulaciones financieras.
 
-### Phase 7 — Quality and Windows distribution
+### Fase 7 — Calidad y distribución para Windows
 
-- Expand automated tests and validation.
-- Review privacy, error handling, and data integrity.
-- Implement backup and restore workflows.
-- Refine usability and accessibility.
-- Package and test a Windows executable and document installation and use.
+- Ampliar las pruebas automatizadas y validaciones.
+- Revisar privacidad, manejo de errores e integridad de datos.
+- Implementar procesos de respaldo y restauración.
+- Mejorar usabilidad y accesibilidad.
+- Generar y probar un ejecutable para Windows.
+- Documentar instalación, configuración y uso.
 
-Phases may overlap where useful, but each milestone should be reviewed and tested before moving on.
+Las fases podrán solaparse cuando tenga sentido, pero cada hito deberá revisarse y probarse antes de avanzar al siguiente.
 
----
+## 8. Plan de documentación
 
-## 8. Documentation plan
+La carpeta `docs/` reunirá progresivamente la documentación del producto y de sus decisiones técnicas. Se contempla inicialmente:
 
-The `docs/` directory will gradually contain:
+- `PRODUCT_VISION.md`: propósito, visión y principios del producto.
+- `REQUIREMENTS.md`: requerimientos funcionales y no funcionales.
+- `KAKEIBO_METHODOLOGY.md`: metodología y clasificación de gastos.
+- `ARCHITECTURE.md`: arquitectura y responsabilidades de las capas.
+- `DATABASE_DESIGN.md`: modelo de datos y criterios de persistencia.
+- `PRIVACY_SECURITY.md`: privacidad, protección de datos y respaldos.
+- `EXCHANGE_RATES.md`: manejo de CLP, USD, UF y fuentes de referencia.
+- `ROADMAP.md`: etapas, hitos y seguimiento del desarrollo.
+- `adr/`: registro de decisiones de arquitectura.
 
-- `PRODUCT_VISION.md` — product vision, audience, and principles.
-- `REQUIREMENTS.md` — functional and non-functional requirements.
-- `KAKEIBO_METHODOLOGY.md` — Kakeibo concepts and category rules.
-- `ARCHITECTURE.md` — architecture and module boundaries.
-- `DATABASE_DESIGN.md` — entities, relationships, and data constraints.
-- `PRIVACY_SECURITY.md` — local data handling, credentials, and backups.
-- `EXCHANGE_RATES.md` — CLP, USD, and UF value sources and calculation rules.
-- `ROADMAP.md` — milestones and progress.
-- `decisions/` — Architecture Decision Records (ADRs).
+La documentación estará escrita principalmente en español. Los identificadores del código, nombres de paquetes, ramas y mensajes de commit se mantendrán en inglés cuando corresponda.
 
-Documentation will be written primarily in Spanish. Code identifiers, package names, Git branches, and commit messages will use English where practical.
+## 9. Flujo de trabajo y control de versiones
 
----
+El proyecto se desarrollará de manera incremental:
 
-## 9. Development workflow
+1. Seleccionar una tarea o funcionalidad acotada.
+2. Revisar el diseño antes de implementar.
+3. Desarrollar y probar los cambios.
+4. Ejecutar las verificaciones de calidad de código.
+5. Actualizar la documentación cuando cambie el comportamiento o la arquitectura.
+6. Crear un commit con un mensaje claro en inglés.
+7. Subir los cambios y revisar la integración antes de incorporarlos a `main`.
 
-The project will be developed incrementally:
+Se utilizarán prefijos de Conventional Commits, por ejemplo:
 
-1. Work on a focused task or feature branch.
-2. Review the design and implementation before merging.
-3. Run automated tests and code-quality checks.
-4. Update documentation when behavior or architecture changes.
-5. Commit with a clear English message.
-6. Push the branch and merge only after review.
+- `feat:` nueva funcionalidad.
+- `fix:` corrección de errores.
+- `docs:` cambios de documentación.
+- `test:` incorporación o modificación de pruebas.
+- `refactor:` reorganización interna sin cambiar el comportamiento esperado.
+- `chore:` tareas de mantenimiento y configuración.
 
-Suggested commit prefixes include `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, and `chore:`.
+## 10. Decisiones pendientes
 
----
+Los siguientes puntos se definirán en las etapas correspondientes:
 
-## 10. Project status and decisions still to make
+- Versiones específicas de Python y PostgreSQL.
+- Esquema detallado de la base de datos.
+- Reglas de monedas, precisión y redondeo.
+- Diseño visual definitivo y navegación de la interfaz.
+- Fuente y estrategia de actualización de valores de referencia.
+- Formato y procedimiento de respaldo y restauración.
+- Herramienta definitiva de empaquetado para Windows.
+- Licencia del proyecto, antes de invitar a terceros a reutilizar o distribuir el código.
 
-The following decisions remain open and should be settled during the relevant phase:
+El nombre **Personal Money Console** ha sido seleccionado como nombre de trabajo del proyecto. Las búsquedas públicas preliminares no identificaron una coincidencia exacta relevante de software, pero la disponibilidad marcaria no ha sido certificada legalmente.
 
-- Exact supported Python and PostgreSQL versions.
-- Detailed database schema and currency/rounding rules.
-- Final UI style and navigation structure.
-- Exchange-value source and update strategy.
-- Backup format and restore procedure.
-- Packaging approach for Windows.
-- Project license, before any public reuse or redistribution is invited.
+## 11. Estado actual
 
-The project name **Personal Money Console** is the selected working name for this personal project. Public search did not reveal an obvious exact-name software or app match, but trademark availability has not been legally certified. A formal search in the relevant national registries is required before any commercial use or trademark application.
+**Hito actual:** Fase 1 — Repositorio y estructura base.
 
----
+**Próximos pasos:**
 
-## 11. Current status
+1. Revisar e incorporar este README al repositorio.
+2. Completar la configuración inicial de GitHub.
+3. Crear `.gitignore` y `pyproject.toml`.
+4. Preparar la documentación funcional y técnica inicial.
+5. Configurar el entorno de desarrollo local.
 
-**Current milestone:** Phase 0 — Product and technical definition.  
-**Next step:** Create the repository, review this README, and then establish the initial documentation and project skeleton.
+Las funcionalidades descritas en este documento son parte del alcance planificado y se implementarán gradualmente.
