@@ -1,0 +1,274 @@
+# Requirements — Personal Money Console
+
+> **Estado:** Borrador final en revisión (etapa de documentación)  
+> **Tipo de documento:** Especificación de requisitos  
+> **Proyecto:** Personal Money Console  
+> **Nombre corto:** Money Console  
+> **Última actualización:** Diciembre de 2026
+
+---
+
+## 1. Propósito y alcance del documento
+
+Este documento especifica los requisitos funcionales y no funcionales de **Personal Money Console** a partir de la visión definida en `PRODUCT_VISION.md`. Su objetivo es establecer qué debe hacer el sistema, bajo qué restricciones de calidad y con qué criterios verificables, antes de modelar el dominio, la arquitectura y la base de datos.
+
+No describe implementación técnica detallada ni afirma que las funcionalidades estén construidas. Las decisiones de diseño se documentarán en `DOMAIN_MODEL.md`, `ARCHITECTURE.md`, `DATABASE_DESIGN.md` y los ADR correspondientes.
+
+---
+
+## 2. Convenciones de trazabilidad
+
+- **RF-XXX**: Requisito funcional.
+- **RNF-XXX**: Requisito no funcional.
+- **CA-XXX**: Criterio de aceptación asociado a un flujo o requisito.
+- **MVP**: Alcance mínimo de la primera versión operativa.
+- **Post-MVP**: Evolución planificada fuera del primer corte.
+
+Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y, cuando aplique, a pruebas automatizadas.
+
+---
+
+## 3. Supuestos, dependencias y exclusiones
+
+### 3.1 Supuestos
+- Aplicación de escritorio local y *offline-first* para uso personal inicialmente en Windows.
+- Un solo usuario local; no hay autenticación multiusuario ni sincronización remota.
+- PostgreSQL local como base de datos principal.
+- CLP como moneda principal de visualización; se admiten referencias y cuentas en USD/UF.
+- Los movimientos y transferencias deben quedar trazados desde la primera versión.
+- La configuración debe poder ajustarse desde la aplicación antes de recurrir al código.
+- La consulta externa de indicadores es opcional, explícita y bajo demanda; el ingreso manual siempre está disponible.
+
+### 3.2 Dependencias
+- Disponibilidad local de PostgreSQL y credenciales configuradas.
+- Stack Python/PySide6/SQLAlchemy/Alembic definido en documentos posteriores.
+- Opcionalmente, conexión a Internet solo para consultas explícitas de indicadores si el usuario lo habilita.
+
+### 3.3 Exclusiones explícitas
+- Servicios en la nube, sincronización multidispositivo y telemetría.
+- Conexión bancaria automática o scraping de bancos.
+- Contabilidad empresarial, impuestos, nómina o asesoría financiera/inversión.
+- Multiusuario, roles y permisos avanzados.
+- Backend web o despliegue como servicio.
+- Ciclos de facturación, fechas de corte y pago mínimo/máximo de tarjetas de crédito (evaluables a futuro; en MVP solo cuenta de pasivo simple).
+
+---
+
+## 4. Actores y flujos principales de uso
+
+### 4.1 Actor principal
+- **Usuario personal**: administra sus finanzas, registra movimientos, planifica presupuestos/metas y revisa hábitos.
+
+### 4.2 Flujos clave
+1. **Configuración inicial**: verificar conexión local, definir moneda base CLP, cuentas iniciales y categorías Kakeibo.
+2. **Registro rápido de gasto/ingreso**: seleccionar cuenta, monto, fecha, categoría/grupo Kakeibo y guardar.
+3. **Transferencia entre cuentas**: mover fondos entre cuenta bancaria, efectivo o ahorro sin contarlo como gasto real.
+4. **Retiro de efectivo**: transferir desde cuenta bancaria a “Efectivo” o alcancía.
+5. **Planificación mensual**: definir presupuestos por grupo/categoría y metas de ahorro.
+6. **Seguimiento**: consultar dashboard, saldos, avance de presupuestos y metas.
+7. **Revisión Kakeibo**: reflexionar periódicamente sobre hábitos, gastos y ahorro.
+8. **Análisis y exportación**: filtrar movimientos, generar reportes y exportar CSV/JSON/TXT.
+9. **Conversión/referencia**: consultar manualmente o mediante acción explícita valores CLP/USD/UF sin alterar históricos.
+10. **Respaldo/restauración**: exportar/importar respaldo estructurado y validar integridad.
+
+---
+
+## 5. Requisitos funcionales
+
+### 5.1 Configuración y arranque
+- **RF-CFG-01 (MVP)**: La aplicación debe permitir configurar y probar la conexión a PostgreSQL local.
+- **RF-CFG-02 (MVP)**: Debe existir una pantalla o sección de ajustes para preferencias generales: moneda base, formato de números CLP, idioma de interfaz español y parámetros de comportamiento.
+- **RF-CFG-03 (MVP)**: La aplicación debe informar claramente si la base de datos no está disponible o si faltan migraciones, sin cerrarse de forma abrupta.
+- **RF-CFG-04 (MVP)**: Debe permitir activar/desactivar funciones opcionales de consulta externa de indicadores, siempre de forma explícita.
+- **RF-CFG-05 (Post-MVP)**: Perfiles de configuración avanzados, temas visuales personalizables y exportación/importación de preferencias.
+
+### 5.2 Cuentas
+- **RF-CTA-01 (MVP)**: Crear, editar, listar y desactivar cuentas financieras.
+- **RF-CTA-02 (MVP)**: Cada cuenta debe tener nombre, tipo (vista/débito, efectivo/alcancía, ahorro, crédito/pasivo, otro), moneda (CLP, USD, UF), saldo inicial, fecha de saldo inicial y estado activo/inactivo.
+- **RF-CTA-03 (MVP)**: El sistema debe calcular y mostrar saldos actuales por cuenta en su moneda y una consolidación referencial en CLP.
+- **RF-CTA-04 (MVP)**: Debe impedir movimientos sobre cuentas inactivas salvo consulta histórica.
+- **RF-CTA-05 (MVP)**: Debe permitir múltiples cuentas de tipo efectivo/alcancía para representar billetera, alcancías o sobres físicos.
+- **RF-CTA-06 (MVP)**: Las tarjetas de crédito se modelan como cuenta de pasivo simple; los pagos se registran como transferencia desde una cuenta de activo hacia la cuenta de pasivo. Los ciclos de facturación quedan fuera de alcance.
+- **RF-CTA-07 (Post-MVP)**: Ciclos de facturación, fechas de corte y pago mínimo/máximo para tarjetas de crédito.
+- **RF-CTA-08 (Post-MVP)**: Conciliación bancaria asistida.
+
+### 5.3 Movimientos
+- **RF-MOV-01 (MVP)**: Registrar ingresos, gastos, retiros de efectivo y ajustes de saldo con fecha, monto, cuenta, categoría, descripción y estado.
+- **RF-MOV-02 (MVP)**: Editar y eliminar movimientos con confirmación y registro de auditoría básico (`created_at`, `updated_at`, `deleted_at` lógico cuando aplique, y registro simple de eventos).
+- **RF-MOV-03 (MVP)**: Validar monto distinto de cero, precisión decimal permitida y fecha válida.
+- **RF-MOV-04 (MVP)**: Permitir filtrar y buscar movimientos por rango de fechas, cuenta, tipo, categoría, grupo Kakeibo, texto y rango de monto.
+- **RF-MOV-05 (MVP)**: Soportar registro rápido de gasto/ingreso con atajos de teclado y valores por defecto configurables.
+- **RF-MOV-06 (Post-MVP)**: Movimientos recurrentes programados y plantillas.
+- **RF-MOV-07 (Post-MVP)**: Adjuntar comprobantes o notas extendidas.
+
+### 5.4 Transferencias y retiros de efectivo
+- **RF-TRF-01 (MVP)**: Registrar transferencias entre dos cuentas propias como una operación vinculada de salida y entrada.
+- **RF-TRF-02 (MVP)**: Impedir transferencias a la misma cuenta, montos negativos o cuentas inactivas.
+- **RF-TRF-03 (MVP)**: Las transferencias internas no deben contarse como ingreso ni gasto en reportes de resultado, pero sí afectar saldos por cuenta.
+- **RF-TRF-04 (MVP)**: Modelar retiro de efectivo como transferencia desde cuenta bancaria hacia la cuenta de tipo efectivo/alcancía.
+- **RF-TRF-05 (MVP)**: Registrar fecha, monto, cuentas origen/destino, descripción y comisión cuando aplique. Si existe comisión, debe quedar trazable como gasto real asociado.
+- **RF-TRF-06 (Post-MVP)**: Transferencias programadas o recurrentes.
+
+### 5.5 Categorías y método Kakeibo
+- **RF-KAK-01 (MVP)**: Mantener los cuatro grupos Kakeibo: *Survival*, *Optional*, *Culture*, *Extra*.
+- **RF-KAK-02 (MVP)**: Permitir crear, editar y desactivar categorías personalizables asociadas a un grupo Kakeibo.
+- **RF-KAK-03 (MVP)**: Clasificar gastos por grupo y categoría, y mostrar resúmenes por grupo.
+- **RF-KAK-04 (MVP)**: Permitir reasignar categoría de movimientos existentes con registro de cambio.
+- **RF-KAK-05 (Post-MVP)**: Reglas automáticas de categorización por comercio/texto.
+
+### 5.6 Presupuestos
+- **RF-PRE-01 (MVP)**: Definir presupuestos mensuales por grupo Kakeibo y/o categoría, con moneda base CLP o moneda de cuenta cuando aplique.
+- **RF-PRE-02 (MVP)**: Mostrar monto planificado, gasto real acumulado, diferencia y porcentaje de uso.
+- **RF-PRE-03 (MVP)**: Alertar visualmente cuando un presupuesto se acerque o supere el límite configurado.
+- **RF-PRE-04 (MVP)**: Permitir editar presupuestos de períodos abiertos y conservar históricos de períodos cerrados.
+- **RF-PRE-05 (Post-MVP)**: Presupuestos por períodos personalizados, arrastre de saldos y plantillas.
+
+### 5.7 Metas de ahorro
+- **RF-MET-01 (MVP)**: Crear metas con nombre, monto objetivo, fecha objetivo opcional, moneda y vehículo de ahorro asociado opcional: cuenta real (ahorro, efectivo/alcancía) o meta virtual independiente.
+- **RF-MET-02 (MVP)**: Registrar aportes y retiros hacia una meta, reflejados como movimientos/transferencias cuando esté asociada a una cuenta, o como asignaciones trazables cuando sea virtual.
+- **RF-MET-03 (MVP)**: Mostrar avance, monto faltante y porcentaje cumplido.
+- **RF-MET-04 (MVP)**: Permitir cerrar o archivar metas conservando su historial.
+- **RF-MET-05 (MVP)**: Soportar múltiples vehículos de ahorro (cuentas de ahorro reales, cuentas de efectivo/alcancía y metas virtuales) sin duplicar saldos en la consolidación.
+- **RF-MET-06 (Post-MVP)**: Metas compartidas o submetas.
+
+### 5.8 Revisión Kakeibo
+- **RF-REV-01 (MVP)**: Ofrecer una revisión periódica (mensual o configurable) con secciones de reflexión sobre presupuesto, gastos, ahorro y hábitos.
+- **RF-REV-02 (MVP)**: Guardar respuestas y fecha de revisión, y asociarlas al período correspondiente.
+- **RF-REV-03 (MVP)**: Mostrar un resumen comparativo básico del período revisado.
+- **RF-REV-04 (Post-MVP)**: Plantillas personalizables de preguntas y recordatorios.
+
+### 5.9 Dashboard y reportes
+- **RF-DASH-01 (MVP)**: Dashboard inicial con saldos por cuenta, consolidado en CLP, ingresos/gastos del período, avance de presupuestos y metas.
+- **RF-DASH-02 (MVP)**: Accesos rápidos a registro de gasto, ingreso, transferencia y revisión Kakeibo.
+- **RF-REP-01 (MVP)**: Reportes filtrables por período, cuenta, grupo Kakeibo y categoría.
+- **RF-REP-02 (MVP)**: Gráficos básicos con Matplotlib: evolución de gastos/ingresos, distribución por grupo Kakeibo y avance de metas.
+- **RF-REP-03 (MVP)**: Exportar reportes a CSV, JSON y TXT legible.
+- **RF-REP-04 (Post-MVP)**: Reportes comparativos interanuales y proyecciones.
+
+### 5.10 Importación y exportación
+- **RF-IMP-01 (MVP)**: Exportar datos estructurados completos en JSON con versión de esquema y metadatos.
+- **RF-IMP-02 (MVP)**: Exportar e importar movimientos, cuentas y categorías en CSV con validación previa.
+- **RF-IMP-03 (MVP)**: Exportar resúmenes legibles en TXT.
+- **RF-IMP-04 (MVP)**: Validar integridad, duplicados y referencias antes de confirmar una importación; mostrar resumen de errores.
+- **RF-IMP-05 (MVP)**: Permitir respaldo/restauración desde JSON con confirmación explícita.
+- **RF-IMP-06 (Post-MVP)**: Importación de cartolas bancarias TXT/CSV con mapeo asistido.
+
+### 5.11 Monedas, CLP, USD y UF
+- **RF-MON-01 (MVP)**: Mostrar montos CLP con formato `$500`, `$15.000`, `$1.000.000`.
+- **RF-MON-02 (MVP)**: Registrar valores/tasas de conversión CLP/USD/UF con valor, fuente, fecha de vigencia y fecha de consulta/registro.
+- **RF-MON-03 (MVP)**: Permitir conversiones en ambos sentidos y guardar referencia histórica sin modificar movimientos pasados.
+- **RF-MON-04 (MVP)**: Distinguir UF como unidad reajustable, no como moneda corriente, preservando su precisión decimal.
+- **RF-MON-05 (MVP)**: Permitir el ingreso manual de tasas/valores de conversión en cualquier momento, disponible sin conexión.
+- **RF-MON-06 (MVP)**: Ofrecer una acción explícita bajo demanda (botón/consulta) para obtener valores actuales de UF/USD desde una fuente pública configurable, mostrando confirmación previa y registrando valor, fuente, fecha de consulta y fecha de vigencia. La operación no debe ejecutarse automáticamente en segundo plano.
+- **RF-MON-07 (MVP)**: Si la consulta externa falla o no hay conexión, la aplicación debe informar el error y permitir el ingreso manual como alternativa sin bloquear el flujo.
+- **RF-MON-08 (MVP)**: Los valores y conversiones registrados deben conservar historial inmutable; actualizar valores nuevos no altera movimientos ni reportes históricos.
+- **RF-MON-09 (Post-MVP)**: Actualización programada opt-in, múltiples fuentes configurables y caché configurable.
+
+### 5.12 Respaldos y mantenimiento
+- **RF-MAN-01 (MVP)**: Guía o acción para respaldar la base PostgreSQL local y restaurar desde respaldo validado.
+- **RF-MAN-02 (MVP)**: Diagnóstico básico de estado de base de datos, migraciones y versión.
+- **RF-MAN-03 (Post-MVP)**: Respaldos automáticos locales programados con retención configurable.
+
+---
+
+## 6. Requisitos no funcionales
+
+### 6.1 Privacidad y operación local
+- **RNF-PRV-01 (MVP)**: Los datos residen localmente; no se envía información a servicios externos sin acción explícita del usuario.
+- **RNF-PRV-02 (MVP)**: Las funciones centrales operan sin Internet.
+- **RNF-PRV-03 (MVP)**: No se incluye telemetría ni publicidad.
+
+### 6.2 Precisión e integridad financiera
+- **RNF-INT-01 (MVP)**: Todo cálculo monetario usa `Decimal` en Python y tipos `NUMERIC`/`DECIMAL` en PostgreSQL; prohibido `float`.
+- **RNF-INT-02 (MVP)**: Las reglas de redondeo y precisión por moneda deben ser explícitas y consistentes en dominio, persistencia y presentación.
+- **RNF-INT-03 (MVP)**: Las transferencias deben mantener consistencia entre cuentas origen/destino y no alterar totales de ingresos/gastos reales.
+- **RNF-INT-04 (MVP)**: Los valores históricos de tasas/UF no deben recalcularse silenciosamente al actualizar valores nuevos.
+
+### 6.3 Rendimiento y escalabilidad
+- **RNF-REN-01 (MVP)**: La interfaz debe permanecer fluida al consultar y filtrar volúmenes crecientes de movimientos; las operaciones costosas no deben bloquear el hilo de UI.
+- **RNF-REN-02 (MVP)**: Las consultas principales del dashboard y listados deben apoyarse en índices y consultas eficientes.
+- **RNF-REN-03 (MVP)**: El sistema debe ser escalable a decenas de miles de movimientos sin degradación inaceptable en uso personal.
+
+### 6.4 Usabilidad y experiencia
+- **RNF-UX-01 (MVP)**: Interfaz en español, clara y orientada a registro rápido.
+- **RNF-UX-02 (MVP)**: Formato CLP legible y consistente en toda la aplicación.
+- **RNF-UX-03 (MVP)**: Errores de validación deben explicar causa y acción correctiva.
+- **RNF-UX-04 (MVP)**: Flujos destructivos (eliminar, restaurar, sobrescribir) requieren confirmación explícita.
+
+### 6.5 Mantenibilidad y calidad
+- **RNF-CAL-01 (MVP)**: Arquitectura modular por capas con límites claros.
+- **RNF-CAL-02 (MVP)**: Pruebas automatizadas con Pytest para dominio, reglas monetarias y flujos críticos.
+- **RNF-CAL-03 (MVP)**: Linting y formato con Ruff.
+- **RNF-CAL-04 (MVP)**: Migraciones controladas con Alembic.
+- **RNF-CAL-05 (MVP)**: Documentación técnica y ADR actualizados ante decisiones relevantes.
+
+### 6.6 Seguridad local y respaldos
+- **RNF-SEG-01 (MVP)**: Credenciales de base local no deben quedar hardcodeadas en el repositorio; usar configuración/entorno.
+- **RNF-SEG-02 (MVP)**: Restauración de respaldos debe validar estructura/versión antes de aplicar cambios.
+- **RNF-SEG-03 (Post-MVP)**: Cifrado opcional de respaldos exportados o bloqueo por PIN local.
+
+### 6.7 Portabilidad y empaquetado
+- **RNF-POR-01 (MVP)**: Ejecutable/paquete instalable para Windows mediante PyInstaller o `pyside6-deploy`, documentando requisitos de PostgreSQL local.
+- **RNF-POR-02 (Post-MVP)**: Evaluar compatibilidad con otros sistemas operativos sin comprometer el enfoque inicial.
+
+---
+
+## 7. Alcance MVP vs. evolución posterior
+
+### 7.1 Incluido en MVP
+- Configuración de conexión local y ajustes básicos.
+- Gestión de cuentas con moneda, saldos y múltiples cuentas de efectivo/alcancía.
+- Movimientos de ingreso, gasto, retiro de efectivo y ajustes.
+- Transferencias entre cuentas y retiros a efectivo.
+- Tarjetas de crédito como cuenta de pasivo simple con pagos por transferencia.
+- Categorías Kakeibo y personalización.
+- Presupuestos mensuales y metas de ahorro con soporte de cuentas reales, efectivo/alcancía y metas virtuales.
+- Revisión Kakeibo periódica.
+- Dashboard y reportes básicos con exportación CSV/JSON/TXT.
+- Importación/exportación validada y respaldo JSON.
+- Registro histórico de tasas CLP/USD/UF, ingreso manual y consulta externa explícita bajo demanda.
+- Diagnóstico básico y lineamientos de respaldo local.
+
+### 7.2 Fuera del MVP (Post-MVP)
+- Ciclos de facturación de tarjetas de crédito.
+- Importación asistida de cartolas bancarias.
+- Consulta externa automática/programada de indicadores y múltiples fuentes.
+- Movimientos recurrentes y plantillas.
+- Reglas automáticas de categorización.
+- Respaldos automáticos programados y cifrado opcional.
+- Multiusuario, nube o conexión bancaria.
+
+---
+
+## 8. Criterios de aceptación clave (alto nivel)
+
+- **CA-01 Registro de gasto**: Un gasto registrado en una cuenta actualiza su saldo, aparece en listados/filtros y se refleja en el resumen Kakeibo correspondiente.
+- **CA-02 Transferencia interna**: Una transferencia entre cuentas disminuye origen y aumenta destino, sin incrementar ingresos/gastos reales en reportes.
+- **CA-03 Retiro de efectivo**: Un retiro desde cuenta bancaria a “Efectivo” o alcancía reduce la cuenta origen y aumenta el efectivo/alcancía, sin contarse como gasto de consumo.
+- **CA-04 Precisión monetaria**: Los cálculos y saldos usan `Decimal`/`NUMERIC`, respetan precisión por moneda y muestran CLP con formato `$15.000`.
+- **CA-05 Historial de UF/USD**: Actualizar una tasa no modifica movimientos históricos ya registrados; las conversiones guardan valor, fuente y fechas.
+- **CA-06 Presupuesto mensual**: Al registrar gastos del período, el presupuesto muestra avance y alerta al superar el límite configurado.
+- **CA-07 Exportación/importación**: Un JSON exportado puede validarse e importarse sin duplicar movimientos ni perder referencias esenciales.
+- **CA-08 Revisión Kakeibo**: Una revisión periódica guarda respuestas y queda asociada al período consultado.
+- **CA-09 Arranque sin BD**: Si PostgreSQL local no responde, la aplicación muestra un mensaje claro y permite reintentar/configurar sin fallar abruptamente.
+- **CA-10 Consulta externa explícita**: Al ejecutar la consulta externa con Internet disponible, se obtiene y registra el valor con fuente y fecha; sin Internet o si falla, se informa y se permite ingreso manual.
+- **CA-11 Metas de ahorro**: Una meta asociada a una cuenta refleja sus aportes/retiros sin duplicar saldos; una meta virtual registra asignaciones trazables sin crear cuentas ficticias.
+
+---
+
+## 9. Decisiones adoptadas en la revisión de requisitos
+
+- **Tarjetas de crédito**: cuenta de pasivo simple en MVP; pagos como transferencia; ciclos de facturación fuera de alcance y evaluables a futuro.
+- **Metas de ahorro**: soporte de cuentas reales, efectivo/alcancía y metas virtuales; asociación opcional a cuenta; aportes/retiros trazables.
+- **TXT**: exportación legible en MVP; importación de cartolas como evolución.
+- **UF/USD**: ingreso manual siempre disponible + consulta externa explícita bajo demanda en MVP; proveedor concreto a definir en `ARCHITECTURE.md`/ADR (candidato: API pública tipo `mindicador.cl`).
+- **Edición/eliminación**: confirmación + soft delete/auditoría simple.
+- **Moneda por cuenta**: confirmada, con consolidación referencial en CLP.
+
+No quedan preguntas abiertas bloqueantes para este documento. Los detalles de modelado (identidad, transferencias vinculadas, convención de signos, precisión por moneda, etc.) se resolverán en `DOMAIN_MODEL.md`.
+
+---
+
+## 10. Gobernanza y relación con otros documentos
+
+Este documento se complementa con `PRODUCT_VISION.md`, `DOMAIN_MODEL.md`, `ARCHITECTURE.md`, `DATABASE_DESIGN.md`, `ROADMAP.md` y `docs/adr/`. Se elabora y aprueba en la rama `docs/project-documentation` antes de fusionarse a `main`; toda modificación sustancial posterior debe quedar registrada en el historial de Git.
