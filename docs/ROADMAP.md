@@ -297,7 +297,7 @@ Demostrables en GitHub, sin esperar al final:
 - Rama por fase en inglés y con prefijo convencional: `feature/f0-project-skeleton`, `feature/f1-accounts-categories`, `feature/f2-rates`, `feature/f3-movements`, `feature/f4-transfers`, `feature/f5-budgets-goals`, `feature/f6-kakeibo-review`, `feature/f7-dashboard-reports`, `feature/f8-demo-packaging`.
 - Commits dentro de la rama con mensajes convencionales en inglés (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`).
 - PR a `main` al cerrar cada fase, con resumen de entregables y criterios de cierre cumplidos.
-- **Squash merge** a `main` para mantener limpio el historial principal.
+- **Rebase and merge** a `main` para conservar el historial granular de cada fase con un historial lineal.
 - ADR nuevos durante desarrollo: si una decisión cambia, el ADR anterior se marca como `Reemplazado por ADR-XXXX` y no se edita su decisión original.
 
 ---

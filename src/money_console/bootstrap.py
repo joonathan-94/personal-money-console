@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from money_console.config.paths import AppPaths, ensure_app_directories, get_app_paths
+from money_console.config.settings import AppSettings, load_settings
+from money_console.infrastructure.database import (
+    DatabaseDiagnostics,
+    check_database_diagnostics,
+    create_engine_from_url,
+    create_session_factory,
+)
+from money_console.infrastructure.logging_setup import configure_logging
+
+
+@dataclass(slots=True)
+class AppContext:
+    paths: AppPaths
+    settings: AppSettings
+    engine: Engine | None
+    session_factory: sessionmaker[Session] | None
+    diagnostics: DatabaseDiagnostics
+
+
+def _resolve_alembic_script_location() -> Path:
+    candidate = Path("alembic")
+    if candidate.is_dir():
+        return candidate
+    repo_root = Path(__file__).resolve().parents[2]
+    repo_candidate = repo_root / "alembic"
+    if repo_candidate.is_dir():
+        return repo_candidate
+    return candidate
+
+
+def bootstrap(
+    *,
+    paths: AppPaths | None = None,
+    config_file: Path | None = None,
+    env_files: tuple[Path, ...] | None = None,
+    check_db: bool = True,
+) -> AppContext:
+    resolved_paths = paths or get_app_paths()
+    ensure_app_directories(resolved_paths)
+    settings = load_settings(
+        resolved_paths,
+        config_file=config_file,
+        env_files=env_files,
+    )
+    configure_logging(settings.logging, resolved_paths.log_file)
+    logger = logging.getLogger(__name__)
+
+    engine: Engine | None = None
+    session_factory: sessionmaker[Session] | None = None
+    diagnostics: DatabaseDiagnostics
+
+    database_url = (settings.database_url or "").strip()
+    if not database_url:
+        diagnostics = DatabaseDiagnostics(
+            available=False,
+            message=(
+                "PostgreSQL connection is not configured. Set MONEY_CONSOLE_DATABASE_URL in .env."
+            ),
+        )
+        logger.info("Database URL not configured; starting without database connection.")
+    else:
+        try:
+            engine = create_engine_from_url(database_url)
+            session_factory = create_session_factory(engine)
+            diagnostics = (
+                check_database_diagnostics(
+                    engine,
+                    script_location=_resolve_alembic_script_location(),
+                )
+                if check_db
+                else DatabaseDiagnostics(
+                    available=True,
+                    message="Database check skipped.",
+                )
+            )
+        except Exception as exc:
+            diagnostics = DatabaseDiagnostics(
+                available=False,
+                message="Failed to initialize database connection.",
+                details=str(exc),
+            )
+            logger.error(
+                "Failed to initialize database connection (%s).",
+                type(exc).__name__,
+            )
+            engine = None
+            session_factory = None
+
+    logger.info("Bootstrap completed: %s", diagnostics.message)
+    return AppContext(
+        paths=resolved_paths,
+        settings=settings,
+        engine=engine,
+        session_factory=session_factory,
+        diagnostics=diagnostics,
+    )
