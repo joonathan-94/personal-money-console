@@ -1,0 +1,16 @@
+# Enforce LF on text files for cross-platform consistency
+* text=auto eol=lf
+
+# Explicit binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.exe binary
+*.zip binary
+*.whl binary
+
+# Windows-native scripts (if ever added)
+*.bat text eol=crlf
+*.cmd text eol=crlf

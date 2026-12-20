@@ -1,0 +1,59 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Packaging / build
+build/
+dist/
+*.egg-info/
+*.egg
+*.spec
+
+# PyInstaller smoke outputs (defensive)
+smoke_build/
+smoke_dist/
+
+# Testing / coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+
+# Tool caches
+.ruff_cache/
+.mypy_cache/
+.pyright/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Local config (should live in %APPDATA%, never in repo)
+config.toml
+
+# Logs and local data
+*.log
+logs/
+exports/
+backups/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
