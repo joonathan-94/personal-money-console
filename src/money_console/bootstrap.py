@@ -27,7 +27,7 @@ class AppContext:
     diagnostics: DatabaseDiagnostics
 
 
-def _resolve_alembic_script_location() -> Path:
+def resolve_alembic_script_location() -> Path:
     candidate = Path("alembic")
     if candidate.is_dir():
         return candidate
@@ -75,7 +75,7 @@ def bootstrap(
             diagnostics = (
                 check_database_diagnostics(
                     engine,
-                    script_location=_resolve_alembic_script_location(),
+                    script_location=resolve_alembic_script_location(),
                 )
                 if check_db
                 else DatabaseDiagnostics(
