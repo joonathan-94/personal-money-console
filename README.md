@@ -2,7 +2,7 @@
 
 **Personal Money Console** es una aplicación de escritorio local y *offline-first* para la gestión consciente de finanzas personales, inspirada en el método japonés **Kakeibo**. Permite registrar y trazar cada movimiento de dinero, administrar cuentas y transferencias, planificar presupuestos y metas de ahorro, analizar reportes y reflexionar sobre hábitos financieros, manteniendo los datos bajo control local.
 
-> **Estado del proyecto:** Documentación y diseño completos; en preparación para iniciar la base técnica (F0)  
+> **Estado del proyecto:** Fase 0 completada (base técnica y esqueleto); listo para iniciar F1
 > **Plataforma objetivo inicial:** Windows  
 > **Lenguaje principal:** Python  
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
@@ -71,3 +71,61 @@ La documentación se organiza en `docs/` para evitar duplicaciones y mantener re
 La etapa de documentación se completó en la rama `docs/project-documentation` y está lista para fusionarse a `main`. Una vez en `main`, el desarrollo del MVP continuará por fases según `docs/ROADMAP.md`, comenzando con la Fase 0: base técnica del repositorio (`src/money_console`, `pyproject.toml`, `.env.example`, `.gitignore`, `alembic/`, CI y smoke de empaquetado).
 
 Los commits siguen convenciones en inglés (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`), manteniendo la documentación principal en español y los identificadores de código en inglés.
+
+---
+
+## 6. Puesta en marcha técnica (F0)
+
+Prerrequisitos:
+- Windows con Python 3.12 (`py -3.12 --version` debe funcionar).
+- PostgreSQL 18 local con rol `money_console` y bases `money_console_dev` / `money_console_test`.
+
+### 6.1 Entorno virtual y dependencias
+
+```bash
+py -3.12 -m venv .venv
+source .venv/Scripts/activate
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+```
+
+### 6.2 Base de datos y configuración local
+
+En pgAdmin o `psql` (sobre la base `postgres`):
+
+```sql
+CREATE ROLE money_console LOGIN PASSWORD 'TU_PASSWORD_LOCAL';
+CREATE DATABASE money_console_dev OWNER money_console ENCODING 'UTF8';
+CREATE DATABASE money_console_test OWNER money_console ENCODING 'UTF8';
+ALTER ROLE money_console SET timezone TO 'America/Santiago';
+ALTER DATABASE money_console_dev SET timezone TO 'America/Santiago';
+ALTER DATABASE money_console_test SET timezone TO 'America/Santiago';
+```
+
+Copia `.env.example` a `.env` en la raíz del repo y ajusta la contraseña:
+
+```dotenv
+MONEY_CONSOLE_DATABASE_URL=postgresql+psycopg://money_console:TU_PASSWORD_LOCAL@localhost:5432/money_console_dev
+MONEY_CONSOLE_TEST_DATABASE_URL=postgresql+psycopg://money_console:TU_PASSWORD_LOCAL@localhost:5432/money_console_test
+```
+
+### 6.3 Migraciones y arranque
+
+```bash
+alembic upgrade head
+alembic current
+python -m money_console
+```
+
+La aplicación abrirá la ventana principal vacía en F0. Si PostgreSQL no está disponible o faltan migraciones, se abrirá el diálogo de diagnóstico de conexión.
+
+### 6.4 Pruebas, lint y smoke de empaquetado
+
+```bash
+pytest
+ruff check .
+ruff format --check .
+python scripts/smoke_packaging.py
+```
+
+El smoke de empaquetado genera un ejecutable mínimo en `smoke_dist/money-console-smoke/` para validar temprano los hooks de PySide6 y Matplotlib.

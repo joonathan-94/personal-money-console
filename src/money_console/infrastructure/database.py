@@ -42,7 +42,7 @@ def validate_database_url(database_url: str) -> str:
             f"Unsupported database backend '{url.get_backend_name()}'. PostgreSQL is required."
         )
 
-    if url.get_driver_name() != "psycopg":
+    if url.drivername != "postgresql+psycopg":
         raise DatabaseUnavailableError("Database URL must use the 'postgresql+psycopg://' driver.")
 
     return database_url
