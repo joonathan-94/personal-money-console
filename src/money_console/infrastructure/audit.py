@@ -32,7 +32,6 @@ class AuditEvent:
 
 def record_audit_event(session: Session, event: AuditEvent) -> None:
     occurred_at = event.occurred_at or datetime.now(UTC)
-    entity_uuid = str(event.entity_uuid) if event.entity_uuid is not None else None
     session.execute(
         text(
             """
@@ -47,7 +46,7 @@ def record_audit_event(session: Session, event: AuditEvent) -> None:
         {
             "entity_type": event.entity_type,
             "entity_id": event.entity_id,
-            "entity_uuid": entity_uuid,
+            "entity_uuid": event.entity_uuid,
             "action": event.action.value,
             "occurred_at": occurred_at,
             "summary": event.summary,

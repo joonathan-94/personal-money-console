@@ -46,6 +46,7 @@ class AppSettings(BaseSettings):
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
     ui: UiSettings = Field(default_factory=UiSettings)
     database_url: str | None = None
+    test_database_url: str | None = None
 
     model_config = SettingsConfigDict(
         env_prefix="MONEY_CONSOLE_",
