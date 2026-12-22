@@ -47,6 +47,12 @@ class Account:
             except ValueError as exc:
                 raise AccountValidationError(f"Invalid account nature: {self.nature!r}") from exc
 
+        if not isinstance(self.currency, CurrencyUnit):
+            try:
+                object.__setattr__(self, "currency", CurrencyUnit(self.currency))
+            except ValueError as exc:
+                raise AccountValidationError(f"Invalid currency unit: {self.currency!r}") from exc
+
         if self.account_type is AccountType.CREDIT and self.nature is not AccountNature.LIABILITY:
             raise AccountValidationError("Credit accounts must have LIABILITY nature.")
 
