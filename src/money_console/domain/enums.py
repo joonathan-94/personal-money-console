@@ -16,6 +16,12 @@ class AccountNature(StrEnum):
     LIABILITY = "LIABILITY"
 
 
+class CurrencyUnit(StrEnum):
+    CLP = "CLP"
+    USD = "USD"
+    UF = "UF"
+
+
 class KakeiboGroup(StrEnum):
     SURVIVAL = "SURVIVAL"
     OPTIONAL = "OPTIONAL"
