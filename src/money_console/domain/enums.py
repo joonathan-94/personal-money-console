@@ -22,6 +22,19 @@ class CurrencyUnit(StrEnum):
     UF = "UF"
 
 
+class MovementKind(StrEnum):
+    INCOME = "INCOME"
+    EXPENSE = "EXPENSE"
+    ADJUSTMENT = "ADJUSTMENT"
+    TRANSFER_OUT = "TRANSFER_OUT"
+    TRANSFER_IN = "TRANSFER_IN"
+
+
+class MovementDirection(StrEnum):
+    INFLOW = "INFLOW"
+    OUTFLOW = "OUTFLOW"
+
+
 class KakeiboGroup(StrEnum):
     SURVIVAL = "SURVIVAL"
     OPTIONAL = "OPTIONAL"

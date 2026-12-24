@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from money_console.infrastructure.account_repository import AccountRepository
+from money_console.infrastructure.category_repository import CategoryRepository
 from money_console.infrastructure.exchange_rate_repository import ExchangeRateRepository
+from money_console.infrastructure.movement_repository import MovementRepository
 from money_console.infrastructure.rate_provider import (
     FakeRateProvider,
     MindicadorRateProvider,
@@ -10,12 +13,17 @@ from money_console.infrastructure.rate_provider import (
     RateProvider,
     RateProviderError,
 )
+from money_console.infrastructure.tag_repository import TagRepository
 
 __all__ = [
+    "AccountRepository",
+    "CategoryRepository",
     "ExchangeRateRepository",
     "FakeRateProvider",
     "MindicadorRateProvider",
+    "MovementRepository",
     "RateFetchResult",
     "RateProvider",
     "RateProviderError",
+    "TagRepository",
 ]
