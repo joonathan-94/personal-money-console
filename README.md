@@ -2,7 +2,7 @@
 
 **Personal Money Console** es una aplicación de escritorio local y *offline-first* para la gestión consciente de finanzas personales, inspirada en el método japonés **Kakeibo**. Permite registrar y trazar cada movimiento de dinero, administrar cuentas y transferencias, planificar presupuestos y metas de ahorro, analizar reportes y reflexionar sobre hábitos financieros, manteniendo los datos bajo control local.
 
-> **Estado del proyecto:** F0 completada. F1–F3 (cuentas, categorías, etiquetas, tasas y movimientos) tienen dominio y persistencia; faltan sus casos de uso y pantallas
+> **Estado del proyecto:** F0 completada. F1–F3 (cuentas, categorías, etiquetas, tasas y movimientos) tienen dominio, persistencia y casos de uso; faltan sus pantallas
 > **Plataforma objetivo inicial:** Windows  
 > **Lenguaje principal:** Python  
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
@@ -68,7 +68,7 @@ La documentación se organiza en `docs/` para evitar duplicaciones y mantener re
 
 ## 5. Flujo de trabajo y estado actual
 
-El desarrollo del MVP avanza por fases según `docs/ROADMAP.md`. La base técnica (F0) está completa. F1, F2 y F3 cuentan con entidades, reglas de dominio, repositorios y pruebas; antes de F4 falta su capa de aplicación (casos de uso) y su interfaz.
+El desarrollo del MVP avanza por fases según `docs/ROADMAP.md`. La base técnica (F0) está completa. F1, F2 y F3 cuentan con entidades, reglas de dominio, repositorios, casos de uso (`application/`) y pruebas; antes de F4 falta su interfaz.
 
 Los commits siguen convenciones en inglés (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`), manteniendo la documentación principal en español y los identificadores de código en inglés.
 
@@ -115,6 +115,12 @@ MONEY_CONSOLE_TEST_DATABASE_URL=postgresql+psycopg://money_console:TU_PASSWORD_L
 alembic upgrade head
 alembic current
 python -m money_console
+```
+
+Para crear las categorías Kakeibo sugeridas (opcional; puede repetirse sin duplicar ni sobrescribir):
+
+```bash
+python -m money_console.infrastructure.seeds.base
 ```
 
 Por ahora la aplicación abre una ventana principal vacía. Si PostgreSQL no está disponible o faltan migraciones, se abrirá el diálogo de diagnóstico de conexión.
