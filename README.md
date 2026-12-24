@@ -2,7 +2,7 @@
 
 **Personal Money Console** es una aplicación de escritorio local y *offline-first* para la gestión consciente de finanzas personales, inspirada en el método japonés **Kakeibo**. Permite registrar y trazar cada movimiento de dinero, administrar cuentas y transferencias, planificar presupuestos y metas de ahorro, analizar reportes y reflexionar sobre hábitos financieros, manteniendo los datos bajo control local.
 
-> **Estado del proyecto:** Fase 0 completada (base técnica y esqueleto); listo para iniciar F1
+> **Estado del proyecto:** F0 completada. F1–F3 (cuentas, categorías, etiquetas, tasas y movimientos) tienen dominio y persistencia; faltan sus casos de uso y pantallas
 > **Plataforma objetivo inicial:** Windows  
 > **Lenguaje principal:** Python  
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
@@ -24,7 +24,7 @@ Principios clave:
 
 ## 2. Alcance general previsto
 
-Las siguientes áreas corresponden a la planificación del producto y aún no están implementadas:
+Las siguientes áreas corresponden a la planificación del producto. Ninguna está disponible aún desde la interfaz:
 - **Dashboard principal:** resumen de saldos por cuenta, ingresos, gastos, ahorro, presupuestos y accesos rápidos.
 - **Movimientos y cuentas:** registro, edición, eliminación, filtros, retiros de efectivo y transferencias entre cuentas (p. ej., cuenta corriente/vista, efectivo, ahorro o cuentas de ahorro previsional/voluntaria como Cuenta 2).
 - **Categorías y método Kakeibo:** clasificación articulada con los cuatro grupos Kakeibo (*Survival*, *Optional*, *Culture*, *Extra*) y categorías personalizables.
@@ -38,7 +38,7 @@ Las siguientes áreas corresponden a la planificación del producto y aún no es
 ## 3. Stack tecnológico inicial
 
 - **Lenguaje:** Python
-- **Interfaz gráfica:** PySide6 y Qt Widgets
+- **Interfaz gráfica:** PySide6 y Qt Widgets (paquete `PySide6-Essentials`, sin WebEngine ni complementos)
 - **Base de datos:** PostgreSQL local (versión validada: 18; mínima recomendada: 15+)
 - **Acceso a datos y migraciones:** SQLAlchemy 2.x, Psycopg 3 y Alembic
 - **Visualización:** Matplotlib
@@ -68,7 +68,7 @@ La documentación se organiza en `docs/` para evitar duplicaciones y mantener re
 
 ## 5. Flujo de trabajo y estado actual
 
-La etapa de documentación se completó en la rama `docs/project-documentation` y está lista para fusionarse a `main`. Una vez en `main`, el desarrollo del MVP continuará por fases según `docs/ROADMAP.md`, comenzando con la Fase 0: base técnica del repositorio (`src/money_console`, `pyproject.toml`, `.env.example`, `.gitignore`, `alembic/`, CI y smoke de empaquetado).
+El desarrollo del MVP avanza por fases según `docs/ROADMAP.md`. La base técnica (F0) está completa. F1, F2 y F3 cuentan con entidades, reglas de dominio, repositorios y pruebas; antes de F4 falta su capa de aplicación (casos de uso) y su interfaz.
 
 Los commits siguen convenciones en inglés (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`), manteniendo la documentación principal en español y los identificadores de código en inglés.
 
@@ -117,7 +117,7 @@ alembic current
 python -m money_console
 ```
 
-La aplicación abrirá la ventana principal vacía en F0. Si PostgreSQL no está disponible o faltan migraciones, se abrirá el diálogo de diagnóstico de conexión.
+Por ahora la aplicación abre una ventana principal vacía. Si PostgreSQL no está disponible o faltan migraciones, se abrirá el diálogo de diagnóstico de conexión.
 
 ### 6.4 Pruebas, lint y smoke de empaquetado
 
