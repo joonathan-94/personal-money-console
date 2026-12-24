@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from money_console.application.ports import MovementFilter
 from money_console.domain.account import Account
 from money_console.domain.category import Category
 from money_console.domain.enums import (
@@ -91,7 +92,9 @@ def test_search_treats_wildcards_literally(db_session: Session) -> None:
     movements = MovementRepository(db_session)
     movements.save(_income(account.id, "Bono 50% extra"))
     movements.save(_income(account.id, "Sueldo"))
-    assert [m.description for m in movements.search(search_text="%")] == ["Bono 50% extra"]
+    assert [m.description for m in movements.search(MovementFilter(search_text="%"))] == [
+        "Bono 50% extra"
+    ]
 
     categories = CategoryRepository(db_session)
     categories.save(Category(name="Educación", kakeibo_group=KakeiboGroup.CULTURE))

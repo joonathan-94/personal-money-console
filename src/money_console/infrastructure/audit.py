@@ -2,22 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from enum import StrEnum
 from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-
-class AuditAction(StrEnum):
-    CREATE = "CREATE"
-    UPDATE = "UPDATE"
-    SOFT_DELETE = "SOFT_DELETE"
-    RESTORE = "RESTORE"
-    DEACTIVATE = "DEACTIVATE"
-    ARCHIVE = "ARCHIVE"
-    IMPORT = "IMPORT"
-    RESTORE_BACKUP = "RESTORE_BACKUP"
+from money_console.domain.enums import AuditAction
 
 
 @dataclass(frozen=True, slots=True)

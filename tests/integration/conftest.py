@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from money_console.bootstrap import resolve_alembic_script_location
 from money_console.config.settings import load_settings
-from money_console.infrastructure.database import apply_migrations
+from money_console.infrastructure.database import apply_migrations, create_session_factory
 
 
 def _database_unavailable(reason: str) -> NoReturn:
@@ -57,15 +57,8 @@ def integration_engine() -> Generator[Engine, None, None]:
         engine.dispose()
 
 
-@pytest.fixture
-def db_session(integration_engine: Engine) -> Generator[Session, None, None]:
-    session_maker = sessionmaker(
-        bind=integration_engine,
-        autoflush=False,
-        expire_on_commit=False,
-    )
-    session = session_maker()
-    try:
+def _truncate(session_factory: sessionmaker[Session]) -> None:
+    with session_factory() as session:
         current_db = session.execute(text("SELECT current_database()")).scalar_one()
         assert str(current_db).endswith("_test")
         session.execute(
@@ -76,15 +69,18 @@ def db_session(integration_engine: Engine) -> Generator[Session, None, None]:
             )
         )
         session.commit()
+
+
+@pytest.fixture
+def session_factory(integration_engine: Engine) -> Generator[sessionmaker[Session], None, None]:
+    """Session factory over an empty test database."""
+    factory = create_session_factory(integration_engine)
+    _truncate(factory)
+    yield factory
+    _truncate(factory)
+
+
+@pytest.fixture
+def db_session(session_factory: sessionmaker[Session]) -> Generator[Session, None, None]:
+    with session_factory() as session:
         yield session
-    finally:
-        session.rollback()
-        session.execute(
-            text(
-                "TRUNCATE accounts, categories, tags, exchange_rates, "
-                "transfers, movements, movement_tags, audit_events "
-                "RESTART IDENTITY CASCADE"
-            )
-        )
-        session.commit()
-        session.close()

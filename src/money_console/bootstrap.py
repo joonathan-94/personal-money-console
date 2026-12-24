@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from money_console.application import AppServices
 from money_console.config.paths import AppPaths, ensure_app_directories, get_app_paths
 from money_console.config.settings import AppSettings, load_settings
 from money_console.infrastructure.database import (
@@ -16,6 +17,8 @@ from money_console.infrastructure.database import (
     create_session_factory,
 )
 from money_console.infrastructure.logging_setup import configure_logging
+from money_console.infrastructure.rate_provider import MindicadorRateProvider
+from money_console.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
 
 
 @dataclass(slots=True)
@@ -25,6 +28,17 @@ class AppContext:
     engine: Engine | None
     session_factory: sessionmaker[Session] | None
     diagnostics: DatabaseDiagnostics
+    services: AppServices | None = None
+
+
+def build_services(session_factory: sessionmaker[Session], settings: AppSettings) -> AppServices:
+    network = settings.network
+    rate_provider = (
+        MindicadorRateProvider(network.rate_provider_url, network.rate_query_timeout_seconds)
+        if network.external_rates_enabled
+        else None
+    )
+    return AppServices.build(lambda: SqlAlchemyUnitOfWork(session_factory), rate_provider)
 
 
 def resolve_alembic_script_location() -> Path:
@@ -103,4 +117,5 @@ def bootstrap(
         engine=engine,
         session_factory=session_factory,
         diagnostics=diagnostics,
+        services=build_services(session_factory, settings) if session_factory else None,
     )

@@ -14,6 +14,7 @@ from money_console.infrastructure.rate_provider import (
     RateProviderError,
 )
 from money_console.infrastructure.tag_repository import TagRepository
+from money_console.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
 
 __all__ = [
     "AccountRepository",
@@ -25,5 +26,6 @@ __all__ = [
     "RateFetchResult",
     "RateProvider",
     "RateProviderError",
+    "SqlAlchemyUnitOfWork",
     "TagRepository",
 ]

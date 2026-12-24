@@ -4,9 +4,10 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
-from money_console.application.base_seed import apply_base_seed
+from money_console.application.base_seed import SeedResult
+from money_console.application.category_service import CategoryService
 from money_console.domain.account import Account
 from money_console.domain.enums import AccountNature, AccountType, KakeiboGroup
 from money_console.domain.money import CurrencyUnit, Money
@@ -15,6 +16,7 @@ from money_console.infrastructure.account_repository import AccountRepository
 from money_console.infrastructure.audit import AuditAction
 from money_console.infrastructure.category_repository import CategoryRepository
 from money_console.infrastructure.tag_repository import TagRepository
+from money_console.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
 
 
 @pytest.mark.integration
@@ -49,15 +51,12 @@ def test_account_repository_crud(db_session: Session) -> None:
 
 
 @pytest.mark.integration
-def test_category_repository_and_base_seed(db_session: Session) -> None:
-    seed_result = apply_base_seed(db_session)
-    assert seed_result["created"] == 11
-    assert seed_result["existing"] == 0
-
-    # Idempotency
-    seed_result_second = apply_base_seed(db_session)
-    assert seed_result_second["created"] == 0
-    assert seed_result_second["existing"] == 11
+def test_category_repository_and_base_seed(
+    db_session: Session, session_factory: sessionmaker[Session]
+) -> None:
+    service = CategoryService(lambda: SqlAlchemyUnitOfWork(session_factory))
+    assert service.apply_base_seed() == SeedResult(created=11, existing=0)
+    assert service.apply_base_seed() == SeedResult(created=0, existing=11)
 
     repo = CategoryRepository(db_session)
     categories = repo.list_all()

@@ -1,0 +1,46 @@
+from __future__ import annotations
+
+from types import TracebackType
+from typing import Self
+
+from sqlalchemy.exc import DataError, IntegrityError
+from sqlalchemy.orm import Session, sessionmaker
+
+from money_console.application.errors import ConflictError, ValidationError
+from money_console.infrastructure.account_repository import AccountRepository
+from money_console.infrastructure.category_repository import CategoryRepository
+from money_console.infrastructure.exchange_rate_repository import ExchangeRateRepository
+from money_console.infrastructure.movement_repository import MovementRepository
+from money_console.infrastructure.tag_repository import TagRepository
+
+
+class SqlAlchemyUnitOfWork:
+    """Owns one session, so each instance must stay within a single thread."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    def __enter__(self) -> Self:
+        self._session = self._session_factory()
+        self.accounts = AccountRepository(self._session)
+        self.categories = CategoryRepository(self._session)
+        self.tags = TagRepository(self._session)
+        self.rates = ExchangeRateRepository(self._session)
+        self.movements = MovementRepository(self._session)
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        # Closing the session rolls back whatever was not committed.
+        self._session.close()
+        if isinstance(exc, IntegrityError):
+            raise ConflictError("The operation conflicts with existing data.") from exc
+        if isinstance(exc, DataError):
+            raise ValidationError("A value is outside the range the database accepts.") from exc
+
+    def commit(self) -> None:
+        self._session.commit()
