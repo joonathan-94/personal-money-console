@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from decimal import Decimal
-
 from money_console.domain.exchange_rate import ExchangeRate
-from money_console.domain.money import CurrencyUnit, Money, MoneyError
+from money_console.domain.money import CurrencyUnit, Money, MoneyError, round_to_unit
 
 
 class CurrencyConversionService:
@@ -21,7 +19,7 @@ class CurrencyConversionService:
                     f"Rate type {rate.rate_type.value} does not match "
                     f"amount unit {amount.unit.value}"
                 )
-            clp_amount = (amount.amount * rate.value_clp).quantize(Decimal("1"))
+            clp_amount = round_to_unit(amount.amount * rate.value_clp, CurrencyUnit.CLP)
             return Money(clp_amount, CurrencyUnit.CLP)
 
         # From CLP to foreign currency (USD or UF)
@@ -31,7 +29,7 @@ class CurrencyConversionService:
                     f"Rate type {rate.rate_type.value} does not match "
                     f"target unit {target_unit.value}"
                 )
-            converted = amount.amount / rate.value_clp
+            converted = round_to_unit(amount.amount / rate.value_clp, target_unit)
             return Money(converted, target_unit)
 
         raise MoneyError(
