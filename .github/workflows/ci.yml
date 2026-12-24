@@ -92,4 +92,5 @@ jobs:
           pip install -e ".[dev]"
 
       - name: Run integration tests
-        run: pytest -m integration
+        # pytest-qt needs system Qt libraries that this job does not install.
+        run: pytest tests/integration -m integration -p no:pytest-qt
