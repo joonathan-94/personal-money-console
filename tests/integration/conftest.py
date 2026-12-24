@@ -59,7 +59,8 @@ def db_session(integration_engine: Engine) -> Generator[Session, None, None]:
         assert str(current_db).endswith("_test")
         session.execute(
             text(
-                "TRUNCATE accounts, categories, tags, exchange_rates, audit_events "
+                "TRUNCATE accounts, categories, tags, exchange_rates, "
+                "transfers, movements, movement_tags, audit_events "
                 "RESTART IDENTITY CASCADE"
             )
         )
@@ -69,7 +70,8 @@ def db_session(integration_engine: Engine) -> Generator[Session, None, None]:
         session.rollback()
         session.execute(
             text(
-                "TRUNCATE accounts, categories, tags, exchange_rates, audit_events "
+                "TRUNCATE accounts, categories, tags, exchange_rates, "
+                "transfers, movements, movement_tags, audit_events "
                 "RESTART IDENTITY CASCADE"
             )
         )
