@@ -16,7 +16,7 @@ class AccountRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def save(self, account: Account, *, audit_action: AuditAction = AuditAction.CREATE) -> Account:
+    def save(self, account: Account, *, audit_action: AuditAction | None = None) -> Account:
         db_account = self._session.get(DBAccount, account.id) if account.id else None
         now = datetime.now(UTC)
 
@@ -56,7 +56,7 @@ class AccountRepository:
                     entity_type="Account",
                     entity_id=account.id,
                     entity_uuid=account.uuid,
-                    action=audit_action,
+                    action=audit_action or AuditAction.CREATE,
                     summary=f"Created account '{account.name}' ({account.currency.value}).",
                 ),
             )
@@ -77,7 +77,7 @@ class AccountRepository:
                     entity_type="Account",
                     entity_id=account.id,
                     entity_uuid=account.uuid,
-                    action=audit_action,
+                    action=audit_action or AuditAction.UPDATE,
                     summary=f"Updated account '{account.name}'.",
                 ),
             )

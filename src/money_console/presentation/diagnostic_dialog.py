@@ -200,14 +200,11 @@ class DiagnosticDialog(QDialog):
                 message="No se pudo conectar a PostgreSQL.",
                 details=str(exc),
             )
-        else:
-            self._last_diagnostics = diagnostics
         finally:
             if engine is not None:
                 engine.dispose()
 
-        if self._last_diagnostics is None:
-            self._last_diagnostics = diagnostics
+        self._last_diagnostics = diagnostics
         self._update_status_from_diagnostics()
 
     def _apply_migrations(self) -> None:
@@ -238,7 +235,11 @@ class DiagnosticDialog(QDialog):
         except ValueError as exc:
             QMessageBox.warning(self, "Configuración", str(exc))
             return
-        write_database_url(self._context.paths.env_file, url)
+        user_env = self._context.paths.env_file
+        if user_env.is_file():
+            update_env_file(user_env, url)
+        else:
+            write_database_url(user_env, url)
         cwd_env = Path.cwd() / ".env"
         if cwd_env.is_file():
             update_env_file(cwd_env, url)

@@ -2,14 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from enum import StrEnum
 
-
-class CurrencyUnit(StrEnum):
-    CLP = "CLP"
-    USD = "USD"
-    UF = "UF"
-
+from money_console.domain.enums import CurrencyUnit
 
 _PRECISION: dict[CurrencyUnit, int] = {
     CurrencyUnit.CLP: 0,
@@ -20,6 +14,11 @@ _PRECISION: dict[CurrencyUnit, int] = {
 
 class MoneyError(ValueError):
     """Raised when a Money value or operation is invalid."""
+
+
+def round_to_unit(amount: Decimal, unit: CurrencyUnit) -> Decimal:
+    """Round an amount half up to the precision of the given currency unit."""
+    return amount.quantize(Decimal(1).scaleb(-_PRECISION[unit]), rounding=ROUND_HALF_UP)
 
 
 def _group_thousands(value: str) -> str:
@@ -51,7 +50,7 @@ class Money:
             object.__setattr__(self, "unit", unit)
 
         precision = _PRECISION[unit]
-        quantized = self.amount.quantize(Decimal(1).scaleb(-precision), rounding=ROUND_HALF_UP)
+        quantized = round_to_unit(self.amount, unit)
         if self.amount != quantized:
             raise MoneyError(
                 f"Amount {self.amount} exceeds precision for {unit.value} "
@@ -71,8 +70,7 @@ class Money:
         return self.amount < 0
 
     def quantized(self) -> Decimal:
-        precision = _PRECISION[self.unit]
-        return self.amount.quantize(Decimal(1).scaleb(-precision), rounding=ROUND_HALF_UP)
+        return round_to_unit(self.amount, self.unit)
 
     def format(self) -> str:
         precision = _PRECISION[self.unit]

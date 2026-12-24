@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from money_console.domain.category import Category
@@ -15,9 +15,7 @@ class CategoryRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def save(
-        self, category: Category, *, audit_action: AuditAction = AuditAction.CREATE
-    ) -> Category:
+    def save(self, category: Category, *, audit_action: AuditAction | None = None) -> Category:
         db_category = self._session.get(DBCategory, category.id) if category.id else None
         now = datetime.now(UTC)
 
@@ -47,7 +45,7 @@ class CategoryRepository:
                     entity_type="Category",
                     entity_id=category.id,
                     entity_uuid=category.uuid,
-                    action=audit_action,
+                    action=audit_action or AuditAction.CREATE,
                     summary=(
                         f"Created category '{category.name}' "
                         f"in group {category.kakeibo_group.value}."
@@ -67,7 +65,7 @@ class CategoryRepository:
                     entity_type="Category",
                     entity_id=category.id,
                     entity_uuid=category.uuid,
-                    action=audit_action,
+                    action=audit_action or AuditAction.UPDATE,
                     summary=f"Updated category '{category.name}'.",
                 ),
             )
@@ -78,8 +76,7 @@ class CategoryRepository:
         return self._to_domain(db_category) if db_category else None
 
     def get_by_name(self, name: str) -> Category | None:
-        normalized = name.strip()
-        stmt = select(DBCategory).where(DBCategory.name.ilike(normalized))
+        stmt = select(DBCategory).where(func.lower(DBCategory.name) == func.lower(name.strip()))
         db_category = self._session.scalar(stmt)
         return self._to_domain(db_category) if db_category else None
 

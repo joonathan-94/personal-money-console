@@ -140,7 +140,9 @@ def apply_migrations(
     try:
         config = Config(str(alembic_config_path)) if alembic_config_path else Config()
         config.set_main_option("script_location", str(resolved_script_location))
-        config.set_main_option("sqlalchemy.url", validate_database_url(database_url))
+        # ConfigParser treats "%" as interpolation; URL-encoded passwords contain it.
+        escaped_url = validate_database_url(database_url).replace("%", "%%")
+        config.set_main_option("sqlalchemy.url", escaped_url)
         command.upgrade(config, "head")
     except Exception as exc:
         raise MigrationError(f"Failed to apply migrations: {exc}") from exc

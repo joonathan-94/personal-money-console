@@ -27,7 +27,7 @@ class MovementRepository:
         self,
         movement: Movement,
         *,
-        audit_action: AuditAction = AuditAction.CREATE,
+        audit_action: AuditAction | None = None,
     ) -> Movement:
         db_movement = self._session.get(DBMovement, movement.id) if movement.id else None
         now = datetime.now(UTC)
@@ -59,7 +59,7 @@ class MovementRepository:
                     entity_type="Movement",
                     entity_id=movement.id,
                     entity_uuid=movement.uuid,
-                    action=audit_action,
+                    action=audit_action or AuditAction.CREATE,
                     summary=(
                         f"Created {movement.kind.value} movement of "
                         f"{movement.amount} on account {movement.account_id}."
@@ -67,6 +67,7 @@ class MovementRepository:
                 ),
             )
         else:
+            default_action = self._infer_update_action(db_movement, movement)
             db_movement.account_id = movement.account_id
             db_movement.kind = movement.kind.value
             db_movement.direction = movement.direction.value
@@ -81,6 +82,10 @@ class MovementRepository:
             db_movement.updated_at = now
             db_movement.deleted_at = movement.deleted_at
             self._session.flush()
+            verb = {
+                AuditAction.SOFT_DELETE: "Deleted",
+                AuditAction.RESTORE: "Restored",
+            }.get(audit_action or default_action, "Updated")
             object.__setattr__(movement, "updated_at", now)
             record_audit_event(
                 self._session,
@@ -88,8 +93,8 @@ class MovementRepository:
                     entity_type="Movement",
                     entity_id=movement.id,
                     entity_uuid=movement.uuid,
-                    action=audit_action,
-                    summary=f"Updated {movement.kind.value} movement {movement.id}.",
+                    action=audit_action or default_action,
+                    summary=f"{verb} {movement.kind.value} movement {movement.id}.",
                 ),
             )
         return movement
@@ -145,7 +150,9 @@ class MovementRepository:
         if end_date is not None:
             stmt = stmt.where(DBMovement.occurred_on <= end_date)
         if search_text is not None and search_text.strip():
-            stmt = stmt.where(DBMovement.description.ilike(f"%{search_text.strip()}%"))
+            stmt = stmt.where(
+                DBMovement.description.icontains(search_text.strip(), autoescape=True)
+            )
         if min_amount is not None:
             stmt = stmt.where(DBMovement.amount >= min_amount)
         if max_amount is not None:
@@ -154,6 +161,14 @@ class MovementRepository:
         stmt = stmt.order_by(DBMovement.occurred_on.desc(), DBMovement.id.desc())
         db_movements = self._session.scalars(stmt).all()
         return [self._to_domain(db) for db in db_movements]
+
+    @staticmethod
+    def _infer_update_action(stored: DBMovement, movement: Movement) -> AuditAction:
+        if stored.deleted_at is None and movement.deleted_at is not None:
+            return AuditAction.SOFT_DELETE
+        if stored.deleted_at is not None and movement.deleted_at is None:
+            return AuditAction.RESTORE
+        return AuditAction.UPDATE
 
     @staticmethod
     def _to_domain(db: DBMovement) -> Movement:

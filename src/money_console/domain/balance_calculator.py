@@ -33,7 +33,19 @@ class BalanceCalculator:
     def calculate_income_and_expense_totals(
         movements: Sequence[Movement],
     ) -> tuple[Decimal, Decimal]:
-        """Calculate total real income and real expense excluding ADJUSTMENT and transfers."""
+        """Calculate total real income and real expense excluding ADJUSTMENT and transfers.
+
+        All counted movements must share one currency unit; convert or group them beforehand.
+        """
+        units = {
+            mov.amount.unit
+            for mov in movements
+            if mov.counts_as_real_income or mov.counts_as_real_expense
+        }
+        if len(units) > 1:
+            raise ValueError(
+                f"Cannot total movements in different currencies: {', '.join(sorted(units))}."
+            )
         total_income = Decimal("0")
         total_expense = Decimal("0")
         for mov in movements:

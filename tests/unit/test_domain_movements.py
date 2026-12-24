@@ -139,3 +139,18 @@ def test_adjustment_excluded_from_income_and_expense_totals() -> None:
     assert adj_out.is_deleted is True
     adj_out.restore()
     assert adj_out.is_deleted is False
+
+
+def test_totals_reject_mixed_currencies() -> None:
+    movements = [
+        Movement(
+            account_id=1,
+            kind=MovementKind.INCOME,
+            direction=MovementDirection.INFLOW,
+            amount=Money(Decimal("100"), unit),
+            occurred_on=date(2026, 1, 5),
+        )
+        for unit in (CurrencyUnit.CLP, CurrencyUnit.USD)
+    ]
+    with pytest.raises(ValueError, match="different currencies"):
+        BalanceCalculator.calculate_income_and_expense_totals(movements)

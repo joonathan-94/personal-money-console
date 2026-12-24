@@ -15,7 +15,7 @@ class TagRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def save(self, tag: Tag, *, audit_action: AuditAction = AuditAction.CREATE) -> Tag:
+    def save(self, tag: Tag, *, audit_action: AuditAction | None = None) -> Tag:
         db_tag = self._session.get(DBTag, tag.id) if tag.id else None
         now = datetime.now(UTC)
 
@@ -43,7 +43,7 @@ class TagRepository:
                     entity_type="Tag",
                     entity_id=tag.id,
                     entity_uuid=tag.uuid,
-                    action=audit_action,
+                    action=audit_action or AuditAction.CREATE,
                     summary=f"Created tag '{tag.name}'.",
                 ),
             )
@@ -59,7 +59,7 @@ class TagRepository:
                     entity_type="Tag",
                     entity_id=tag.id,
                     entity_uuid=tag.uuid,
-                    action=audit_action,
+                    action=audit_action or AuditAction.UPDATE,
                     summary=f"Updated tag '{tag.name}'.",
                 ),
             )
