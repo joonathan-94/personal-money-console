@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from datetime import date
+from decimal import Decimal
+
+from money_console.application.dto import AccountDTO
+from money_console.application.errors import ConflictError, NotFoundError
+from money_console.application.ports import UnitOfWork, UnitOfWorkFactory
+from money_console.domain.account import Account, AccountValidationError
+from money_console.domain.enums import AccountNature, AccountType, AuditAction, CurrencyUnit
+from money_console.domain.money import Money
+
+
+@dataclass(frozen=True, slots=True)
+class AccountInput:
+    """Editable account data.
+
+    `initial_balance` is signed: debt on a liability account is negative.
+    `nature` may be omitted except for accounts of type OTHER.
+    """
+
+    name: str
+    account_type: AccountType
+    currency: CurrencyUnit
+    initial_balance: Decimal
+    initial_balance_date: date
+    nature: AccountNature | None = None
+
+    def resolve_nature(self) -> AccountNature:
+        if self.nature is not None:
+            return self.nature
+        if self.account_type is AccountType.OTHER:
+            raise AccountValidationError("Accounts of type OTHER require an explicit nature.")
+        if self.account_type is AccountType.CREDIT:
+            return AccountNature.LIABILITY
+        return AccountNature.ASSET
+
+
+class AccountService:
+    def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
+        self._uow_factory = uow_factory
+
+    def create(self, data: AccountInput) -> AccountDTO:
+        account = Account(
+            name=data.name,
+            account_type=data.account_type,
+            nature=data.resolve_nature(),
+            currency=data.currency,
+            initial_balance=Money(data.initial_balance, data.currency),
+            initial_balance_date=data.initial_balance_date,
+        )
+        with self._uow_factory() as uow:
+            saved = uow.accounts.save(account)
+            uow.commit()
+        return AccountDTO.from_entity(saved, Decimal(0))
+
+    def update(self, account_id: int, data: AccountInput) -> AccountDTO:
+        with self._uow_factory() as uow:
+            current = self._get(uow, account_id)
+            updated = replace(
+                current,
+                name=data.name,
+                account_type=data.account_type,
+                nature=data.resolve_nature(),
+                currency=data.currency,
+                initial_balance=Money(data.initial_balance, data.currency),
+                initial_balance_date=data.initial_balance_date,
+            )
+            changes_meaning = (updated.currency, updated.nature) != (
+                current.currency,
+                current.nature,
+            )
+            if changes_meaning and uow.movements.exists_for_account(account_id):
+                raise ConflictError(
+                    "Currency and nature cannot change once the account has movements."
+                )
+            return self._save(uow, updated)
+
+    def deactivate(self, account_id: int) -> AccountDTO:
+        return self._set_active(account_id, active=False)
+
+    def reactivate(self, account_id: int) -> AccountDTO:
+        return self._set_active(account_id, active=True)
+
+    def get(self, account_id: int) -> AccountDTO:
+        with self._uow_factory() as uow:
+            return self._to_dto(uow, self._get(uow, account_id))
+
+    def list_all(self, *, active_only: bool = False) -> tuple[AccountDTO, ...]:
+        with self._uow_factory() as uow:
+            totals = uow.movements.net_totals_by_account()
+            return tuple(
+                AccountDTO.from_entity(account, totals.get(account.id, Decimal(0)))
+                for account in uow.accounts.list_all(active_only=active_only)
+            )
+
+    def _set_active(self, account_id: int, *, active: bool) -> AccountDTO:
+        with self._uow_factory() as uow:
+            account = self._get(uow, account_id)
+            if account.is_active is active:
+                return self._to_dto(uow, account)
+            if active:
+                account.activate()
+            else:
+                account.deactivate()
+            action = AuditAction.RESTORE if active else AuditAction.DEACTIVATE
+            return self._save(uow, account, action)
+
+    def _save(
+        self, uow: UnitOfWork, account: Account, action: AuditAction | None = None
+    ) -> AccountDTO:
+        result = self._to_dto(uow, uow.accounts.save(account, audit_action=action))
+        uow.commit()
+        return result
+
+    @staticmethod
+    def _get(uow: UnitOfWork, account_id: int) -> Account:
+        account = uow.accounts.get_by_id(account_id)
+        if account is None:
+            raise NotFoundError(f"Account {account_id} does not exist.")
+        return account
+
+    @staticmethod
+    def _to_dto(uow: UnitOfWork, account: Account) -> AccountDTO:
+        totals = uow.movements.net_totals_by_account()
+        return AccountDTO.from_entity(account, totals.get(account.id, Decimal(0)))

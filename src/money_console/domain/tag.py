@@ -27,6 +27,10 @@ class Tag:
         if len(self.name) > 60:
             raise TagValidationError("Tag name cannot exceed 60 characters.")
 
+    def activate(self) -> None:
+        self.is_active = True
+        self.updated_at = datetime.now(UTC)
+
     def deactivate(self) -> None:
         self.is_active = False
         self.updated_at = datetime.now(UTC)

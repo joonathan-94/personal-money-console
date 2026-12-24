@@ -70,6 +70,10 @@ class Account:
                 f"must match account currency ({self.currency.value})."
             )
 
+    def activate(self) -> None:
+        self.is_active = True
+        self.updated_at = datetime.now(UTC)
+
     def deactivate(self) -> None:
         self.is_active = False
         self.updated_at = datetime.now(UTC)

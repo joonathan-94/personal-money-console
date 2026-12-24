@@ -42,5 +42,16 @@ class KakeiboGroup(StrEnum):
     EXTRA = "EXTRA"
 
 
+class AuditAction(StrEnum):
+    CREATE = "CREATE"
+    UPDATE = "UPDATE"
+    SOFT_DELETE = "SOFT_DELETE"
+    RESTORE = "RESTORE"
+    DEACTIVATE = "DEACTIVATE"
+    ARCHIVE = "ARCHIVE"
+    IMPORT = "IMPORT"
+    RESTORE_BACKUP = "RESTORE_BACKUP"
+
+
 class DomainError(ValueError):
     """Raised when domain invariants or business rules are violated."""

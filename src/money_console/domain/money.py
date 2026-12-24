@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
-from money_console.domain.enums import CurrencyUnit
+from money_console.domain.enums import CurrencyUnit, DomainError
 
 _PRECISION: dict[CurrencyUnit, int] = {
     CurrencyUnit.CLP: 0,
@@ -12,7 +12,7 @@ _PRECISION: dict[CurrencyUnit, int] = {
 }
 
 
-class MoneyError(ValueError):
+class MoneyError(DomainError):
     """Raised when a Money value or operation is invalid."""
 
 

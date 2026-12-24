@@ -7,6 +7,8 @@ from uuid import UUID, uuid4
 
 from money_console.domain.enums import CurrencyUnit, DomainError
 
+MAX_RATE_DECIMALS = 6
+
 
 class ExchangeRateValidationError(DomainError):
     """Raised when an ExchangeRate validation rule fails."""
@@ -35,6 +37,11 @@ class ExchangeRate:
 
         if not self.value_clp.is_finite() or self.value_clp <= 0:
             raise ExchangeRateValidationError("ExchangeRate.value_clp must be positive and finite.")
+
+        if self.value_clp != round(self.value_clp, MAX_RATE_DECIMALS):
+            raise ExchangeRateValidationError(
+                f"ExchangeRate.value_clp cannot exceed {MAX_RATE_DECIMALS} decimal places."
+            )
 
         source = self.source.strip()
         if not source:

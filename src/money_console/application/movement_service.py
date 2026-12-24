@@ -1,0 +1,220 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from datetime import date
+from decimal import Decimal
+
+from money_console.application.dto import MovementDTO, MovementPage, TagDTO
+from money_console.application.errors import ConflictError, NotFoundError, ValidationError
+from money_console.application.ports import MovementFilter, UnitOfWork, UnitOfWorkFactory
+from money_console.domain.account import Account
+from money_console.domain.enums import AccountNature, MovementDirection, MovementKind
+from money_console.domain.money import Money
+from money_console.domain.movement import Movement
+
+DEFAULT_PAGE_SIZE = 100
+
+_FIXED_DIRECTIONS = {
+    MovementKind.INCOME: MovementDirection.INFLOW,
+    MovementKind.EXPENSE: MovementDirection.OUTFLOW,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class MovementInput:
+    """Editable movement data. The amount is expressed in the account currency.
+
+    `direction` is only needed for adjustments; income and expenses imply it.
+    """
+
+    account_id: int
+    kind: MovementKind
+    amount: Decimal
+    occurred_on: date
+    description: str | None = None
+    category_id: int | None = None
+    direction: MovementDirection | None = None
+    exchange_rate_id: int | None = None
+    tag_ids: frozenset[int] = frozenset()
+
+    def resolve_direction(self) -> MovementDirection:
+        if self.kind not in (*_FIXED_DIRECTIONS, MovementKind.ADJUSTMENT):
+            raise ValidationError("Transfers cannot be registered as independent movements.")
+        direction = self.direction or _FIXED_DIRECTIONS.get(self.kind)
+        if direction is None:
+            raise ValidationError("Adjustments require an explicit direction.")
+        return direction
+
+
+class MovementService:
+    def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
+        self._uow_factory = uow_factory
+
+    def create(self, data: MovementInput) -> MovementDTO:
+        direction = data.resolve_direction()
+        with self._uow_factory() as uow:
+            account = self._check_references(uow, data)
+            movement = Movement(
+                account_id=data.account_id,
+                kind=data.kind,
+                direction=direction,
+                amount=Money(data.amount, account.currency),
+                occurred_on=data.occurred_on,
+                description=data.description,
+                category_id=data.category_id,
+                exchange_rate_id=data.exchange_rate_id,
+            )
+            return self._save(uow, movement, data.tag_ids)
+
+    def update(self, movement_id: int, data: MovementInput) -> MovementDTO:
+        """Edit a movement.
+
+        References that do not change may be inactive, so history stays editable;
+        newly assigned accounts, categories and tags must be active.
+        """
+        direction = data.resolve_direction()
+        with self._uow_factory() as uow:
+            current = self._get_independent(uow, movement_id)
+            if current.is_deleted:
+                raise ConflictError("Restore the movement before editing it.")
+            account = self._check_references(uow, data, current)
+            movement = replace(
+                current,
+                account_id=data.account_id,
+                kind=data.kind,
+                direction=direction,
+                amount=Money(data.amount, account.currency),
+                occurred_on=data.occurred_on,
+                description=data.description,
+                category_id=data.category_id,
+                exchange_rate_id=data.exchange_rate_id,
+            )
+            return self._save(uow, movement, data.tag_ids)
+
+    def delete(self, movement_id: int) -> None:
+        with self._uow_factory() as uow:
+            movement = self._get_independent(uow, movement_id)
+            if movement.is_deleted:
+                return
+            movement.soft_delete()
+            uow.movements.save(movement)
+            uow.commit()
+
+    def restore(self, movement_id: int) -> MovementDTO:
+        with self._uow_factory() as uow:
+            movement = self._get_independent(uow, movement_id)
+            if movement.is_deleted:
+                movement.restore()
+                movement = uow.movements.save(movement)
+                uow.commit()
+            return self._to_dtos(uow, [movement])[0]
+
+    def get(self, movement_id: int) -> MovementDTO:
+        with self._uow_factory() as uow:
+            return self._to_dtos(uow, [self._get(uow, movement_id)])[0]
+
+    def search(
+        self,
+        criteria: MovementFilter | None = None,
+        *,
+        limit: int = DEFAULT_PAGE_SIZE,
+        offset: int = 0,
+    ) -> MovementPage:
+        if limit < 1 or offset < 0:
+            raise ValidationError("The page limit must be positive and the offset not negative.")
+        criteria = criteria or MovementFilter()
+        with self._uow_factory() as uow:
+            movements = uow.movements.search(criteria, limit=limit, offset=offset)
+            return MovementPage(
+                items=self._to_dtos(uow, movements),
+                total=uow.movements.count(criteria),
+            )
+
+    def _save(self, uow: UnitOfWork, movement: Movement, tag_ids: frozenset[int]) -> MovementDTO:
+        saved = uow.movements.save(movement)
+        uow.movements.set_tags(saved.id, tag_ids)
+        result = self._to_dtos(uow, [saved])[0]
+        uow.commit()
+        return result
+
+    @staticmethod
+    def _get(uow: UnitOfWork, movement_id: int) -> Movement:
+        movement = uow.movements.get_by_id(movement_id)
+        if movement is None:
+            raise NotFoundError(f"Movement {movement_id} does not exist.")
+        return movement
+
+    def _get_independent(self, uow: UnitOfWork, movement_id: int) -> Movement:
+        movement = self._get(uow, movement_id)
+        if movement.transfer_id is not None:
+            raise ConflictError("Transfer movements can only change through their transfer.")
+        return movement
+
+    @staticmethod
+    def _check_references(
+        uow: UnitOfWork, data: MovementInput, current: Movement | None = None
+    ) -> Account:
+        account = uow.accounts.get_by_id(data.account_id)
+        if account is None:
+            raise NotFoundError(f"Account {data.account_id} does not exist.")
+        keeps_account = current is not None and current.account_id == account.id
+        if not account.is_active and not keeps_account:
+            raise ValidationError(f"Account '{account.name}' is inactive.")
+        if data.kind is MovementKind.INCOME and account.nature is not AccountNature.ASSET:
+            raise ValidationError("Income can only be registered on asset accounts.")
+
+        if data.category_id is not None:
+            category = uow.categories.get_by_id(data.category_id)
+            if category is None:
+                raise NotFoundError(f"Category {data.category_id} does not exist.")
+            keeps_category = current is not None and current.category_id == category.id
+            if not category.is_active and not keeps_category:
+                raise ValidationError(f"Category '{category.name}' is inactive.")
+
+        if data.exchange_rate_id is not None and uow.rates.get_by_id(data.exchange_rate_id) is None:
+            raise NotFoundError(f"Exchange rate {data.exchange_rate_id} does not exist.")
+
+        kept_tags: frozenset[int] = frozenset()
+        if current is not None:
+            kept_tags = uow.movements.tag_ids_by_movement([current.id]).get(current.id, kept_tags)
+        for tag_id in data.tag_ids - kept_tags:
+            tag = uow.tags.get_by_id(tag_id)
+            if tag is None:
+                raise NotFoundError(f"Tag {tag_id} does not exist.")
+            if not tag.is_active:
+                raise ValidationError(f"Tag '{tag.name}' is inactive.")
+        return account
+
+    @staticmethod
+    def _to_dtos(uow: UnitOfWork, movements: Sequence[Movement]) -> tuple[MovementDTO, ...]:
+        if not movements:
+            return ()
+        accounts = {account.id: account for account in uow.accounts.list_all()}
+        categories = {category.id: category for category in uow.categories.list_all()}
+        tags = {tag.id: TagDTO.from_entity(tag) for tag in uow.tags.list_all()}
+        tag_ids = uow.movements.tag_ids_by_movement([movement.id for movement in movements])
+
+        result = []
+        for movement in movements:
+            category = categories.get(movement.category_id)
+            movement_tags = (tags[tag_id] for tag_id in tag_ids.get(movement.id, ()))
+            result.append(
+                MovementDTO(
+                    id=movement.id,
+                    account_id=movement.account_id,
+                    account_name=accounts[movement.account_id].name,
+                    kind=movement.kind,
+                    direction=movement.direction,
+                    amount=movement.amount,
+                    occurred_on=movement.occurred_on,
+                    description=movement.description,
+                    category_id=movement.category_id,
+                    category_name=category.name if category else None,
+                    kakeibo_group=category.kakeibo_group if category else None,
+                    tags=tuple(sorted(movement_tags, key=lambda tag: tag.name)),
+                    exchange_rate_id=movement.exchange_rate_id,
+                    is_deleted=movement.is_deleted,
+                )
+            )
+        return tuple(result)

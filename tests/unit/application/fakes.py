@@ -1,0 +1,98 @@
+"""In-memory unit of work used to test use cases without a database."""
+
+from __future__ import annotations
+
+from collections.abc import Collection
+from copy import copy
+from dataclasses import replace
+from decimal import Decimal
+
+from money_console.application.ports import MovementFilter
+from money_console.domain.enums import MovementDirection
+
+
+class _FakeRepository:
+    def __init__(self) -> None:
+        self.rows: dict[int, object] = {}
+        self.actions: list[object] = []
+
+    def save(self, entity, *, audit_action=None):
+        saved = copy(entity) if entity.id else replace(entity, id=len(self.rows) + 1)
+        self.rows[saved.id] = saved
+        self.actions.append(audit_action)
+        return copy(saved)
+
+    def get_by_id(self, entity_id: int):
+        row = self.rows.get(entity_id)
+        return copy(row) if row else None
+
+    def get_by_name(self, name: str):
+        wanted = name.strip().lower()
+        return next((copy(r) for r in self.rows.values() if r.name.lower() == wanted), None)
+
+    def list_all(self, *, active_only: bool = False):
+        return [copy(r) for r in self.rows.values() if r.is_active or not active_only]
+
+
+class _FakeRates(_FakeRepository):
+    def get_effective_rate(self, rate_type, target_date):
+        valid = [
+            r
+            for r in self.rows.values()
+            if r.rate_type is rate_type and r.effective_date <= target_date
+        ]
+        return max(valid, key=lambda r: (r.effective_date, r.fetched_at, r.id), default=None)
+
+    def list_all(self, *, rate_type=None):
+        return [r for r in self.rows.values() if rate_type in (None, r.rate_type)]
+
+
+class _FakeMovements(_FakeRepository):
+    def __init__(self) -> None:
+        super().__init__()
+        self.tags: dict[int, frozenset[int]] = {}
+
+    def search(self, criteria: MovementFilter, *, limit: int | None = None, offset: int = 0):
+        rows = [r for r in self.rows.values() if criteria.include_deleted or not r.is_deleted]
+        return rows[offset:][:limit]
+
+    def count(self, criteria: MovementFilter) -> int:
+        return len(self.search(criteria))
+
+    def exists_for_account(self, account_id: int) -> bool:
+        return any(r.account_id == account_id for r in self.rows.values())
+
+    def net_totals_by_account(self) -> dict[int, Decimal]:
+        totals: dict[int, Decimal] = {}
+        for row in self.rows.values():
+            if not row.is_deleted:
+                sign = 1 if row.direction is MovementDirection.INFLOW else -1
+                totals[row.account_id] = (
+                    totals.get(row.account_id, Decimal(0)) + sign * row.amount.amount
+                )
+        return totals
+
+    def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
+        self.tags[movement_id] = frozenset(tag_ids)
+
+    def tag_ids_by_movement(self, movement_ids: Collection[int]) -> dict[int, frozenset[int]]:
+        return {i: self.tags[i] for i in movement_ids if i in self.tags}
+
+
+class FakeUnitOfWork:
+    def __init__(self) -> None:
+        self.accounts = _FakeRepository()
+        self.categories = _FakeRepository()
+        self.tags = _FakeRepository()
+        self.rates = _FakeRates()
+        self.movements = _FakeMovements()
+        self.commits = 0
+
+    def __enter__(self) -> FakeUnitOfWork:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+    def commit(self) -> None:
+        self.commits += 1

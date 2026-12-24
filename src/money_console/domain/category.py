@@ -36,6 +36,10 @@ class Category:
                     f"Invalid Kakeibo group: {self.kakeibo_group!r}"
                 ) from exc
 
+    def activate(self) -> None:
+        self.is_active = True
+        self.updated_at = datetime.now(UTC)
+
     def deactivate(self) -> None:
         self.is_active = False
         self.updated_at = datetime.now(UTC)

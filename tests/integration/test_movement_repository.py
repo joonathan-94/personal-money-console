@@ -6,6 +6,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy.orm import Session
 
+from money_console.application.ports import MovementFilter
 from money_console.domain.account import Account
 from money_console.domain.balance_calculator import BalanceCalculator
 from money_console.domain.category import Category
@@ -70,7 +71,7 @@ def test_movement_repository_crud_and_soft_delete(db_session: Session) -> None:
     assert mov_expense.id is not None
 
     # Verify list
-    movements = mov_repo.list_by_account(account.id)
+    movements = mov_repo.search(MovementFilter(account_id=account.id))
     assert len(movements) == 2
 
     # Calculate balance
@@ -82,10 +83,10 @@ def test_movement_repository_crud_and_soft_delete(db_session: Session) -> None:
     mov_expense.soft_delete()
     mov_repo.save(mov_expense)
 
-    active_movements = mov_repo.list_by_account(account.id, include_deleted=False)
+    active_movements = mov_repo.search(MovementFilter(account_id=account.id, include_deleted=False))
     assert len(active_movements) == 1
 
-    all_movements = mov_repo.list_by_account(account.id, include_deleted=True)
+    all_movements = mov_repo.search(MovementFilter(account_id=account.id, include_deleted=True))
     assert len(all_movements) == 2
 
     new_balance = BalanceCalculator.calculate_balance(account, all_movements)
@@ -97,14 +98,18 @@ def test_movement_repository_crud_and_soft_delete(db_session: Session) -> None:
     mov_repo.save(mov_expense)
 
     filtered_kakeibo = mov_repo.search(
-        kakeibo_group=KakeiboGroup.SURVIVAL,
-        search_text="semana",
-        min_amount=Decimal("40000"),
-        max_amount=Decimal("60000"),
+        MovementFilter(
+            kakeibo_group=KakeiboGroup.SURVIVAL,
+            search_text="semana",
+            min_amount=Decimal("40000"),
+            max_amount=Decimal("60000"),
+        )
     )
     assert len(filtered_kakeibo) == 1
     assert filtered_kakeibo[0].id == mov_expense.id
 
-    filtered_income = mov_repo.search(kind=MovementKind.INCOME, start_date=date(2026, 1, 1))
+    filtered_income = mov_repo.search(
+        MovementFilter(kind=MovementKind.INCOME, start_date=date(2026, 1, 1))
+    )
     assert len(filtered_income) == 1
     assert filtered_income[0].id == mov_income.id

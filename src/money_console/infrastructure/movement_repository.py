@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
-from datetime import UTC, date, datetime
+from collections.abc import Collection, Sequence
+from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import Select, case, delete, func, insert, select
 from sqlalchemy.orm import Session
 
-from money_console.domain.enums import KakeiboGroup, MovementKind
+from money_console.application.ports.repositories import MovementFilter
+from money_console.domain.enums import MovementDirection
 from money_console.domain.money import CurrencyUnit, Money
 from money_console.domain.movement import Movement
 from money_console.infrastructure.audit import (
@@ -17,6 +18,7 @@ from money_console.infrastructure.audit import (
 )
 from money_console.infrastructure.models import Category as DBCategory
 from money_console.infrastructure.models import Movement as DBMovement
+from money_console.infrastructure.models import MovementTag as DBMovementTag
 
 
 class MovementRepository:
@@ -103,64 +105,87 @@ class MovementRepository:
         db_movement = self._session.get(DBMovement, movement_id)
         return self._to_domain(db_movement) if db_movement else None
 
-    def list_by_account(
-        self,
-        account_id: int,
-        *,
-        include_deleted: bool = False,
-        start_date: date | None = None,
-        end_date: date | None = None,
-    ) -> Sequence[Movement]:
-        return self.search(
-            account_id=account_id,
-            include_deleted=include_deleted,
-            start_date=start_date,
-            end_date=end_date,
-        )
-
     def search(
         self,
+        criteria: MovementFilter,
         *,
-        account_id: int | None = None,
-        kind: MovementKind | None = None,
-        category_id: int | None = None,
-        kakeibo_group: KakeiboGroup | None = None,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        search_text: str | None = None,
-        min_amount: Decimal | None = None,
-        max_amount: Decimal | None = None,
-        include_deleted: bool = False,
+        limit: int | None = None,
+        offset: int = 0,
     ) -> Sequence[Movement]:
-        stmt = select(DBMovement)
-        if kakeibo_group is not None:
-            stmt = stmt.join(DBCategory, DBMovement.category_id == DBCategory.id).where(
-                DBCategory.kakeibo_group == kakeibo_group.value
-            )
-        if not include_deleted:
-            stmt = stmt.where(DBMovement.deleted_at.is_(None))
-        if account_id is not None:
-            stmt = stmt.where(DBMovement.account_id == account_id)
-        if kind is not None:
-            stmt = stmt.where(DBMovement.kind == kind.value)
-        if category_id is not None:
-            stmt = stmt.where(DBMovement.category_id == category_id)
-        if start_date is not None:
-            stmt = stmt.where(DBMovement.occurred_on >= start_date)
-        if end_date is not None:
-            stmt = stmt.where(DBMovement.occurred_on <= end_date)
-        if search_text is not None and search_text.strip():
-            stmt = stmt.where(
-                DBMovement.description.icontains(search_text.strip(), autoescape=True)
-            )
-        if min_amount is not None:
-            stmt = stmt.where(DBMovement.amount >= min_amount)
-        if max_amount is not None:
-            stmt = stmt.where(DBMovement.amount <= max_amount)
+        stmt = (
+            self._apply_filter(select(DBMovement), criteria)
+            .order_by(DBMovement.occurred_on.desc(), DBMovement.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return [self._to_domain(db) for db in self._session.scalars(stmt)]
 
-        stmt = stmt.order_by(DBMovement.occurred_on.desc(), DBMovement.id.desc())
-        db_movements = self._session.scalars(stmt).all()
-        return [self._to_domain(db) for db in db_movements]
+    def count(self, criteria: MovementFilter) -> int:
+        stmt = self._apply_filter(select(func.count(DBMovement.id)), criteria)
+        return self._session.scalar(stmt) or 0
+
+    def exists_for_account(self, account_id: int) -> bool:
+        stmt = select(DBMovement.id).where(DBMovement.account_id == account_id).limit(1)
+        return self._session.scalar(stmt) is not None
+
+    def net_totals_by_account(self) -> dict[int, Decimal]:
+        signed_amount = case(
+            (DBMovement.direction == MovementDirection.INFLOW.value, DBMovement.amount),
+            else_=-DBMovement.amount,
+        )
+        stmt = (
+            select(DBMovement.account_id, func.sum(signed_amount))
+            .where(DBMovement.deleted_at.is_(None))
+            .group_by(DBMovement.account_id)
+        )
+        return {account_id: total for account_id, total in self._session.execute(stmt)}
+
+    def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
+        self._session.execute(delete(DBMovementTag).where(DBMovementTag.movement_id == movement_id))
+        if tag_ids:
+            self._session.execute(
+                insert(DBMovementTag),
+                [{"movement_id": movement_id, "tag_id": tag_id} for tag_id in sorted(set(tag_ids))],
+            )
+
+    def tag_ids_by_movement(self, movement_ids: Collection[int]) -> dict[int, frozenset[int]]:
+        if not movement_ids:
+            return {}
+        stmt = select(DBMovementTag.movement_id, DBMovementTag.tag_id).where(
+            DBMovementTag.movement_id.in_(movement_ids)
+        )
+        grouped: dict[int, set[int]] = {}
+        for movement_id, tag_id in self._session.execute(stmt):
+            grouped.setdefault(movement_id, set()).add(tag_id)
+        return {movement_id: frozenset(tag_ids) for movement_id, tag_ids in grouped.items()}
+
+    @staticmethod
+    def _apply_filter[T: tuple](stmt: Select[T], criteria: MovementFilter) -> Select[T]:
+        if criteria.kakeibo_group is not None:
+            stmt = stmt.join(DBCategory, DBMovement.category_id == DBCategory.id).where(
+                DBCategory.kakeibo_group == criteria.kakeibo_group.value
+            )
+        if not criteria.include_deleted:
+            stmt = stmt.where(DBMovement.deleted_at.is_(None))
+        if criteria.account_id is not None:
+            stmt = stmt.where(DBMovement.account_id == criteria.account_id)
+        if criteria.kind is not None:
+            stmt = stmt.where(DBMovement.kind == criteria.kind.value)
+        if criteria.category_id is not None:
+            stmt = stmt.where(DBMovement.category_id == criteria.category_id)
+        if criteria.start_date is not None:
+            stmt = stmt.where(DBMovement.occurred_on >= criteria.start_date)
+        if criteria.end_date is not None:
+            stmt = stmt.where(DBMovement.occurred_on <= criteria.end_date)
+        if criteria.search_text is not None and criteria.search_text.strip():
+            stmt = stmt.where(
+                DBMovement.description.icontains(criteria.search_text.strip(), autoescape=True)
+            )
+        if criteria.min_amount is not None:
+            stmt = stmt.where(DBMovement.amount >= criteria.min_amount)
+        if criteria.max_amount is not None:
+            stmt = stmt.where(DBMovement.amount <= criteria.max_amount)
+        return stmt
 
     @staticmethod
     def _infer_update_action(stored: DBMovement, movement: Movement) -> AuditAction:
