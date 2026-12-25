@@ -152,6 +152,11 @@ class RecordTable[T](QTableView):
             self.select(selected.id)
         self.selection_changed.emit()
 
+    def fit_height(self) -> None:
+        """Take the height of the current rows, for short tables that must not scroll."""
+        rows = sum(self.rowHeight(row) for row in range(len(self.records)))
+        self.setFixedHeight(rows + self.horizontalHeader().sizeHint().height() + 4)
+
     def select(self, record_id: int) -> None:
         for row, record in enumerate(self.records):
             if record.id == record_id:

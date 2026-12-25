@@ -21,11 +21,13 @@ from money_console.application import AppServices
 from money_console.application.dto import AccountDTO, CategoryDTO, TagDTO
 from money_console.bootstrap import AppContext
 from money_console.domain.enums import CurrencyUnit
+from money_console.domain.period import Period
 from money_console.presentation.catalog_dialogs import AccountDialog, CategoryDialog, TagDialog
 from money_console.presentation.formatting import (
     ACCOUNT_TYPE_LABELS,
     KAKEIBO_GROUP_LABELS,
     format_date,
+    format_period,
 )
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.widgets import (
@@ -100,6 +102,36 @@ class Page(QWidget):
 
     def _show_failure(self, exc: Exception) -> None:
         show_failure(self, exc)
+
+
+class MonthlyPage(Page):
+    """A page about one month, with buttons to move between months."""
+
+    def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
+        super().__init__(context, runner, parent)
+        self.period = Period.current()
+        self.previous_button = QPushButton("Mes anterior", self)
+        self.period_label = QLabel(format_period(self.period), self)
+        self.next_button = QPushButton("Mes siguiente", self)
+        self.current_button = QPushButton("Mes actual", self)
+        navigation = QHBoxLayout()
+        for widget in (
+            self.previous_button,
+            self.period_label,
+            self.next_button,
+            self.current_button,
+        ):
+            navigation.addWidget(widget)
+        navigation.addStretch()
+        self.page_layout.addLayout(navigation)
+        self.previous_button.clicked.connect(lambda: self.show_period(self.period.shift(-1)))
+        self.next_button.clicked.connect(lambda: self.show_period(self.period.shift(1)))
+        self.current_button.clicked.connect(lambda: self.show_period(Period.current()))
+
+    def show_period(self, period: Period) -> None:
+        self.period = period
+        self.period_label.setText(format_period(period))
+        self.reload()
 
 
 class CatalogPage[T: (AccountDTO, CategoryDTO, TagDTO)](Page):

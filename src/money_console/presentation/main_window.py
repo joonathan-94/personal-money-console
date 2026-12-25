@@ -25,6 +25,7 @@ from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.movements_page import MovementsPage
 from money_console.presentation.pages import AccountsPage, CategoriesPage, Page, TagsPage
 from money_console.presentation.rates_page import RatesPage
+from money_console.presentation.review_page import ReviewPage
 from money_console.presentation.settings_dialog import SettingsDialog
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.widgets import show_failure
@@ -53,6 +54,7 @@ class MainWindow(QMainWindow):
             RatesPage(context, self.runner, self),
             BudgetsPage(context, self.runner, self),
             GoalsPage(context, self.runner, self),
+            ReviewPage(context, self.runner, self),
         )
         for page in self.pages:
             self.navigation.addItem(page.title)

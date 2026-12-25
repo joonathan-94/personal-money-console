@@ -18,7 +18,7 @@ from money_console.presentation.formatting import (
     format_percent,
     format_period,
 )
-from money_console.presentation.pages import Page
+from money_console.presentation.pages import MonthlyPage
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.widgets import (
     NEGATIVE_COLOR,
@@ -105,28 +105,12 @@ class BudgetDialog(FormDialog):
         return lambda: self._service.create(data)
 
 
-class BudgetsPage(Page):
+class BudgetsPage(MonthlyPage):
     title = "Presupuestos"
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)
-        self.period = Period.current()
         self._view: BudgetPeriodDTO | None = None
-
-        navigation = QHBoxLayout()
-        self.previous_button = QPushButton("Mes anterior", self)
-        self.period_label = QLabel(self)
-        self.next_button = QPushButton("Mes siguiente", self)
-        self.current_button = QPushButton("Mes actual", self)
-        for widget in (
-            self.previous_button,
-            self.period_label,
-            self.next_button,
-            self.current_button,
-        ):
-            navigation.addWidget(widget)
-        navigation.addStretch()
-        self.page_layout.addLayout(navigation)
 
         toolbar = QHBoxLayout()
         self.new_button = QPushButton("Nuevo presupuesto", self)
@@ -161,24 +145,18 @@ class BudgetsPage(Page):
         )
         self.page_layout.addWidget(self.table)
 
-        self.previous_button.clicked.connect(lambda: self.show_period(self.period.shift(-1)))
-        self.next_button.clicked.connect(lambda: self.show_period(self.period.shift(1)))
-        self.current_button.clicked.connect(lambda: self.show_period(Period.current()))
         self.new_button.clicked.connect(self._create)
         self.edit_button.clicked.connect(self._edit_selected)
         self.delete_button.clicked.connect(self._delete_selected)
         self.close_button.clicked.connect(self._toggle_closed)
         self.table.doubleClicked.connect(self._edit_selected)
         self.table.selection_changed.connect(self._sync_buttons)
-        self.period_label.setText(format_period(self.period))
         self._sync_buttons()
 
     def show_period(self, period: Period) -> None:
-        self.period = period
         self._view = None
-        self.period_label.setText(format_period(period))
         self._sync_buttons()
-        self.reload()
+        super().show_period(period)
 
     def reload(self) -> None:
         service, period = self.services.budgets, self.period
