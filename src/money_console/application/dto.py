@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 
+from money_console.application.ports import ReportFilter
 from money_console.domain.account import Account
 from money_console.domain.category import Category
 from money_console.domain.enums import (
@@ -284,3 +285,71 @@ class ReviewPeriodDTO:
     review: ReviewDTO | None
     current: PeriodSummaryDTO
     previous: PeriodSummaryDTO
+
+
+@dataclass(frozen=True, slots=True)
+class MonthTotalDTO:
+    period: Period
+    income: Money
+    expense: Money
+    net: Money
+
+
+@dataclass(frozen=True, slots=True)
+class OverviewDTO:
+    """Current situation in one currency. `debts` is negative or zero."""
+
+    accounts: tuple[AccountDTO, ...]
+    total: Money
+    assets: Money
+    debts: Money
+    months: tuple[MonthTotalDTO, ...]
+    missing_rates: frozenset[CurrencyUnit]
+
+
+@dataclass(frozen=True, slots=True)
+class GroupTotalDTO:
+    kakeibo_group: KakeiboGroup
+    amount: Money
+    percent: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class CategoryTotalDTO:
+    id: int
+    name: str
+    kakeibo_group: KakeiboGroup
+    amount: Money
+    percent: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class GoalTotalDTO:
+    id: int
+    name: str
+    target: Money
+    saved: Money
+    percent: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class ReportDTO:
+    """A report with everything needed to reproduce it: filters, currency and rates.
+
+    `unconverted` holds, per currency, the amounts left out because a rate is missing.
+    """
+
+    criteria: ReportFilter
+    account_name: str | None
+    category_name: str | None
+    currency: CurrencyUnit
+    generated_at: datetime
+    income: Money
+    expense: Money
+    net: Money
+    months: tuple[MonthTotalDTO, ...]
+    groups: tuple[GroupTotalDTO, ...]
+    categories: tuple[CategoryTotalDTO, ...]
+    goals: tuple[GoalTotalDTO, ...]
+    rates: tuple[RateSnapshot, ...]
+    unconverted: tuple[Money, ...]

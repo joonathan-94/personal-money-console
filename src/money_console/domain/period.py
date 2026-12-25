@@ -16,6 +16,10 @@ class PeriodError(DomainError):
     """Raised when a period is not a valid month."""
 
 
+def business_today() -> date:
+    return datetime.now(ZoneInfo(BUSINESS_TIMEZONE)).date()
+
+
 @dataclass(frozen=True, order=True, slots=True)
 class Period:
     """A calendar month, written as YYYY-MM."""
@@ -36,8 +40,8 @@ class Period:
 
     @classmethod
     def current(cls) -> Period:
-        now = datetime.now(ZoneInfo(BUSINESS_TIMEZONE))
-        return cls(now.year, now.month)
+        today = business_today()
+        return cls(today.year, today.month)
 
     @property
     def start(self) -> date:

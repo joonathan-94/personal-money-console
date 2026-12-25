@@ -30,12 +30,17 @@ class PeriodConverter:
     def __init__(self, uow: UnitOfWork) -> None:
         self._uow = uow
         self._effective: dict[tuple[CurrencyUnit, date], ExchangeRate | None] = {}
+        self._used: dict[int, ExchangeRate] = {}
+
+    @property
+    def rates_used(self) -> tuple[ExchangeRate, ...]:
+        return tuple(self._used.values())
 
     def total(self, amounts: Iterable[DatedAmount], unit: CurrencyUnit) -> ConvertedTotal:
         total = Money(Decimal(0), unit)
         missing: dict[CurrencyUnit, Money] = {}
         for item in amounts:
-            converted = self._convert(item, unit)
+            converted = self.convert(item, unit)
             if converted is not None:
                 total += converted
             else:
@@ -43,11 +48,12 @@ class PeriodConverter:
                 missing[item.amount.unit] = pending + item.amount if pending else item.amount
         return ConvertedTotal(total, tuple(missing.values()))
 
-    def _convert(self, item: DatedAmount, unit: CurrencyUnit) -> Money | None:
-        """Convert through CLP, the currency every rate refers to."""
+    def convert(self, item: DatedAmount, unit: CurrencyUnit) -> Money | None:
+        """Convert through CLP, the currency every rate refers to, or None without a rate."""
         amount = item.amount
         if amount.unit is unit:
             return amount
+        rates = []
         for target in (CurrencyUnit.CLP, unit):
             if amount.unit is target:
                 continue
@@ -56,6 +62,8 @@ class PeriodConverter:
             if rate is None:
                 return None
             amount = CurrencyConversionService.convert(amount, target, rate)
+            rates.append(rate)
+        self._used |= {rate.id: rate for rate in rates}
         return amount
 
     def _find_rate(self, item: DatedAmount, unit: CurrencyUnit) -> ExchangeRate | None:

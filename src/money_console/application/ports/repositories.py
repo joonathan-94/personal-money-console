@@ -43,6 +43,21 @@ class MovementFilter:
     include_deleted: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class ReportFilter:
+    """Dates of a report, both included, and the optional filters that narrow it."""
+
+    start_date: date
+    end_date: date
+    account_id: int | None = None
+    kakeibo_group: KakeiboGroup | None = None
+    category_id: int | None = None
+
+    @property
+    def is_expense_only(self) -> bool:
+        return self.kakeibo_group is not None or self.category_id is not None
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DatedAmount:
     """Money that can be converted with the rate of its date, or with the recorded one."""
@@ -123,7 +138,9 @@ class MovementRepositoryPort(Protocol):
         """Return inflows minus outflows per account, ignoring deleted movements."""
         ...
 
-    def period_totals(self, start_date: date, end_date: date) -> Sequence[MovementTotal]:
+    def period_totals(
+        self, start_date: date, end_date: date, *, account_id: int | None = None
+    ) -> Sequence[MovementTotal]:
         """Add up real income and expenses between the dates, both included."""
         ...
 

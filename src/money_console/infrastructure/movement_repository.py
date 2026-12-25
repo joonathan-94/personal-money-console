@@ -153,7 +153,9 @@ class MovementRepository:
         )
         return {account_id: total for account_id, total in self._session.execute(stmt)}
 
-    def period_totals(self, start_date: date, end_date: date) -> Sequence[MovementTotal]:
+    def period_totals(
+        self, start_date: date, end_date: date, *, account_id: int | None = None
+    ) -> Sequence[MovementTotal]:
         key = (
             DBMovement.kind,
             DBMovement.category_id,
@@ -170,6 +172,8 @@ class MovementRepository:
             )
             .group_by(*key)
         )
+        if account_id is not None:
+            stmt = stmt.where(DBMovement.account_id == account_id)
         return [
             MovementTotal(
                 kind=MovementKind(kind),
