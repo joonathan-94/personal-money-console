@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 from sqlalchemy.engine import URL, make_url
 
-from money_console.bootstrap import AppContext, resolve_alembic_script_location
+from money_console.bootstrap import AppContext, is_packaged, resolve_alembic_script_location
 from money_console.infrastructure.database import (
     DatabaseDiagnostics,
     apply_migrations,
@@ -24,11 +24,12 @@ from money_console.infrastructure.database import (
     create_engine_from_url,
 )
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.widgets import ERROR_STYLE
 
 ENV_KEY = "MONEY_CONSOLE_DATABASE_URL"
 DEFAULT_HOST = "localhost"
 DEFAULT_PORT = 5432
-DEFAULT_DATABASE = "money_console_dev"
+DEFAULT_DATABASE = "money_console" if is_packaged() else "money_console_dev"
 DEFAULT_USER = "money_console"
 
 
@@ -167,7 +168,7 @@ class DiagnosticDialog(QDialog):
 
     def _set_status(self, text: str, *, error: bool = False) -> None:
         self.status_label.setText(text)
-        self.status_label.setStyleSheet("color: #b00020;" if error else "")
+        self.status_label.setStyleSheet(ERROR_STYLE if error else "")
 
     def _update_status_from_diagnostics(self) -> None:
         diagnostics = self._last_diagnostics
@@ -181,8 +182,8 @@ class DiagnosticDialog(QDialog):
             text = diagnostics.message
             if diagnostics.alembic_current or diagnostics.alembic_head:
                 text += (
-                    f"\nActual: {diagnostics.alembic_current or 'ninguna'}; "
-                    f"head: {diagnostics.alembic_head or 'desconocido'}."
+                    f"\nVersión actual: {diagnostics.alembic_current or 'ninguna'}; "
+                    f"última: {diagnostics.alembic_head or 'desconocido'}."
                 )
             self._set_status(text)
             self.apply_migrations_button.setEnabled(True)

@@ -70,6 +70,28 @@ def _resolve_script_location(script_location: Path | str | None) -> Path:
     return Path("alembic") if script_location is None else Path(script_location)
 
 
+def explain_connection_error(detail: str) -> str | None:
+    """Return the likely cause of a failed connection, or None when it is not recognized.
+
+    libpq gives no error code for failed connections, and the server may answer in English
+    or Spanish, so the text is the only clue.
+    """
+    text_lower = detail.lower()
+    if "password authentication" in text_lower or "autentifica" in text_lower:
+        return "El usuario o la contraseña no son correctos."
+    missing = "does not exist" in text_lower or "no existe" in text_lower
+    if missing and ('database "' in text_lower or "base de datos" in text_lower):
+        return "La base de datos no existe en ese servidor. Créala o revisa el nombre."
+    if any(
+        clue in text_lower
+        for clue in ("connection refused", "timeout expired", "connection timeout", "10061")
+    ):
+        return "El servidor no responde. Revisa que PostgreSQL esté iniciado, el host y el puerto."
+    if "getaddrinfo" in text_lower or "could not translate host" in text_lower:
+        return "No se encontró el host indicado."
+    return None
+
+
 def check_database_diagnostics(
     engine: Engine,
     *,
@@ -80,10 +102,12 @@ def check_database_diagnostics(
             connection.execute(text("SELECT 1"))
             current_rev = MigrationContext.configure(connection).get_current_revision()
     except SQLAlchemyError as exc:
+        detail = str(getattr(exc, "orig", None) or exc)
+        cause = explain_connection_error(detail)
         return DatabaseDiagnostics(
             available=False,
-            message="No se pudo conectar a PostgreSQL.",
-            details=str(exc),
+            message=f"No se pudo conectar a PostgreSQL. {cause or ''}".strip(),
+            details=None if cause else detail,
         )
 
     resolved_script_location = _resolve_script_location(script_location)
