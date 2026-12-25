@@ -4,7 +4,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Protocol
+from typing import Any, Protocol
 
 from money_console.domain.account import Account
 from money_console.domain.budget import Budget
@@ -208,4 +208,25 @@ class KakeiboReviewRepositoryPort(Protocol):
 
     def list_all(self) -> Sequence[KakeiboReview]:
         """Return the reviews from the newest period to the oldest."""
+        ...
+
+
+type BackupTables = Mapping[str, Sequence[Mapping[str, Any]]]
+
+
+class BackupRepositoryPort(Protocol):
+    """Access to all the data at once, as JSON values that refer to each other by UUID."""
+
+    def dump(self) -> BackupTables: ...
+
+    def validate(self, tables: BackupTables) -> None:
+        """Raise ImportValidationError when the data is incomplete or inconsistent."""
+        ...
+
+    def lock(self, *, exclusive: bool) -> None:
+        """Keep others from writing until the transaction ends or, if exclusive, reading."""
+        ...
+
+    def replace_all(self, tables: BackupTables) -> None:
+        """Delete everything and store the given data."""
         ...

@@ -5,8 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from money_console.application.account_service import AccountInput, AccountService
+from money_console.application.backup_service import BackupService
 from money_console.application.budget_service import BudgetInput, BudgetService
 from money_console.application.category_service import CategoryService
+from money_console.application.csv_service import CsvService
 from money_console.application.goal_service import AllocationInput, GoalInput, GoalService
 from money_console.application.movement_service import MovementInput, MovementService
 from money_console.application.ports import RateProvider, UnitOfWorkFactory
@@ -31,6 +33,8 @@ class AppServices:
     goals: GoalService
     reviews: ReviewService
     reports: ReportService
+    csv: CsvService
+    backups: BackupService
 
     @classmethod
     def build(
@@ -47,6 +51,8 @@ class AppServices:
             goals=GoalService(uow_factory),
             reviews=ReviewService(uow_factory),
             reports=ReportService(uow_factory),
+            csv=CsvService(uow_factory),
+            backups=BackupService(uow_factory),
         )
 
 
@@ -55,9 +61,11 @@ __all__ = [
     "AccountService",
     "AllocationInput",
     "AppServices",
+    "BackupService",
     "BudgetInput",
     "BudgetService",
     "CategoryService",
+    "CsvService",
     "GoalInput",
     "GoalService",
     "MovementInput",

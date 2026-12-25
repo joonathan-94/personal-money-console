@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from money_console.application.errors import FileAccessError
-from money_console.infrastructure.files import write_text_file
+from money_console.infrastructure.files import read_text_file, write_text_file
 
 
 def test_write_replaces_the_whole_file(tmp_path: Path) -> None:
@@ -30,3 +30,14 @@ def test_a_failed_write_keeps_the_previous_file(tmp_path: Path, monkeypatch) -> 
     assert list(tmp_path.iterdir()) == [path]
     with pytest.raises(FileAccessError):
         write_text_file(tmp_path / "no existe" / "reporte.txt", "nuevo")
+
+
+def test_read_tries_the_encodings_in_order(tmp_path: Path) -> None:
+    path = tmp_path / "cuentas.csv"
+    for encoding in ("utf-8", "utf-8-sig", "cp1252"):
+        path.write_bytes("Año;ñ".encode(encoding))
+        assert read_text_file(path, encodings=("utf-8-sig", "cp1252")) == "Año;ñ"
+    with pytest.raises(FileAccessError):
+        read_text_file(path)
+    with pytest.raises(FileAccessError):
+        read_text_file(tmp_path / "no existe.csv")

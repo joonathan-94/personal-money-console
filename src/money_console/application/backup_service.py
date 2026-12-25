@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from money_console import __version__
+from money_console.application.errors import (
+    ConflictError,
+    ImportValidationError,
+    ValidationError,
+)
+from money_console.application.ports import BackupTables, UnitOfWork, UnitOfWorkFactory
+from money_console.domain.account import Account
+from money_console.domain.category import Category
+
+# Increase it whenever a migration changes the tables: older files no longer fit.
+BACKUP_SCHEMA_VERSION = 1
+
+
+@dataclass(frozen=True, slots=True)
+class BackupInfo:
+    """What a backup contains, to let the user recognize it before restoring."""
+
+    exported_at: datetime
+    app_version: str
+    counts: Mapping[str, int]
+
+
+@dataclass(frozen=True, slots=True)
+class RestoredBackup:
+    """`account_ids` and `category_ids` map the previous internal ids to the new ones."""
+
+    info: BackupInfo
+    account_ids: Mapping[int, int]
+    category_ids: Mapping[int, int]
+
+
+class BackupService:
+    def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
+        self._uow_factory = uow_factory
+
+    def create(self) -> str:
+        with self._uow_factory() as uow:
+            uow.backups.lock(exclusive=False)
+            return _render(uow)
+
+    def inspect(self, text: str) -> BackupInfo:
+        """Validate the structure, version and references of a backup."""
+        info, tables = _parse(text)
+        with self._uow_factory() as uow:
+            uow.backups.validate(tables)
+        return info
+
+    def restore(self, text: str, save_safety_copy: Callable[[str], None]) -> RestoredBackup:
+        """Replace all the data in one transaction.
+
+        The current data goes to `save_safety_copy` first; if that fails, nothing changes.
+        """
+        info, tables = _parse(text)
+        try:
+            with self._uow_factory() as uow:
+                uow.backups.validate(tables)
+                uow.backups.lock(exclusive=True)
+                save_safety_copy(_render(uow))
+                accounts, categories = uow.accounts.list_all(), uow.categories.list_all()
+                uow.backups.replace_all(tables)
+                result = RestoredBackup(
+                    info,
+                    account_ids=_match_ids(accounts, uow.accounts.list_all()),
+                    category_ids=_match_ids(categories, uow.categories.list_all()),
+                )
+                uow.commit()
+        except (ConflictError, ValidationError) as exc:
+            raise ImportValidationError(
+                "El respaldo contiene datos que incumplen las reglas de la aplicación. "
+                "No se cambió nada."
+            ) from exc
+        return result
+
+
+def _render(uow: UnitOfWork) -> str:
+    content = {
+        "type": "backup",
+        "schema_version": BACKUP_SCHEMA_VERSION,
+        "app_version": __version__,
+        "exported_at": datetime.now(UTC).isoformat(),
+        "data": uow.backups.dump(),
+    }
+    return json.dumps(content, ensure_ascii=False, indent=1) + "\n"
+
+
+def _parse(text: str) -> tuple[BackupInfo, BackupTables]:
+    try:
+        content = json.loads(text)
+    except (ValueError, RecursionError) as exc:
+        raise ImportValidationError("El archivo está dañado o no es un respaldo.") from exc
+    if not isinstance(content, dict) or content.get("type") != "backup":
+        raise ImportValidationError("El archivo no es un respaldo de Personal Money Console.")
+
+    app_version, version = content.get("app_version"), content.get("schema_version")
+    if type(version) is not int or not isinstance(app_version, str):
+        raise ImportValidationError("El respaldo no indica con qué versión se creó.")
+    if version != BACKUP_SCHEMA_VERSION:
+        advice = (
+            "Actualiza la aplicación para restaurarlo."
+            if version > BACKUP_SCHEMA_VERSION
+            else "Restáuralo con esa versión."
+        )
+        raise ImportValidationError(
+            f"El respaldo se creó con la versión {app_version}, que guarda los datos en un "
+            f"formato distinto. {advice}"
+        )
+
+    try:
+        exported_at = datetime.fromisoformat(content["exported_at"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ImportValidationError("El respaldo no indica cuándo se creó.") from exc
+    data = content.get("data")
+    if not isinstance(data, dict) or not all(
+        isinstance(rows, list) and all(isinstance(row, dict) for row in rows)
+        for rows in data.values()
+    ):
+        raise ImportValidationError("El respaldo está incompleto.")
+    info = BackupInfo(exported_at, app_version, {name: len(rows) for name, rows in data.items()})
+    return info, data
+
+
+def _match_ids[T: (Account, Category)](before: Sequence[T], after: Sequence[T]) -> dict[int, int]:
+    new_ids = {entity.uuid: entity.id for entity in after}
+    return {entity.id: new_ids[entity.uuid] for entity in before if entity.uuid in new_ids}

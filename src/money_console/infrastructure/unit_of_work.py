@@ -12,6 +12,7 @@ from money_console.application.errors import (
     ValidationError,
 )
 from money_console.infrastructure.account_repository import AccountRepository
+from money_console.infrastructure.backup_repository import BackupRepository
 from money_console.infrastructure.budget_repository import BudgetRepository
 from money_console.infrastructure.category_repository import CategoryRepository
 from money_console.infrastructure.exchange_rate_repository import ExchangeRateRepository
@@ -39,6 +40,7 @@ class SqlAlchemyUnitOfWork:
         self.budgets = BudgetRepository(self._session)
         self.goals = SavingsGoalRepository(self._session)
         self.reviews = KakeiboReviewRepository(self._session)
+        self.backups = BackupRepository(self._session)
         return self
 
     def __exit__(

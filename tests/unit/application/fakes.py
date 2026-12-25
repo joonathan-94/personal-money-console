@@ -7,6 +7,7 @@ from copy import copy
 from dataclasses import replace
 from decimal import Decimal
 
+from money_console.application.errors import ImportValidationError
 from money_console.application.ports import MovementFilter, MovementTotal
 from money_console.domain.enums import MovementDirection
 
@@ -168,6 +169,29 @@ class _FakeReviews(_FakeRepository):
         return sorted(map(copy, self.rows.values()), key=lambda r: r.period, reverse=True)
 
 
+class _FakeBackups:
+    """Stands for the whole database: keeps the last tables it was given."""
+
+    def __init__(self) -> None:
+        names = ("accounts", "categories", "movements", "budgets", "savings_goals")
+        self.tables = {name: [] for name in (*names, "kakeibo_reviews")}
+        self.on_replace = lambda: None
+
+    def dump(self):
+        return self.tables
+
+    def validate(self, tables) -> None:
+        if set(tables) != set(self.tables):
+            raise ImportValidationError("Respaldo incompleto.")
+
+    def lock(self, *, exclusive: bool) -> None:
+        return None
+
+    def replace_all(self, tables) -> None:
+        self.tables = tables
+        self.on_replace()
+
+
 class FakeUnitOfWork:
     def __init__(self) -> None:
         self.accounts = _FakeRepository()
@@ -179,6 +203,7 @@ class FakeUnitOfWork:
         self.budgets = _FakeBudgets()
         self.goals = _FakeGoals()
         self.reviews = _FakeReviews()
+        self.backups = _FakeBackups()
         self.commits = 0
 
     def __enter__(self) -> FakeUnitOfWork:

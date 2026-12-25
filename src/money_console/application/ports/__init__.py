@@ -9,6 +9,8 @@ from money_console.application.ports.rate_provider import (
 )
 from money_console.application.ports.repositories import (
     AccountRepositoryPort,
+    BackupRepositoryPort,
+    BackupTables,
     BudgetRepositoryPort,
     CategoryRepositoryPort,
     DatedAmount,
@@ -26,6 +28,8 @@ from money_console.application.ports.unit_of_work import UnitOfWork, UnitOfWorkF
 
 __all__ = [
     "AccountRepositoryPort",
+    "BackupRepositoryPort",
+    "BackupTables",
     "BudgetRepositoryPort",
     "CategoryRepositoryPort",
     "DatedAmount",
