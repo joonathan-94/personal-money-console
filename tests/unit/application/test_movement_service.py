@@ -69,15 +69,15 @@ def test_amount_uses_the_account_currency(services, expense) -> None:
 def test_inactive_references_are_rejected_on_create(services, uow, expense) -> None:
     tag = services.tags.create("casa")
     services.tags.deactivate(tag.id)
-    with pytest.raises(ValidationError, match="Tag"):
+    with pytest.raises(ValidationError, match="etiqueta"):
         services.movements.create(replace(expense, tag_ids=frozenset({tag.id})))
 
     services.categories.deactivate(expense.category_id)
-    with pytest.raises(ValidationError, match="Category"):
+    with pytest.raises(ValidationError, match="categoría"):
         services.movements.create(expense)
 
     services.accounts.deactivate(expense.account_id)
-    with pytest.raises(ValidationError, match="Account"):
+    with pytest.raises(ValidationError, match="cuenta"):
         services.movements.create(expense)
     assert uow.movements.rows == {}
 

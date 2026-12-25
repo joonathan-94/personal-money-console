@@ -17,5 +17,9 @@ class ConflictError(ApplicationError):
     """Raised when an operation clashes with existing data."""
 
 
+class DatabaseUnavailableError(ApplicationError):
+    """Raised when the local PostgreSQL instance cannot be reached."""
+
+
 class ExternalRatesDisabledError(ApplicationError):
     """Raised when an external rate is requested but the feature is turned off."""

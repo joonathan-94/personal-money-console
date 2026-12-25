@@ -53,8 +53,7 @@ class Money:
         quantized = round_to_unit(self.amount, unit)
         if self.amount != quantized:
             raise MoneyError(
-                f"Amount {self.amount} exceeds precision for {unit.value} "
-                f"({precision} decimal places)."
+                f"Los montos en {unit.value} admiten {precision} decimales como máximo."
             )
 
     @property

@@ -1,35 +1,149 @@
 from __future__ import annotations
 
-from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import QMainWindow, QMessageBox, QWidget
+from collections.abc import Callable
 
-from money_console.bootstrap import AppContext
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QStackedWidget,
+    QWidget,
+)
+
+from money_console import __version__
+from money_console.bootstrap import AppContext, apply_settings
+from money_console.config.settings import AppSettings
+from money_console.domain.enums import MovementKind
+from money_console.presentation.movement_dialog import MovementLookups
+from money_console.presentation.movements_page import MovementsPage
+from money_console.presentation.pages import AccountsPage, CategoriesPage, Page, TagsPage
+from money_console.presentation.rates_page import RatesPage
+from money_console.presentation.settings_dialog import SettingsDialog
+from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.widgets import show_failure
+
+NOTICE_MS = 4000
 
 
 class MainWindow(QMainWindow):
-    def __init__(
-        self,
-        context: AppContext | None = None,
-        parent: QWidget | None = None,
-    ) -> None:
+    def __init__(self, context: AppContext, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._context = context
+        self.runner = TaskRunner(self)
         self.setWindowTitle("Personal Money Console")
-        self.resize(900, 600)
-        self.setCentralWidget(QWidget(self))
+        self.resize(1100, 700)
+
+        self.navigation = QListWidget(self)
+        self.navigation.setFixedWidth(170)
+        self.navigation.setSpacing(2)
+        self.stack = QStackedWidget(self)
+        self.movements_page = MovementsPage(context, self.runner, self)
+        self.pages: tuple[Page, ...] = (
+            self.movements_page,
+            AccountsPage(context, self.runner, self),
+            CategoriesPage(context, self.runner, self),
+            TagsPage(context, self.runner, self),
+            RatesPage(context, self.runner, self),
+        )
+        for page in self.pages:
+            self.navigation.addItem(page.title)
+            self.stack.addWidget(page)
+            page.notified.connect(self._notify)
+        self.navigation.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.navigation.setCurrentRow(0)
+
+        central = QWidget(self)
+        layout = QHBoxLayout(central)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.navigation)
+        layout.addWidget(self.stack, 1)
+        self.setCentralWidget(central)
+
+        self.busy_label = QLabel("Trabajando…", self)
+        self.busy_label.hide()
+        self.statusBar().addPermanentWidget(self.busy_label)
+        self.runner.busy_changed.connect(self.busy_label.setVisible)
         self._build_menu()
 
     def _build_menu(self) -> None:
         file_menu = self.menuBar().addMenu("Archivo")
-        exit_action = QAction("Salir", self)
-        exit_action.setShortcut(QKeySequence.StandardKey.Quit)
-        exit_action.triggered.connect(self.close)
-        file_menu.addAction(exit_action)
+        self._add_action(file_menu, "Ajustes…", "Ctrl+,", self.open_settings)
+        file_menu.addSeparator()
+        self._add_action(file_menu, "Salir", "Ctrl+Q", self.close)
+
+        register_menu = self.menuBar().addMenu("Registrar")
+        for text, shortcut, kind in (
+            ("Nuevo gasto", "Ctrl+G", MovementKind.EXPENSE),
+            ("Nuevo ingreso", "Ctrl+I", MovementKind.INCOME),
+            ("Nuevo ajuste", "Ctrl+J", MovementKind.ADJUSTMENT),
+        ):
+            self._add_action(
+                register_menu, text, shortcut, lambda _checked=False, k=kind: self.register(k)
+            )
+
+        view_menu = self.menuBar().addMenu("Ver")
+        for row, page in enumerate(self.pages):
+            self._add_action(
+                view_menu,
+                page.title,
+                f"Ctrl+{row + 1}",
+                lambda _checked=False, r=row: self.navigation.setCurrentRow(r),
+            )
+        view_menu.addSeparator()
+        self._add_action(view_menu, "Actualizar", "F5", self._reload_page)
 
         help_menu = self.menuBar().addMenu("Ayuda")
-        about_action = QAction("Acerca de", self)
-        about_action.triggered.connect(self._show_about)
-        help_menu.addAction(about_action)
+        self._add_action(help_menu, "Acerca de", None, self._show_about)
+
+    def _add_action(
+        self, menu: QMenu, text: str, shortcut: str | None, handler: Callable[..., object]
+    ) -> None:
+        action = QAction(text, self)
+        if shortcut:
+            action.setShortcut(QKeySequence(shortcut))
+        action.triggered.connect(handler)
+        menu.addAction(action)
+
+    def _reload_page(self) -> None:
+        self.pages[self.stack.currentIndex()].reload()
+
+    def register(self, kind: MovementKind) -> None:
+        self.navigation.setCurrentRow(self.pages.index(self.movements_page))
+        self.movements_page.register(kind)
+
+    def open_settings(self) -> None:
+        services = self._context.services
+        self.runner.run(
+            lambda: MovementLookups.load(services),
+            self._open_settings_dialog,
+            lambda exc: show_failure(self, exc),
+            owner=self,
+        )
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        if self.runner.is_busy:
+            self.setCursor(Qt.CursorShape.WaitCursor)
+            self.runner.wait()
+        super().closeEvent(event)
+
+    def _open_settings_dialog(self, lookups: MovementLookups) -> None:
+        dialog = SettingsDialog(self._context, self.runner, self, lookups)
+        dialog.completed.connect(self._apply_settings)
+        dialog.open()
+
+    def _apply_settings(self, settings: AppSettings) -> None:
+        apply_settings(self._context, settings)
+        self._notify("Ajustes guardados")
+        self._reload_page()
+
+    def _notify(self, message: str) -> None:
+        self.statusBar().showMessage(message, NOTICE_MS)
 
     def _show_about(self) -> None:
         QMessageBox.about(
@@ -38,5 +152,5 @@ class MainWindow(QMainWindow):
             "Personal Money Console\n"
             "Aplicación local y offline-first para la gestión consciente "
             "de finanzas personales.\n\n"
-            "Versión 0.1.0 — Fase 0 (base técnica).",
+            f"Versión {__version__}",
         )

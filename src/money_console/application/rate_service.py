@@ -49,7 +49,9 @@ class RateService:
     def fetch_external(self, rate_type: CurrencyUnit, target_date: date) -> RateFetchResult:
         """Query the external provider without storing anything, so the user can review it."""
         if self._provider is None:
-            raise ExternalRatesDisabledError("External rate queries are disabled in settings.")
+            raise ExternalRatesDisabledError(
+                "La consulta de tasas en línea está desactivada en los ajustes."
+            )
         return self._provider.fetch_rate(rate_type, target_date)
 
     def register_fetched(self, result: RateFetchResult) -> ExchangeRateDTO:
@@ -80,12 +82,15 @@ class RateService:
     def convert(self, amount: Money, target: CurrencyUnit, on_date: date) -> ConversionDTO:
         """Convert between CLP and USD/UF with the rate in force on the given date."""
         if (amount.unit is CurrencyUnit.CLP) is (target is CurrencyUnit.CLP):
-            raise ValidationError("Conversions must be between CLP and either USD or UF.")
+            raise ValidationError("Solo se puede convertir entre CLP y USD, o entre CLP y UF.")
         rate_type = target if amount.unit is CurrencyUnit.CLP else amount.unit
         with self._uow_factory() as uow:
             rate = uow.rates.get_effective_rate(rate_type, on_date)
         if rate is None:
-            raise NotFoundError(f"There is no {rate_type.value} rate in force on {on_date}.")
+            raise NotFoundError(
+                f"No hay una tasa {rate_type.value} vigente al {on_date:%d-%m-%Y}. "
+                "Registra una primero."
+            )
         return ConversionDTO(
             original=amount,
             converted=CurrencyConversionService.convert(amount, target, rate),

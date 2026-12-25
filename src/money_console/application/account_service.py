@@ -31,7 +31,7 @@ class AccountInput:
         if self.nature is not None:
             return self.nature
         if self.account_type is AccountType.OTHER:
-            raise AccountValidationError("Accounts of type OTHER require an explicit nature.")
+            raise AccountValidationError("Indica si la cuenta es de activo o de pasivo.")
         if self.account_type is AccountType.CREDIT:
             return AccountNature.LIABILITY
         return AccountNature.ASSET
@@ -73,7 +73,8 @@ class AccountService:
             )
             if changes_meaning and uow.movements.exists_for_account(account_id):
                 raise ConflictError(
-                    "Currency and nature cannot change once the account has movements."
+                    "No se puede cambiar la moneda ni la naturaleza de una cuenta con movimientos. "
+                    "Crea una cuenta nueva si lo necesitas."
                 )
             return self._save(uow, updated)
 
@@ -118,7 +119,7 @@ class AccountService:
     def _get(uow: UnitOfWork, account_id: int) -> Account:
         account = uow.accounts.get_by_id(account_id)
         if account is None:
-            raise NotFoundError(f"Account {account_id} does not exist.")
+            raise NotFoundError(f"La cuenta {account_id} no existe.")
         return account
 
     @staticmethod

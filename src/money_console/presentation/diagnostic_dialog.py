@@ -19,11 +19,11 @@ from sqlalchemy.engine import URL, make_url
 from money_console.bootstrap import AppContext, resolve_alembic_script_location
 from money_console.infrastructure.database import (
     DatabaseDiagnostics,
-    MigrationError,
     apply_migrations,
     check_database_diagnostics,
     create_engine_from_url,
 )
+from money_console.presentation.task_runner import TaskRunner
 
 ENV_KEY = "MONEY_CONSOLE_DATABASE_URL"
 DEFAULT_HOST = "localhost"
@@ -59,6 +59,14 @@ def update_env_file(env_file: Path, url: str) -> None:
     env_file.write_text("".join(new_lines), encoding="utf-8")
 
 
+def _diagnose(url: str) -> DatabaseDiagnostics:
+    engine = create_engine_from_url(url)
+    try:
+        return check_database_diagnostics(engine, script_location=resolve_alembic_script_location())
+    finally:
+        engine.dispose()
+
+
 class DiagnosticDialog(QDialog):
     def __init__(
         self,
@@ -67,12 +75,15 @@ class DiagnosticDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self._context = context
+        self._runner = TaskRunner(self)
         self._last_diagnostics: DatabaseDiagnostics | None = None
         self.setWindowTitle("Configuración de conexión a PostgreSQL")
         self.setModal(True)
         self.setMinimumWidth(480)
         self._build_ui()
         self._prefill_from_context()
+        self._last_diagnostics = context.diagnostics
+        self._update_status_from_diagnostics()
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -186,26 +197,10 @@ class DiagnosticDialog(QDialog):
         except ValueError as exc:
             self._set_status(str(exc), error=True)
             return
-
-        engine = None
-        try:
-            engine = create_engine_from_url(url)
-            diagnostics = check_database_diagnostics(
-                engine,
-                script_location=resolve_alembic_script_location(),
-            )
-        except Exception as exc:
-            diagnostics = DatabaseDiagnostics(
-                available=False,
-                message="No se pudo conectar a PostgreSQL.",
-                details=str(exc),
-            )
-        finally:
-            if engine is not None:
-                engine.dispose()
-
-        self._last_diagnostics = diagnostics
-        self._update_status_from_diagnostics()
+        self._set_busy(True, "Probando la conexión…")
+        self._runner.run(
+            lambda: _diagnose(url), self._show_diagnostics, self._show_check_failure, owner=self
+        )
 
     def _apply_migrations(self) -> None:
         try:
@@ -213,21 +208,48 @@ class DiagnosticDialog(QDialog):
         except ValueError as exc:
             self._set_status(str(exc), error=True)
             return
-        try:
-            apply_migrations(
-                url,
-                script_location=resolve_alembic_script_location(),
-            )
-        except MigrationError as exc:
-            QMessageBox.critical(self, "Migraciones", str(exc))
-            self._set_status(str(exc), error=True)
-            return
-        QMessageBox.information(
-            self,
-            "Migraciones",
-            "Migraciones aplicadas correctamente.",
+        self._set_busy(True, "Aplicando migraciones…")
+        self._runner.run(
+            lambda: apply_migrations(url, script_location=resolve_alembic_script_location()),
+            self._finish_migrations,
+            self._show_migration_failure,
+            owner=self,
         )
+
+    def _show_diagnostics(self, diagnostics: DatabaseDiagnostics) -> None:
+        self._set_busy(False)
+        self._last_diagnostics = diagnostics
+        self._update_status_from_diagnostics()
+
+    def _show_check_failure(self, exc: Exception) -> None:
+        self._show_diagnostics(
+            DatabaseDiagnostics(
+                available=False,
+                message="No se pudo conectar a PostgreSQL.",
+                details=str(exc),
+            )
+        )
+
+    def _finish_migrations(self, _result: object) -> None:
+        self._set_busy(False)
+        QMessageBox.information(self, "Migraciones", "Migraciones aplicadas correctamente.")
         self._test_connection()
+
+    def _show_migration_failure(self, exc: Exception) -> None:
+        self._set_busy(False)
+        self._set_status(str(exc), error=True)
+        QMessageBox.critical(self, "Migraciones", str(exc))
+
+    def _set_busy(self, busy: bool, status: str = "") -> None:
+        for button in (self.test_button, self.save_button, self.exit_button):
+            button.setEnabled(not busy)
+        self.apply_migrations_button.setEnabled(False)
+        if busy:
+            self._set_status(status)
+
+    def reject(self) -> None:
+        if not self._runner.is_busy:
+            super().reject()
 
     def _save_and_accept(self) -> None:
         try:

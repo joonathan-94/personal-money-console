@@ -41,6 +41,13 @@ def build_services(session_factory: sessionmaker[Session], settings: AppSettings
     return AppServices.build(lambda: SqlAlchemyUnitOfWork(session_factory), rate_provider)
 
 
+def apply_settings(context: AppContext, settings: AppSettings) -> None:
+    """Make new settings effective without restarting the application."""
+    context.settings = settings
+    if context.session_factory is not None:
+        context.services = build_services(context.session_factory, settings)
+
+
 def resolve_alembic_script_location() -> Path:
     candidate = Path("alembic")
     if candidate.is_dir():
@@ -77,9 +84,7 @@ def bootstrap(
     if not database_url:
         diagnostics = DatabaseDiagnostics(
             available=False,
-            message=(
-                "PostgreSQL connection is not configured. Set MONEY_CONSOLE_DATABASE_URL in .env."
-            ),
+            message=("La conexión a PostgreSQL no está configurada. Complétala para continuar."),
         )
         logger.info("Database URL not configured; starting without database connection.")
     else:
@@ -100,7 +105,7 @@ def bootstrap(
         except Exception as exc:
             diagnostics = DatabaseDiagnostics(
                 available=False,
-                message="Failed to initialize database connection.",
+                message="No se pudo iniciar la conexión a la base de datos.",
                 details=str(exc),
             )
             logger.error(

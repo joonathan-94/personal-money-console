@@ -12,9 +12,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
-
-class DatabaseUnavailableError(Exception):
-    """Raised when the local PostgreSQL instance cannot be reached."""
+from money_console.application.errors import DatabaseUnavailableError
 
 
 class MigrationError(Exception):
@@ -56,6 +54,7 @@ def create_engine_from_url(database_url: str, *, echo: bool = False) -> Engine:
         pool_pre_ping=True,
         pool_size=5,
         max_overflow=5,
+        hide_parameters=True,
         connect_args={
             "application_name": "money_console",
             "connect_timeout": 3,
@@ -83,7 +82,7 @@ def check_database_diagnostics(
     except SQLAlchemyError as exc:
         return DatabaseDiagnostics(
             available=False,
-            message="PostgreSQL is not reachable.",
+            message="No se pudo conectar a PostgreSQL.",
             details=str(exc),
         )
 
@@ -91,7 +90,7 @@ def check_database_diagnostics(
     if not resolved_script_location.is_dir():
         return DatabaseDiagnostics(
             available=True,
-            message="Connected to PostgreSQL, but Alembic scripts were not found.",
+            message="Conexión correcta, pero no se encontraron los scripts de migración.",
             alembic_current=current_rev,
             alembic_head=None,
             pending_migrations=True,
@@ -106,7 +105,7 @@ def check_database_diagnostics(
     except Exception as exc:
         return DatabaseDiagnostics(
             available=True,
-            message="Connected to PostgreSQL, but Alembic status could not be checked.",
+            message="Conexión correcta, pero no se pudo comprobar el estado de las migraciones.",
             alembic_current=current_rev,
             alembic_head=None,
             pending_migrations=True,
@@ -115,9 +114,9 @@ def check_database_diagnostics(
 
     pending = current_rev != head_rev
     message = (
-        "Connected to PostgreSQL. Pending migrations must be applied."
+        "Conexión correcta. Hay migraciones pendientes por aplicar."
         if pending
-        else "Connected to PostgreSQL. Schema is up to date."
+        else "Conexión correcta. El esquema está actualizado."
     )
     return DatabaseDiagnostics(
         available=True,

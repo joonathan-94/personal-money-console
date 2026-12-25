@@ -23,9 +23,9 @@ class Tag:
     def __post_init__(self) -> None:
         self.name = self.name.strip().lower()
         if not self.name:
-            raise TagValidationError("Tag name cannot be blank.")
+            raise TagValidationError("El nombre de la etiqueta es obligatorio.")
         if len(self.name) > 60:
-            raise TagValidationError("Tag name cannot exceed 60 characters.")
+            raise TagValidationError("El nombre de la etiqueta admite hasta 60 caracteres.")
 
     def activate(self) -> None:
         self.is_active = True

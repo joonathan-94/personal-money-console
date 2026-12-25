@@ -1,0 +1,280 @@
+"""Page base class and the catalog pages: accounts, categories and tags."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from typing import Any
+
+from PySide6.QtCore import Signal
+from PySide6.QtGui import QFont, QShowEvent
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from money_console.application import AppServices
+from money_console.application.dto import AccountDTO, CategoryDTO, TagDTO
+from money_console.bootstrap import AppContext
+from money_console.domain.enums import CurrencyUnit
+from money_console.presentation.catalog_dialogs import AccountDialog, CategoryDialog, TagDialog
+from money_console.presentation.formatting import (
+    ACCOUNT_TYPE_LABELS,
+    KAKEIBO_GROUP_LABELS,
+    format_date,
+)
+from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.widgets import (
+    NEGATIVE_COLOR,
+    Column,
+    FormDialog,
+    RecordTable,
+    confirm,
+    show_failure,
+)
+
+
+class Page(QWidget):
+    """A section of the main window that refreshes its data each time it is shown."""
+
+    title = ""
+    notified = Signal(str)
+
+    def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
+        super().__init__(parent)
+        self._context = context
+        self._runner = runner
+        self._last_request = 0
+
+        self.page_layout = QVBoxLayout(self)
+        self.page_layout.setContentsMargins(20, 16, 20, 16)
+        self.page_layout.setSpacing(12)
+        heading = QLabel(self.title, self)
+        font = QFont(heading.font())
+        font.setPointSizeF(font.pointSizeF() * 1.6)
+        font.setBold(True)
+        heading.setFont(font)
+        self.page_layout.addWidget(heading)
+
+    @property
+    def services(self) -> AppServices:
+        # Read from the context each time: changing the settings rebuilds the services.
+        services = self._context.services
+        if services is None:
+            raise RuntimeError("Pages require a working database connection.")
+        return services
+
+    def reload(self) -> None:
+        raise NotImplementedError
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not event.spontaneous():
+            self.reload()
+
+    def run(self, operation: Callable[[], Any], on_success: Callable[[Any], None]) -> None:
+        self._runner.run(operation, on_success, self._show_failure, owner=self)
+
+    def load(self, operation: Callable[[], Any], on_success: Callable[[Any], None]) -> None:
+        """Like run(), but a newer load makes the results of older ones irrelevant."""
+        self._last_request += 1
+        request = self._last_request
+
+        def deliver(result: Any) -> None:
+            if request == self._last_request:
+                on_success(result)
+
+        self.run(operation, deliver)
+
+    def open_form(self, dialog: FormDialog, message: str) -> None:
+        def completed(_result: object) -> None:
+            self.notified.emit(message)
+            self.reload()
+
+        dialog.completed.connect(completed)
+        dialog.open()
+
+    def _show_failure(self, exc: Exception) -> None:
+        show_failure(self, exc)
+
+
+class CatalogPage[T: (AccountDTO, CategoryDTO, TagDTO)](Page):
+    """List of entities that can be created, edited, deactivated and reactivated."""
+
+    columns: Sequence[Column]
+    new_text = ""
+    empty_text = ""
+
+    def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
+        super().__init__(context, runner, parent)
+        self.toolbar = QHBoxLayout()
+        self.new_button = QPushButton(self.new_text, self)
+        self.edit_button = QPushButton("Editar", self)
+        self.toggle_button = QPushButton("Desactivar", self)
+        self.inactive_check = QCheckBox("Mostrar inactivas", self)
+        for button in (self.new_button, self.edit_button, self.toggle_button):
+            self.toolbar.addWidget(button)
+        self.toolbar.addStretch()
+        self.toolbar.addWidget(self.inactive_check)
+        self.page_layout.addLayout(self.toolbar)
+
+        self.empty_label = QLabel(self.empty_text, self)
+        self.empty_label.setWordWrap(True)
+        self.empty_label.hide()
+        self.page_layout.addWidget(self.empty_label)
+        self.table: RecordTable[T] = RecordTable(
+            self.columns, stretch=0, is_muted=lambda record: not record.is_active, parent=self
+        )
+        self.page_layout.addWidget(self.table)
+
+        self.new_button.clicked.connect(lambda: self.open_editor(None))
+        self.edit_button.clicked.connect(self._edit_selected)
+        self.toggle_button.clicked.connect(self._toggle_selected)
+        self.inactive_check.toggled.connect(self.reload)
+        self.table.doubleClicked.connect(self._edit_selected)
+        self.table.selection_changed.connect(self._sync_buttons)
+        self._sync_buttons()
+
+    @property
+    def service(self) -> Any:
+        raise NotImplementedError
+
+    def create_editor(self, record: T | None) -> FormDialog:
+        raise NotImplementedError
+
+    def reload(self) -> None:
+        service, active_only = self.service, not self.inactive_check.isChecked()
+        self.load(lambda: service.list_all(active_only=active_only), self._show_records)
+
+    def open_editor(self, record: T | None) -> None:
+        self.open_form(self.create_editor(record), "Cambios guardados")
+
+    def _show_records(self, records: Sequence[T]) -> None:
+        self.table.set_records(records)
+        self.empty_label.setVisible(not records)
+
+    def _sync_buttons(self) -> None:
+        record = self.table.selected()
+        self.edit_button.setEnabled(record is not None)
+        self.toggle_button.setEnabled(record is not None)
+        active = record is None or record.is_active
+        self.toggle_button.setText("Desactivar" if active else "Reactivar")
+
+    def _edit_selected(self) -> None:
+        record = self.table.selected()
+        if record is not None:
+            self.open_editor(record)
+
+    def _toggle_selected(self) -> None:
+        record = self.table.selected()
+        if record is None:
+            return
+        if record.is_active and not confirm(
+            self,
+            "Desactivar",
+            f"¿Desactivar «{record.name}»?\n\n"
+            "Se conservará en el historial, pero no podrás usarla en movimientos nuevos.",
+            "Desactivar",
+        ):
+            return
+        action = self.service.deactivate if record.is_active else self.service.reactivate
+        message = "Desactivada" if record.is_active else "Reactivada"
+        self.run(lambda: action(record.id), lambda _result: self._finish_toggle(message))
+
+    def _finish_toggle(self, message: str) -> None:
+        self.notified.emit(message)
+        self.reload()
+
+
+def _state(record: AccountDTO | CategoryDTO | TagDTO) -> str:
+    return "Activa" if record.is_active else "Inactiva"
+
+
+class AccountsPage(CatalogPage[AccountDTO]):
+    title = "Cuentas"
+    new_text = "Nueva cuenta"
+    empty_text = "Aún no hay cuentas. Crea la primera para empezar a registrar movimientos."
+    columns = (
+        Column("Nombre", lambda a: a.name),
+        Column("Tipo", lambda a: ACCOUNT_TYPE_LABELS[a.account_type]),
+        Column("Saldo inicial", lambda a: str(a.initial_balance), numeric=True),
+        Column("Desde", lambda a: format_date(a.initial_balance_date)),
+        Column(
+            "Saldo actual",
+            lambda a: str(a.balance),
+            numeric=True,
+            color=lambda a: NEGATIVE_COLOR if a.balance.is_negative else None,
+        ),
+        Column("Estado", _state),
+    )
+
+    @property
+    def service(self) -> Any:
+        return self.services.accounts
+
+    def create_editor(self, record: AccountDTO | None) -> FormDialog:
+        currency = CurrencyUnit(self._context.settings.general.base_currency)
+        return AccountDialog(self.service, self._runner, self, record, default_currency=currency)
+
+
+class CategoriesPage(CatalogPage[CategoryDTO]):
+    title = "Categorías"
+    new_text = "Nueva categoría"
+    empty_text = (
+        "Aún no hay categorías. Puedes crear las tuyas o empezar con las sugeridas "
+        "para los cuatro grupos Kakeibo."
+    )
+    columns = (
+        Column("Nombre", lambda c: c.name),
+        Column("Grupo Kakeibo", lambda c: KAKEIBO_GROUP_LABELS[c.kakeibo_group]),
+        Column("Estado", _state),
+    )
+
+    def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
+        super().__init__(context, runner, parent)
+        self.seed_button = QPushButton("Agregar sugeridas", self)
+        self.toolbar.insertWidget(3, self.seed_button)
+        self.seed_button.clicked.connect(self._apply_seed)
+
+    @property
+    def service(self) -> Any:
+        return self.services.categories
+
+    def create_editor(self, record: CategoryDTO | None) -> FormDialog:
+        return CategoryDialog(self.service, self._runner, self, record)
+
+    def _apply_seed(self) -> None:
+        if confirm(
+            self,
+            "Categorías sugeridas",
+            "Se agregarán las categorías Kakeibo sugeridas que falten. "
+            "Las que ya tienes no cambiarán.",
+            "Agregar",
+        ):
+            self.run(self.service.apply_base_seed, self._finish_seed)
+
+    def _finish_seed(self, result: Any) -> None:
+        QMessageBox.information(
+            self,
+            "Categorías sugeridas",
+            f"Agregadas: {result.created}. Ya existían: {result.existing}.",
+        )
+        self.reload()
+
+
+class TagsPage(CatalogPage[TagDTO]):
+    title = "Etiquetas"
+    new_text = "Nueva etiqueta"
+    empty_text = "Aún no hay etiquetas. Son opcionales y sirven para agrupar movimientos."
+    columns = (Column("Nombre", lambda t: t.name), Column("Estado", _state))
+
+    @property
+    def service(self) -> Any:
+        return self.services.tags
+
+    def create_editor(self, record: TagDTO | None) -> FormDialog:
+        return TagDialog(self.service, self._runner, self, record)

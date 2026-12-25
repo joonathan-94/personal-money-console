@@ -3,14 +3,42 @@ from __future__ import annotations
 import logging
 import sys
 from collections.abc import Callable
+from types import TracebackType
 
+from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from money_console.bootstrap import AppContext, bootstrap
+from money_console.config.settings import SettingsError
 from money_console.presentation.diagnostic_dialog import DiagnosticDialog
+from money_console.presentation.errors import error_message
 from money_console.presentation.main_window import MainWindow
 
 logger = logging.getLogger(__name__)
+
+
+def create_application(argv: list[str] | None = None) -> QApplication:
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication(sys.argv if argv is None else argv)
+    app.setApplicationName("Personal Money Console")
+    app.setOrganizationName("money_console")
+
+    QLocale.setDefault(QLocale(QLocale.Language.Spanish, QLocale.Country.Chile))
+    translator = QTranslator(app)
+    translations = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    if translator.load("qtbase_es", translations):
+        app.installTranslator(translator)
+    return app
+
+
+def _handle_uncaught(
+    exc_type: type[BaseException], exc: BaseException, traceback: TracebackType | None
+) -> None:
+    if issubclass(exc_type, KeyboardInterrupt):
+        sys.__excepthook__(exc_type, exc, traceback)
+        return
+    QMessageBox.critical(None, "Error inesperado", error_message(exc))
 
 
 def _dispose_engine(context: AppContext) -> None:
@@ -23,32 +51,28 @@ def _is_ready(context: AppContext) -> bool:
 
 
 def run_app(
-    context: AppContext,
     *,
     bootstrap_fn: Callable[[], AppContext] = bootstrap,
     argv: list[str] | None = None,
 ) -> int:
-    app = QApplication.instance()
-    if app is None:
-        app = QApplication(sys.argv if argv is None else argv)
-    app.setApplicationName("Personal Money Console")
-    app.setOrganizationName("money_console")
-
-    current = context
-    while not _is_ready(current):
-        dialog = DiagnosticDialog(current)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            _dispose_engine(current)
-            return 0
-        _dispose_engine(current)
+    app = create_application(argv)
+    sys.excepthook = _handle_uncaught
+    try:
         current = bootstrap_fn()
-        if not _is_ready(current):
-            QMessageBox.warning(
-                None,
-                "Conexión no disponible",
-                f"{current.diagnostics.message}\n\nRevisa la configuración e inténtalo nuevamente.",
-            )
+        while not _is_ready(current):
+            dialog = DiagnosticDialog(current)
+            accepted = dialog.exec() == QDialog.DialogCode.Accepted
+            _dispose_engine(current)
+            if not accepted:
+                return 0
+            current = bootstrap_fn()
+    except SettingsError as exc:
+        QMessageBox.critical(None, "Configuración no válida", error_message(exc))
+        return 1
 
-    window = MainWindow(current)
-    window.show()
-    return app.exec()
+    try:
+        window = MainWindow(current)
+        window.show()
+        return app.exec()
+    finally:
+        _dispose_engine(current)

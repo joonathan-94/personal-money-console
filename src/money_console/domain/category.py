@@ -24,9 +24,9 @@ class Category:
     def __post_init__(self) -> None:
         self.name = self.name.strip()
         if not self.name:
-            raise CategoryValidationError("Category name cannot be blank.")
+            raise CategoryValidationError("El nombre de la categoría es obligatorio.")
         if len(self.name) > 80:
-            raise CategoryValidationError("Category name cannot exceed 80 characters.")
+            raise CategoryValidationError("El nombre de la categoría admite hasta 80 caracteres.")
 
         if not isinstance(self.kakeibo_group, KakeiboGroup):
             try:
