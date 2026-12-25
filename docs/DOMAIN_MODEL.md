@@ -491,6 +491,11 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 - El `uuid` público permite detectar duplicados e idempotencia.
 - JSON estructurado incluye versión de esquema y metadatos.
 - CSV valida referencias, unidades, precisión y duplicados.
+- Una importación CSV es todo o nada: una sola fila con errores impide importar el archivo.
+- Importar CSV solo agrega: lo que ya existe se omite y nunca se modifica.
+- Un movimiento es duplicado si existe su `uuid`, aunque esté eliminado. Sin `uuid`, lo es si coincide su contenido; cada movimiento guardado cuenta como duplicado de una sola fila, porque dos gastos iguales el mismo día son válidos.
+- Cuentas y categorías son duplicadas si existe su `uuid` o su nombre.
+- Las transferencias no se importan desde CSV, porque exigen sus dos piernas; las comisiones se importan como gastos independientes.
 - TXT en MVP es exportación legible; importación de cartolas queda Post-MVP.
 
 ---

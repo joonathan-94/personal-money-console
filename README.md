@@ -2,7 +2,7 @@
 
 **Personal Money Console** es una aplicación de escritorio local y *offline-first* para la gestión consciente de finanzas personales, inspirada en el método japonés **Kakeibo**. Permite registrar y trazar cada movimiento de dinero, administrar cuentas y transferencias, planificar presupuestos y metas de ahorro, analizar reportes y reflexionar sobre hábitos financieros, manteniendo los datos bajo control local.
 
-> **Estado del proyecto:** F0 a F6 completadas y F7 en curso: cuentas, categorías, etiquetas, tasas, movimientos, transferencias, presupuestos, metas de ahorro, revisión Kakeibo, dashboard y reportes disponibles desde la interfaz. Siguiente paso: importación CSV y respaldos JSON (segunda parte de F7)
+> **Estado del proyecto:** F0 a F7 completadas: cuentas, categorías, etiquetas, tasas, movimientos, transferencias, presupuestos, metas de ahorro, revisión Kakeibo, dashboard, reportes, importación y exportación CSV y respaldos disponibles desde la interfaz. Siguiente fase: F8 (datos de demostración, empaquetado y cierre del MVP)
 > **Plataforma objetivo inicial:** Windows  
 > **Lenguaje principal:** Python  
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
@@ -24,7 +24,7 @@ Principios clave:
 
 ## 2. Alcance general previsto
 
-Las siguientes áreas corresponden a la planificación del producto. Hoy están disponibles el dashboard, los reportes con gráficos y su exportación, las cuentas, los movimientos, las transferencias y retiros de efectivo, los presupuestos mensuales, las metas de ahorro, la revisión Kakeibo mensual, las categorías y etiquetas, y las conversiones con tasas manuales o consultadas en línea:
+Las siguientes áreas corresponden a la planificación del producto. Hoy están disponibles el dashboard, los reportes con gráficos y su exportación, el intercambio de datos en CSV, los respaldos completos en JSON, las cuentas, los movimientos, las transferencias y retiros de efectivo, los presupuestos mensuales, las metas de ahorro, la revisión Kakeibo mensual, las categorías y etiquetas, y las conversiones con tasas manuales o consultadas en línea:
 - **Dashboard principal:** resumen de saldos por cuenta, ingresos, gastos, ahorro, presupuestos y accesos rápidos.
 - **Movimientos y cuentas:** registro, edición, eliminación, filtros, retiros de efectivo y transferencias entre cuentas (p. ej., cuenta corriente/vista, efectivo, ahorro o cuentas de ahorro previsional/voluntaria como Cuenta 2).
 - **Categorías y método Kakeibo:** clasificación articulada con los cuatro grupos Kakeibo (*Survival*, *Optional*, *Culture*, *Extra*) y categorías personalizables.
@@ -68,7 +68,7 @@ La documentación se organiza en `docs/` para evitar duplicaciones y mantener re
 
 ## 5. Flujo de trabajo y estado actual
 
-El desarrollo del MVP avanza por fases según `docs/ROADMAP.md`. La base técnica (F0), los catálogos (F1), las tasas (F2), los movimientos (F3), las transferencias (F4), los presupuestos y metas (F5) y la revisión Kakeibo (F6) están completos, con interfaz y pruebas. F7 está en curso: el dashboard, los reportes y su exportación están listos; faltan la importación CSV y los respaldos JSON.
+El desarrollo del MVP avanza por fases según `docs/ROADMAP.md`. La base técnica (F0), los catálogos (F1), las tasas (F2), los movimientos (F3), las transferencias (F4), los presupuestos y metas (F5) y la revisión Kakeibo (F6) están completos, con interfaz y pruebas. También F7: dashboard, reportes, intercambio CSV y respaldos JSON. La siguiente fase es F8: datos de demostración, empaquetado y cierre del MVP.
 
 Los commits siguen convenciones en inglés (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`), manteniendo la documentación principal en español y los identificadores de código en inglés.
 
@@ -136,6 +136,37 @@ Primeros pasos en la aplicación: crea una cuenta, agrega categorías y registra
 | `Ctrl+,` | Ajustes |
 
 Los montos se escriben con punto para los miles y coma para los decimales (`1.234,56`).
+
+### 6.4 Respaldos
+
+**Archivo > Crear respaldo** guarda todos los datos en un archivo JSON. No incluye los ajustes de la aplicación ni la conexión a la base.
+
+**Archivo > Restaurar respaldo** valida el archivo, pide confirmación y **reemplaza todos los datos actuales**. Antes guarda una copia de seguridad en la subcarpeta `backups` de la carpeta de configuración (en Windows, `%LOCALAPPDATA%\money_console\backups`) y muestra su ruta. Si algo falla, no cambia nada. Esas copias no se borran solas.
+
+Los archivos no están cifrados: guárdalos en un lugar seguro. Como alternativa avanzada, PostgreSQL permite copiar la base completa:
+
+```bash
+pg_dump --format=custom --file=money_console.dump money_console_dev
+pg_restore --clean --if-exists --dbname=money_console_dev money_console.dump
+```
+
+### 6.5 Importar y exportar CSV
+
+En **Archivo > Exportar a CSV** e **Importar desde CSV** se intercambian movimientos, cuentas y categorías. Una exportación, aunque esté vacía, sirve como plantilla.
+
+| Archivo | Columnas obligatorias | Columnas opcionales |
+|---|---|---|
+| Cuentas | `nombre`, `tipo`, `moneda`, `saldo_inicial`, `fecha_saldo_inicial` | `naturaleza`, `activa`, `uuid` |
+| Categorías | `nombre`, `grupo` | `activa`, `uuid` |
+| Movimientos | `fecha`, `tipo`, `cuenta`, `monto` | `moneda`, `sentido`, `categoria`, `etiquetas`, `descripcion`, `uuid`, `cuenta_uuid`, `categoria_uuid` |
+
+- Importa primero cuentas y categorías, y después movimientos. Las etiquetas deben existir.
+- Fechas: `2026-01-31`, `31-01-2026` o `31/01/2026`. Números: sin separador de miles y con coma para los decimales (`1500,75`). Las deudas llevan saldo inicial negativo.
+- Los gastos requieren `categoria`; los ajustes, `sentido` (Entrada o Salida). Varias etiquetas se separan con comas.
+- Antes de importar se muestra un resumen. Si una fila tiene errores no se importa nada; las filas que ya existen se omiten y nunca se modifican.
+- Las transferencias se exportan, pero no se importan: para trasladarlas usa un respaldo.
+
+### 6.6 Actualizaciones
 
 Al actualizar a una versión nueva puede haber migraciones pendientes: aplícalas con `alembic upgrade head` o con el botón **Aplicar migraciones** del diálogo de diagnóstico.
 
