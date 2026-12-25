@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,7 +49,14 @@ def apply_settings(context: AppContext, settings: AppSettings) -> None:
         context.services = build_services(context.session_factory, settings)
 
 
+def is_packaged() -> bool:
+    return getattr(sys, "frozen", False)
+
+
 def resolve_alembic_script_location() -> Path:
+    if is_packaged():
+        # Never the working folder: it could hold the migrations of another program.
+        return Path(sys._MEIPASS) / "alembic"
     candidate = Path("alembic")
     if candidate.is_dir():
         return candidate
