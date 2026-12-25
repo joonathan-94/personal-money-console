@@ -2,7 +2,7 @@
 
 **Personal Money Console** es una aplicación de escritorio local y *offline-first* para la gestión consciente de finanzas personales, inspirada en el método japonés **Kakeibo**. Permite registrar y trazar cada movimiento de dinero, administrar cuentas y transferencias, planificar presupuestos y metas de ahorro, analizar reportes y reflexionar sobre hábitos financieros, manteniendo los datos bajo control local.
 
-> **Estado del proyecto:** F0 a F6 completadas: cuentas, categorías, etiquetas, tasas, movimientos, transferencias, presupuestos, metas de ahorro y revisión Kakeibo disponibles desde la interfaz. Siguiente fase: F7 (dashboard, reportes e importación/exportación)
+> **Estado del proyecto:** F0 a F6 completadas y F7 en curso: cuentas, categorías, etiquetas, tasas, movimientos, transferencias, presupuestos, metas de ahorro, revisión Kakeibo, dashboard y reportes disponibles desde la interfaz. Siguiente paso: importación CSV y respaldos JSON (segunda parte de F7)
 > **Plataforma objetivo inicial:** Windows  
 > **Lenguaje principal:** Python  
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
@@ -24,7 +24,7 @@ Principios clave:
 
 ## 2. Alcance general previsto
 
-Las siguientes áreas corresponden a la planificación del producto. Hoy están disponibles las cuentas, los movimientos, las transferencias y retiros de efectivo, los presupuestos mensuales, las metas de ahorro, la revisión Kakeibo mensual, las categorías y etiquetas, y las conversiones con tasas manuales o consultadas en línea:
+Las siguientes áreas corresponden a la planificación del producto. Hoy están disponibles el dashboard, los reportes con gráficos y su exportación, las cuentas, los movimientos, las transferencias y retiros de efectivo, los presupuestos mensuales, las metas de ahorro, la revisión Kakeibo mensual, las categorías y etiquetas, y las conversiones con tasas manuales o consultadas en línea:
 - **Dashboard principal:** resumen de saldos por cuenta, ingresos, gastos, ahorro, presupuestos y accesos rápidos.
 - **Movimientos y cuentas:** registro, edición, eliminación, filtros, retiros de efectivo y transferencias entre cuentas (p. ej., cuenta corriente/vista, efectivo, ahorro o cuentas de ahorro previsional/voluntaria como Cuenta 2).
 - **Categorías y método Kakeibo:** clasificación articulada con los cuatro grupos Kakeibo (*Survival*, *Optional*, *Culture*, *Extra*) y categorías personalizables.
@@ -68,7 +68,7 @@ La documentación se organiza en `docs/` para evitar duplicaciones y mantener re
 
 ## 5. Flujo de trabajo y estado actual
 
-El desarrollo del MVP avanza por fases según `docs/ROADMAP.md`. La base técnica (F0), los catálogos (F1), las tasas (F2), los movimientos (F3), las transferencias (F4), los presupuestos y metas (F5) y la revisión Kakeibo (F6) están completos, con interfaz y pruebas. La siguiente fase es F7: dashboard, reportes e importación/exportación.
+El desarrollo del MVP avanza por fases según `docs/ROADMAP.md`. La base técnica (F0), los catálogos (F1), las tasas (F2), los movimientos (F3), las transferencias (F4), los presupuestos y metas (F5) y la revisión Kakeibo (F6) están completos, con interfaz y pruebas. F7 está en curso: el dashboard, los reportes y su exportación están listos; faltan la importación CSV y los respaldos JSON.
 
 Los commits siguen convenciones en inglés (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`), manteniendo la documentación principal en español y los identificadores de código en inglés.
 
@@ -131,7 +131,7 @@ Primeros pasos en la aplicación: crea una cuenta, agrega categorías y registra
 |---|---|
 | `Ctrl+G` / `Ctrl+I` / `Ctrl+J` | Nuevo gasto / ingreso / ajuste |
 | `Ctrl+T` / `Ctrl+R` | Nueva transferencia / retiro de efectivo |
-| `Ctrl+1` a `Ctrl+8` | Cambiar de sección |
+| `Ctrl+0` a `Ctrl+9` | Cambiar de sección (`Ctrl+0` abre Inicio) |
 | `F5` | Actualizar |
 | `Ctrl+,` | Ajustes |
 

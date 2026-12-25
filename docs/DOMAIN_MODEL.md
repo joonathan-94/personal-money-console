@@ -443,6 +443,11 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 - Para cuentas de pasivo, el saldo firmado es negativo cuando hay deuda.
 - La UI presenta deuda como valor absoluto etiquetado.
 - La consolidación en CLP usa tasas según regla de reporte: dashboard con última tasa disponible; reportes históricos con tasa vigente a la fecha del movimiento o snapshot almacenado.
+- El consolidado del dashboard suma los saldos de las cuentas activas y de las inactivas que aún tienen dinero o deuda.
+- Un monto sin tasa vigente a su fecha no se incluye en los totales y se informa aparte; nunca se convierte con una tasa posterior.
+- Cada reporte conserva período, filtros, moneda y tasas usadas, también al exportarlo.
+- Los ingresos no tienen categoría: un reporte filtrado por grupo Kakeibo o categoría contiene solo gastos y omite las metas.
+- El avance de metas de un reporte considera las asignaciones hasta su fecha final.
 
 ### 7.2 Registro de transferencias y retiros
 - **Servicio:** `TransferService` o caso de uso de dominio.
