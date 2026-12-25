@@ -229,7 +229,7 @@ No repite requisitos, dominio, arquitectura ni diseño de base de datos: referen
 **Entregables**
 - Dashboard inicial: saldos por cuenta, consolidado en CLP, ingresos/gastos del período, avance de presupuestos y metas, accesos rápidos.
 - Reportes filtrables por período, cuenta, grupo Kakeibo y categoría, con metadatos reproducibles.
-- Gráficos básicos con Matplotlib: evolución de gastos/ingresos, distribución por grupo Kakeibo, avance de metas.
+- Gráficos básicos con Matplotlib (reemplazado por Qt en la versión 0.2.0, ADR-0007): evolución de gastos/ingresos, distribución por grupo Kakeibo, avance de metas.
 - Exportación a CSV, JSON y TXT legible.
 - Importación CSV validada con detección de duplicados y rollback ante error.
 - Respaldo y restauración JSON completa con `schema_version`, `app_version`, `exported_at` y validación previa; exportación de seguridad automática del estado actual antes de restaurar.
@@ -281,7 +281,7 @@ No repite requisitos, dominio, arquitectura ni diseño de base de datos: referen
 
 Se repite con `demo_seed --extra-movements 50000` y `scripts/measure_performance.py`.
 
-**Prueba del ejecutable** (diciembre de 2026): ZIP extraído en una carpeta limpia, sin Python en el `PATH` y con configuración aislada. Se validaron diagnóstico, contraseña incorrecta, migraciones, primer y segundo inicio y las diez secciones. No se probó en otro equipo ni con otro usuario de Windows.
+**Prueba del ejecutable** (diciembre de 2026): ZIP extraído en una carpeta limpia, sin Python en el `PATH` y con configuración aislada. Se validaron diagnóstico, contraseña incorrecta, migraciones, primer y segundo inicio y las diez secciones. No se probó en otro equipo ni con otro usuario de Windows. La prueba se repitió con la versión 0.2.0, que además recuerda el tema: la carpeta bajó de 169 a 102 MB y el ZIP, de 85 a 47 MB.
 
 **Checklist de cierre MVP**
 - [x] Fases F0–F7 cerradas y fusionadas en `main`.
