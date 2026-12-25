@@ -2,7 +2,7 @@
 
 **Personal Money Console** es una aplicación de escritorio local y *offline-first* para la gestión consciente de finanzas personales, inspirada en el método japonés **Kakeibo**. Permite registrar y trazar cada movimiento de dinero, administrar cuentas y transferencias, planificar presupuestos y metas de ahorro, analizar reportes y reflexionar sobre hábitos financieros, manteniendo los datos bajo control local.
 
-> **Estado del proyecto:** F0 completada. F1–F3 (cuentas, categorías, etiquetas, tasas y movimientos) tienen dominio, persistencia y casos de uso; faltan sus pantallas
+> **Estado del proyecto:** F0 a F3 completadas: cuentas, categorías, etiquetas, tasas y movimientos disponibles desde la interfaz. Siguiente fase: F4 (transferencias)
 > **Plataforma objetivo inicial:** Windows  
 > **Lenguaje principal:** Python  
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
@@ -24,7 +24,7 @@ Principios clave:
 
 ## 2. Alcance general previsto
 
-Las siguientes áreas corresponden a la planificación del producto. Ninguna está disponible aún desde la interfaz:
+Las siguientes áreas corresponden a la planificación del producto. Hoy están disponibles las cuentas, los movimientos (sin transferencias), las categorías y etiquetas, y las conversiones con tasas manuales o consultadas en línea:
 - **Dashboard principal:** resumen de saldos por cuenta, ingresos, gastos, ahorro, presupuestos y accesos rápidos.
 - **Movimientos y cuentas:** registro, edición, eliminación, filtros, retiros de efectivo y transferencias entre cuentas (p. ej., cuenta corriente/vista, efectivo, ahorro o cuentas de ahorro previsional/voluntaria como Cuenta 2).
 - **Categorías y método Kakeibo:** clasificación articulada con los cuatro grupos Kakeibo (*Survival*, *Optional*, *Culture*, *Extra*) y categorías personalizables.
@@ -68,7 +68,7 @@ La documentación se organiza en `docs/` para evitar duplicaciones y mantener re
 
 ## 5. Flujo de trabajo y estado actual
 
-El desarrollo del MVP avanza por fases según `docs/ROADMAP.md`. La base técnica (F0) está completa. F1, F2 y F3 cuentan con entidades, reglas de dominio, repositorios, casos de uso (`application/`) y pruebas; antes de F4 falta su interfaz.
+El desarrollo del MVP avanza por fases según `docs/ROADMAP.md`. La base técnica (F0), los catálogos (F1), las tasas (F2) y los movimientos (F3) están completos, con interfaz y pruebas. La siguiente fase es F4: transferencias y retiros de efectivo.
 
 Los commits siguen convenciones en inglés (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`), manteniendo la documentación principal en español y los identificadores de código en inglés.
 
@@ -123,7 +123,20 @@ Para crear las categorías Kakeibo sugeridas (opcional; puede repetirse sin dupl
 python -m money_console.infrastructure.seeds.base
 ```
 
-Por ahora la aplicación abre una ventana principal vacía. Si PostgreSQL no está disponible o faltan migraciones, se abrirá el diálogo de diagnóstico de conexión.
+También puedes agregarlas desde la aplicación, en **Categorías > Agregar sugeridas**.
+
+Primeros pasos en la aplicación: crea una cuenta, agrega categorías y registra movimientos. Atajos principales:
+
+| Atajo | Acción |
+|---|---|
+| `Ctrl+G` / `Ctrl+I` / `Ctrl+J` | Nuevo gasto / ingreso / ajuste |
+| `Ctrl+1` a `Ctrl+5` | Cambiar de sección |
+| `F5` | Actualizar |
+| `Ctrl+,` | Ajustes |
+
+Los montos se escriben con punto para los miles y coma para los decimales (`1.234,56`).
+
+Si PostgreSQL no está disponible o faltan migraciones, se abrirá el diálogo de diagnóstico de conexión.
 
 ### 6.4 Pruebas, lint y smoke de empaquetado
 
