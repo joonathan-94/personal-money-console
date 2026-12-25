@@ -2,11 +2,19 @@
 
 **Personal Money Console** es una aplicación de escritorio local y *offline-first* para la gestión consciente de finanzas personales, inspirada en el método japonés **Kakeibo**. Permite registrar y trazar cada movimiento de dinero, administrar cuentas y transferencias, planificar presupuestos y metas de ahorro, analizar reportes y reflexionar sobre hábitos financieros, manteniendo los datos bajo control local.
 
-> **Estado del proyecto:** F0 a F7 completadas: cuentas, categorías, etiquetas, tasas, movimientos, transferencias, presupuestos, metas de ahorro, revisión Kakeibo, dashboard, reportes, importación y exportación CSV y respaldos disponibles desde la interfaz. Siguiente fase: F8 (datos de demostración, empaquetado y cierre del MVP)
+> **Estado del proyecto:** MVP completo (F0 a F8), versión 0.1.0  
 > **Plataforma objetivo inicial:** Windows  
 > **Lenguaje principal:** Python  
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
 > **Base de datos:** PostgreSQL local
+
+![Inicio: saldos, evolución de seis meses, metas y presupuestos](docs/images/inicio.png)
+
+| Movimientos | Reportes | Revisión Kakeibo |
+|---|---|---|
+| ![Lista de movimientos con filtros](docs/images/movimientos.png) | ![Gastos por grupo y categoría](docs/images/reportes.png) | ![Comparación mensual y reflexión](docs/images/revision-kakeibo.png) |
+
+Las capturas usan los datos ficticios de demostración. Para probarla con ellos, ve a [6.4](#64-probar-con-datos-de-demostración); para usar el ejecutable, a [6.8](#68-ejecutable-para-windows).
 
 ---
 
@@ -22,9 +30,9 @@ Principios clave:
 
 ---
 
-## 2. Alcance general previsto
+## 2. Funciones
 
-Las siguientes áreas corresponden a la planificación del producto. Hoy están disponibles el dashboard, los reportes con gráficos y su exportación, el intercambio de datos en CSV, los respaldos completos en JSON, las cuentas, los movimientos, las transferencias y retiros de efectivo, los presupuestos mensuales, las metas de ahorro, la revisión Kakeibo mensual, las categorías y etiquetas, y las conversiones con tasas manuales o consultadas en línea:
+Todas estas áreas están disponibles en el MVP:
 - **Dashboard principal:** resumen de saldos por cuenta, ingresos, gastos, ahorro, presupuestos y accesos rápidos.
 - **Movimientos y cuentas:** registro, edición, eliminación, filtros, retiros de efectivo y transferencias entre cuentas (p. ej., cuenta corriente/vista, efectivo, ahorro o cuentas de ahorro previsional/voluntaria como Cuenta 2).
 - **Categorías y método Kakeibo:** clasificación articulada con los cuatro grupos Kakeibo (*Survival*, *Optional*, *Culture*, *Extra*) y categorías personalizables.
@@ -68,13 +76,13 @@ La documentación se organiza en `docs/` para evitar duplicaciones y mantener re
 
 ## 5. Flujo de trabajo y estado actual
 
-El desarrollo del MVP avanza por fases según `docs/ROADMAP.md`. La base técnica (F0), los catálogos (F1), las tasas (F2), los movimientos (F3), las transferencias (F4), los presupuestos y metas (F5) y la revisión Kakeibo (F6) están completos, con interfaz y pruebas. También F7: dashboard, reportes, intercambio CSV y respaldos JSON. La siguiente fase es F8: datos de demostración, empaquetado y cierre del MVP.
+El MVP se desarrolló por fases según `docs/ROADMAP.md`, de F0 (base técnica) a F8 (datos de demostración, empaquetado y cierre). Las ideas para después del MVP están en la sección final de ese documento.
 
 Los commits siguen convenciones en inglés (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`), manteniendo la documentación principal en español y los identificadores de código en inglés.
 
 ---
 
-## 6. Puesta en marcha técnica (F0)
+## 6. Puesta en marcha
 
 Prerrequisitos:
 - Windows con Python 3.12 (`py -3.12 --version` debe funcionar).
@@ -137,7 +145,29 @@ Primeros pasos en la aplicación: crea una cuenta, agrega categorías y registra
 
 Los montos se escriben con punto para los miles y coma para los decimales (`1.234,56`).
 
-### 6.4 Respaldos
+### 6.4 Probar con datos de demostración
+
+Usa una base aparte, para no mezclar datos ficticios con los tuyos. Crea la base con pgAdmin o `psql`:
+
+```sql
+CREATE DATABASE money_console_demo OWNER money_console ENCODING 'UTF8';
+```
+
+Cambia en `.env` el nombre de la base de `MONEY_CONSOLE_DATABASE_URL` a `money_console_demo` y ejecuta:
+
+```bash
+alembic upgrade head
+python -m money_console.infrastructure.seeds.demo --database-url "postgresql+psycopg://money_console:TU_PASSWORD_LOCAL@localhost:5432/money_console_demo" --confirm
+python -m money_console
+```
+
+- Carga seis meses de datos relativos a la fecha actual: cuentas, movimientos, transferencias, tasas inventadas, presupuestos, metas y revisiones.
+- Solo funciona en bases cuyo nombre termina en `_demo` o `_dev`, y se detiene si ya hay cuentas que no son de la demostración. Repetir el comando no duplica nada.
+- Con `--extra-movements 50000` agrega movimientos para probar el rendimiento; `python scripts/measure_performance.py --database-url URL` mide las consultas principales sin modificar datos.
+
+Al terminar, vuelve a poner tu base en `.env`.
+
+### 6.5 Respaldos
 
 **Archivo > Crear respaldo** guarda todos los datos en un archivo JSON. No incluye los ajustes de la aplicación ni la conexión a la base.
 
@@ -150,7 +180,7 @@ pg_dump --format=custom --file=money_console.dump money_console_dev
 pg_restore --clean --if-exists --dbname=money_console_dev money_console.dump
 ```
 
-### 6.5 Importar y exportar CSV
+### 6.6 Importar y exportar CSV
 
 En **Archivo > Exportar a CSV** e **Importar desde CSV** se intercambian movimientos, cuentas y categorías. Una exportación, aunque esté vacía, sirve como plantilla.
 
@@ -166,19 +196,26 @@ En **Archivo > Exportar a CSV** e **Importar desde CSV** se intercambian movimie
 - Antes de importar se muestra un resumen. Si una fila tiene errores no se importa nada; las filas que ya existen se omiten y nunca se modifican.
 - Las transferencias se exportan, pero no se importan: para trasladarlas usa un respaldo.
 
-### 6.6 Actualizaciones
+### 6.7 Actualizaciones
 
 Al actualizar a una versión nueva puede haber migraciones pendientes: aplícalas con `alembic upgrade head` o con el botón **Aplicar migraciones** del diálogo de diagnóstico.
 
 Si PostgreSQL no está disponible o faltan migraciones, se abrirá el diálogo de diagnóstico de conexión.
 
-### 6.4 Pruebas, lint y smoke de empaquetado
+### 6.8 Ejecutable para Windows
+
+```bash
+python scripts/build_windows.py
+```
+
+Genera la carpeta `dist/Personal Money Console/` y un ZIP listo para copiar a otro equipo. Quien lo use no necesita Python, pero sí PostgreSQL: el archivo `LEEME.txt` incluido explica cómo crear la base y hacer el primer inicio. El programa no está firmado, por lo que Windows puede mostrar un aviso al abrirlo.
+
+### 6.9 Pruebas y lint
 
 ```bash
 pytest
 ruff check .
 ruff format --check .
-python scripts/smoke_packaging.py
 ```
 
-El smoke de empaquetado genera un ejecutable mínimo en `smoke_dist/money-console-smoke/` para validar temprano los hooks de PySide6 y Matplotlib.
+Las pruebas de integración vacían las tablas de la base indicada en `MONEY_CONSOLE_TEST_DATABASE_URL`, cuyo nombre debe terminar en `_test`.

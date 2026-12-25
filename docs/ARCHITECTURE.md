@@ -185,7 +185,7 @@ personal-money-console/
 
 ### 8.2 Modelo de ejecución
 - SQLAlchemy **síncrono** en hilos trabajadores; no se usa `asyncio` ni `qasync` en el MVP.
-- Se utiliza `QThreadPool` con tareas `QRunnable` y un objeto de señales Qt (`QObject`) para emitir `started`, `progress`, `finished`, `failed` y `cancelled`.
+- Se utiliza `QThreadPool` con tareas `QRunnable` y un objeto de señales Qt (`QObject`) para emitir `finished` y `failed`; `TaskRunner` añade `busy_changed` para el indicador de actividad.
 - Un helper de presentación (`TaskRunner` o similar) envuelve la ejecución de un caso de uso en un worker, gestiona el ciclo de vida y evita que la ventana se cierre durante tareas críticas o muestra confirmación.
 - Las tareas de solo lectura rápidas también pueden ejecutarse mediante el mismo mecanismo para mantener uniformidad y fluidez.
 
@@ -195,7 +195,7 @@ personal-money-console/
 
 ### 8.4 Operaciones largas y cancelación
 - Importación, exportación, reportes grandes, backup/restauración y consulta externa de tasas se ejecutan en workers con feedback de progreso cuando aplique.
-- La cancelación es cooperativa mediante un indicador revisado en puntos seguros (p. ej. entre filas de importación). Si una operación ya inició una transacción crítica, se prioriza consistencia sobre cancelación abrupta.
+- El MVP muestra un indicador de actividad, sin porcentaje ni cancelación. Si se agrega más adelante, la cancelación será cooperativa mediante un indicador revisado en puntos seguros (p. ej. entre filas de importación). Si una operación ya inició una transacción crítica, se prioriza consistencia sobre cancelación abrupta.
 - Durante tareas que modifican datos, se deshabilitan acciones dependientes para evitar condiciones de carrera en la UI.
 
 ---
@@ -203,7 +203,7 @@ personal-money-console/
 ## 9. Configuración y credenciales
 
 ### 9.1 Archivo de configuración
-- Archivo `config.toml` en el directorio de configuración del usuario (en Windows, bajo `%APPDATA%\money_console\`), obtenido en `bootstrap.py` mediante `QStandardPaths.AppConfigLocation` y pasado a la capa de configuración.
+- Archivo `config.toml` en el directorio de configuración del usuario (en Windows, bajo `%LOCALAPPDATA%\money_console\`), obtenido en `bootstrap.py` mediante `platformdirs` y pasado a la capa de configuración.
 - Contiene preferencias generales, parámetros de conexión no sensibles, opciones de red y comportamiento de la aplicación.
 - Lectura con `tomllib` (biblioteca estándar); escritura mediante un escritor TOML simple o plantilla controlada por la aplicación.
 - La configuración no se guarda en la base de datos.
@@ -218,8 +218,8 @@ personal-money-console/
 - Se usa solo para estado de ventana/UI si es necesario (tamaño, posición, columnas); no para configuración funcional principal.
 
 ### 9.4 Ubicaciones de archivos
-- Configuración: `%APPDATA%\money_console\config.toml` (o equivalente de `QStandardPaths`).
-- Logs: `%APPDATA%\money_console\logs\`.
+- Configuración: `%LOCALAPPDATA%\money_console\config.toml` (o equivalente de `platformdirs`).
+- Logs: `%LOCALAPPDATA%\money_console\logs\`.
 - Exportaciones y respaldos: por defecto carpeta elegida por el usuario mediante diálogo; se recuerda la última ubicación en preferencias.
 
 ---
@@ -309,7 +309,7 @@ La aplicación no crea bases automáticamente en el MVP; sí diagnostica y guía
 
 ### 14.1 Logging
 - Módulo `logging` estándar; configuración en `infrastructure`/`bootstrap`.
-- `RotatingFileHandler` en `%APPDATA%\money_console\logs\app.log` (rotación por tamaño, p. ej. 5 MB × 3 archivos) y consola en desarrollo.
+- `RotatingFileHandler` en `%LOCALAPPDATA%\money_console\logs\app.log` (rotación por tamaño, p. ej. 5 MB × 3 archivos) y consola en desarrollo.
 - Nivel configurable en ajustes; por defecto `INFO` en archivo y `DEBUG` en consola de desarrollo.
 - Sin telemetría ni envío externo.
 - Privacidad en logs: por defecto no registrar montos, descripciones ni datos sensibles; solo identificadores, conteos, duración y códigos de error. Detalle financiero solo en `DEBUG` explícito local.
@@ -353,7 +353,7 @@ La aplicación no crea bases automáticamente en el MVP; sí diagnostica y guía
 - Documentar requisito de PostgreSQL local y pasos de primer arranque (configuración de conexión/migraciones).
 - No se instala ni empaqueta PostgreSQL automáticamente en MVP.
 - Distribución inicial como carpeta comprimida; instalador formal (p. ej. Inno Setup/MSIX) y evaluación de `pyside6-deploy`/Nuitka quedan Post-MVP.
-- La aplicación empaquetada escribe configuración/logs en `%APPDATA%\money_console\`.
+- La aplicación empaquetada escribe configuración/logs en `%LOCALAPPDATA%\money_console\`.
 
 ---
 

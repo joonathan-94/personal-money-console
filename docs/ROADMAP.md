@@ -1,6 +1,6 @@
 # Roadmap — Personal Money Console
 
-> **Estado:** Borrador en revisión (etapa de documentación)  
+> **Estado:** MVP implementado (F0 a F8)  
 > **Tipo de documento:** Hoja de ruta de desarrollo  
 > **Proyecto:** Personal Money Console  
 > **Nombre corto:** Money Console  
@@ -268,15 +268,30 @@ No repite requisitos, dominio, arquitectura ni diseño de base de datos: referen
 - Checklist MVP completo.
 - CI verde en `main`; sin secretos en el repositorio.
 
+**Prueba de rendimiento** (diciembre de 2026, 50.140 movimientos, PostgreSQL 18 local, mediana de 5 ejecuciones)
+
+| Consulta | Tiempo |
+|---|---|
+| Inicio | 27 ms |
+| Movimientos: primera / última página | 14 / 33 ms |
+| Movimientos: búsqueda de texto / grupo y monto | 29 / 20 ms |
+| Presupuestos / revisión Kakeibo | 4 / 14 ms |
+| Reporte de 12 / 36 meses | 31 / 77 ms |
+| Exportar movimientos a CSV / respaldo completo | 2,6 / 2,1 s |
+
+Se repite con `demo_seed --extra-movements 50000` y `scripts/measure_performance.py`.
+
+**Prueba del ejecutable** (diciembre de 2026): ZIP extraído en una carpeta limpia, sin Python en el `PATH` y con configuración aislada. Se validaron diagnóstico, contraseña incorrecta, migraciones, primer y segundo inicio y las diez secciones. No se probó en otro equipo ni con otro usuario de Windows.
+
 **Checklist de cierre MVP**
-- Fases F0–F7 cerradas y fusionadas en `main`.
-- CI verde en `main`.
-- `demo_seed` reproducible y seguro.
-- `README.md` con capturas, guía de prueba y prerrequisitos.
-- ADR vigentes y coherentes con lo implementado.
-- Empaquetado Windows validado en entorno limpio.
-- Sin secretos ni credenciales en el repositorio.
-- Tag/versión inicial del MVP (`v0.1.0`) una vez cumplido lo anterior.
+- [x] Fases F0–F7 cerradas y fusionadas en `main`.
+- [ ] CI verde en `main` tras fusionar F8.
+- [x] `demo_seed` reproducible y seguro.
+- [x] `README.md` con capturas, guía de prueba y prerrequisitos.
+- [x] ADR vigentes y coherentes con lo implementado.
+- [x] Empaquetado Windows validado en carpeta limpia.
+- [x] Sin secretos ni credenciales en el repositorio.
+- [ ] Tag/versión inicial del MVP (`v0.1.0`) una vez cumplido lo anterior.
 
 ---
 
