@@ -1,20 +1,25 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from collections.abc import Callable
+from pathlib import Path
 from types import TracebackType
 
 from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
-from money_console.bootstrap import AppContext, bootstrap
+from money_console.bootstrap import AppContext, bootstrap, is_packaged
 from money_console.config.settings import SettingsError
 from money_console.presentation.diagnostic_dialog import DiagnosticDialog
 from money_console.presentation.errors import error_message
 from money_console.presentation.main_window import MainWindow
 
 logger = logging.getLogger(__name__)
+
+ICON_FILE = Path(__file__).with_name("assets") / "icon.ico"
 
 
 def create_application(argv: list[str] | None = None) -> QApplication:
@@ -23,6 +28,7 @@ def create_application(argv: list[str] | None = None) -> QApplication:
         app = QApplication(sys.argv if argv is None else argv)
     app.setApplicationName("Personal Money Console")
     app.setOrganizationName("money_console")
+    app.setWindowIcon(QIcon(str(ICON_FILE)))
 
     QLocale.setDefault(QLocale(QLocale.Language.Spanish, QLocale.Country.Chile))
     translator = QTranslator(app)
@@ -70,6 +76,10 @@ def run_app(
         QMessageBox.critical(None, "Configuración no válida", error_message(exc))
         return 1
 
+    if is_packaged():
+        # PyInstaller points it to a temporary folder, so Matplotlib would index the
+        # system fonts again on each start and delay the first chart.
+        os.environ["MPLCONFIGDIR"] = str(current.paths.config_dir / "matplotlib")
     try:
         window = MainWindow(current)
         window.show()

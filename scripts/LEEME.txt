@@ -1,0 +1,39 @@
+PERSONAL MONEY CONSOLE
+======================
+
+Aplicación local para llevar tus finanzas personales con el método Kakeibo.
+Los datos quedan en tu equipo, en una base PostgreSQL.
+
+
+1. REQUISITO: POSTGRESQL
+
+Instala PostgreSQL 15 o posterior (versión probada: 18):
+https://www.postgresql.org/download/windows/
+
+Abre pgAdmin o "SQL Shell (psql)" con el usuario postgres y ejecuta, con una
+contraseña elegida por ti:
+
+    CREATE ROLE money_console LOGIN PASSWORD 'TU_CONTRASEÑA';
+    CREATE DATABASE money_console OWNER money_console ENCODING 'UTF8';
+
+
+2. PRIMER INICIO
+
+1. Descomprime la carpeta completa. No muevas el .exe fuera de ella.
+2. Abre "Personal Money Console.exe". Windows puede mostrar un aviso porque el
+   programa no está firmado: elige "Más información" y "Ejecutar de todas formas".
+3. Escribe los datos de conexión y pulsa "Probar conexión".
+4. Pulsa "Aplicar migraciones" para crear las tablas.
+5. Pulsa "Guardar y reintentar".
+
+Para empezar, crea una cuenta en "Cuentas" y pulsa "Agregar sugeridas" en
+"Categorías".
+
+
+3. TUS DATOS
+
+- Haz respaldos con Archivo > Crear respaldo y guárdalos en un lugar seguro.
+- La configuración, el registro y las copias de seguridad están en
+  %LOCALAPPDATA%\money_console. La contraseña de la base se guarda allí, en el
+  archivo .env, sin cifrar.
+- Para actualizar, reemplaza la carpeta del programa. Tus datos no están en ella.

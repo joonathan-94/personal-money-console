@@ -17,10 +17,6 @@ dist/
 *.egg
 *.spec
 
-# PyInstaller smoke outputs (defensive)
-smoke_build/
-smoke_dist/
-
 # Testing / coverage
 .pytest_cache/
 .coverage
