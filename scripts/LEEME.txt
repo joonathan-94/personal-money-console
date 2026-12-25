@@ -36,4 +36,6 @@ Para empezar, crea una cuenta en "Cuentas" y pulsa "Agregar sugeridas" en
 - La configuración, el registro y las copias de seguridad están en
   %LOCALAPPDATA%\money_console. La contraseña de la base se guarda allí, en el
   archivo .env, sin cifrar.
+- El tema (claro, oscuro o Matrix RGB) se cambia con el botón al pie del menú
+  lateral.
 - Para actualizar, reemplaza la carpeta del programa. Tus datos no están en ella.

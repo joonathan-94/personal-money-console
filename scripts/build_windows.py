@@ -18,7 +18,22 @@ BUILD = ROOT / "build" / "windows"
 DIST = ROOT / "dist"
 ASSETS = ROOT / "src" / "money_console" / "presentation" / "assets"
 # Development tools and libraries that some dependency would drag in without using them.
-EXCLUDED = ("tkinter", "pytest", "IPython", "PySide6.QtQml", "PySide6.QtQuick")
+EXCLUDED = ("tkinter", "pytest", "IPython", "numpy", "PIL", "PySide6.QtQml", "PySide6.QtQuick")
+# Parts of Qt that this program never uses: software OpenGL and the Direct2D backend.
+UNUSED_FILES = ("opengl32sw.dll", "plugins/platforms/qdirect2d.dll")
+TRANSLATION = "qtbase_es.qm"
+
+
+def _remove_unused_files(qt: Path) -> None:
+    """Fail when a file is missing: a new version of Qt may have moved it."""
+    for name in UNUSED_FILES:
+        (qt / name).unlink()
+    translations = qt / "translations"
+    if not (translations / TRANSLATION).is_file():
+        raise FileNotFoundError(translations / TRANSLATION)
+    for file in translations.glob("*.qm"):
+        if file.name != TRANSLATION:
+            file.unlink()
 
 
 def _write_version_file(path: Path) -> None:
@@ -70,6 +85,7 @@ def main() -> int:
     subprocess.run(command, check=True, cwd=ROOT)  # noqa: S603
 
     application = DIST / NAME
+    _remove_unused_files(application / "_internal" / "PySide6")
     shutil.copy2(ROOT / "LICENSE", application / "LICENSE.txt")
     shutil.copy2(ROOT / "scripts" / "LEEME.txt", application / "LEEME.txt")
     archive = shutil.make_archive(
