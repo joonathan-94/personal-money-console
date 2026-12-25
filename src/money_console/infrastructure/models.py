@@ -404,6 +404,9 @@ class Budget(Base):
             "OR (currency = 'UF' AND planned_amount = round(planned_amount, 4))",
             name="precision",
         ),
+        CheckConstraint(
+            "(status = 'CLOSED') = (closed_actual_amount IS NOT NULL)", name="closed_actual"
+        ),
         Index(
             "uq_budgets_group_period",
             "period",
@@ -434,6 +437,7 @@ class Budget(Base):
     planned_amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, server_default=text("'CLP'"))
     status: Mapped[str] = mapped_column(String(10), nullable=False, server_default=text("'OPEN'"))
+    closed_actual_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

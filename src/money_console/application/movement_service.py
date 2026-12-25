@@ -8,6 +8,7 @@ from decimal import Decimal
 from money_console.application.checks import require_account, require_category
 from money_console.application.dto import MovementDTO, MovementPage, TagDTO
 from money_console.application.errors import ConflictError, NotFoundError, ValidationError
+from money_console.application.goal_allocations import save_movement
 from money_console.application.ports import MovementFilter, UnitOfWork, UnitOfWorkFactory
 from money_console.domain.account import Account
 from money_console.domain.enums import AccountNature, MovementDirection, MovementKind
@@ -101,7 +102,7 @@ class MovementService:
             if movement.is_deleted:
                 return
             movement.soft_delete()
-            uow.movements.save(movement)
+            save_movement(uow, movement)
             uow.commit()
 
     def restore(self, movement_id: int) -> MovementDTO:
@@ -109,7 +110,7 @@ class MovementService:
             movement = self._get_independent(uow, movement_id)
             if movement.is_deleted:
                 movement.restore()
-                movement = uow.movements.save(movement)
+                movement = save_movement(uow, movement)
                 uow.commit()
             return self._to_dtos(uow, [movement])[0]
 
@@ -135,7 +136,7 @@ class MovementService:
             )
 
     def _save(self, uow: UnitOfWork, movement: Movement, tag_ids: frozenset[int]) -> MovementDTO:
-        saved = uow.movements.save(movement)
+        saved = save_movement(uow, movement)
         uow.movements.set_tags(saved.id, tag_ids)
         result = self._to_dtos(uow, [saved])[0]
         uow.commit()

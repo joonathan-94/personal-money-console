@@ -42,9 +42,47 @@ class KakeiboGroup(StrEnum):
     EXTRA = "EXTRA"
 
 
+class BudgetScope(StrEnum):
+    GROUP = "GROUP"
+    CATEGORY = "CATEGORY"
+
+
+class BudgetStatus(StrEnum):
+    OPEN = "OPEN"
+    CLOSED = "CLOSED"
+
+
+class BudgetAlert(StrEnum):
+    """Derived from the spending; it is never stored."""
+
+    NONE = "NONE"
+    NEAR_LIMIT = "NEAR_LIMIT"
+    EXCEEDED = "EXCEEDED"
+
+
+class GoalStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    ACHIEVED = "ACHIEVED"
+    ARCHIVED = "ARCHIVED"
+    CLOSED = "CLOSED"
+
+
+class AllocationDirection(StrEnum):
+    CONTRIBUTION = "CONTRIBUTION"
+    WITHDRAWAL = "WITHDRAWAL"
+
+    @property
+    def movement_direction(self) -> MovementDirection:
+        """Direction of the account movements that can back the allocation."""
+        if self is AllocationDirection.CONTRIBUTION:
+            return MovementDirection.INFLOW
+        return MovementDirection.OUTFLOW
+
+
 class AuditAction(StrEnum):
     CREATE = "CREATE"
     UPDATE = "UPDATE"
+    DELETE = "DELETE"
     SOFT_DELETE = "SOFT_DELETE"
     RESTORE = "RESTORE"
     DEACTIVATE = "DEACTIVATE"

@@ -7,6 +7,7 @@ from decimal import Decimal
 from money_console.application.checks import require_account, require_category
 from money_console.application.dto import TransferDTO, TransferQuote
 from money_console.application.errors import ConflictError, NotFoundError, ValidationError
+from money_console.application.goal_allocations import save_movement
 from money_console.application.ports import UnitOfWork, UnitOfWorkFactory
 from money_console.domain.account import Account
 from money_console.domain.conversion_service import CurrencyConversionService
@@ -78,8 +79,8 @@ class TransferService:
                     description=data.description,
                 )
             )
-            uow.movements.save(transfer.build_outgoing_leg())
-            uow.movements.save(transfer.build_incoming_leg())
+            save_movement(uow, transfer.build_outgoing_leg())
+            save_movement(uow, transfer.build_incoming_leg())
             self._save_fee(uow, transfer, data, None)
             return self._commit(uow, transfer)
 
@@ -105,8 +106,8 @@ class TransferService:
                     description=data.description,
                 )
             )
-            uow.movements.save(transfer.build_outgoing_leg(movements.outgoing))
-            uow.movements.save(transfer.build_incoming_leg(movements.incoming))
+            save_movement(uow, transfer.build_outgoing_leg(movements.outgoing))
+            save_movement(uow, transfer.build_incoming_leg(movements.incoming))
             self._save_fee(uow, transfer, data, movements.active_fee)
             return self._commit(uow, transfer)
 
@@ -218,7 +219,7 @@ class TransferService:
         if data.fee_amount is None:
             if current is not None:
                 current.soft_delete()
-                uow.movements.save(current)
+                save_movement(uow, current)
             return
         if data.fee_category_id is None:
             raise ValidationError("Selecciona una categoría para la comisión.")
@@ -226,7 +227,7 @@ class TransferService:
             uow, data.fee_category_id, current_id=current.category_id if current else None
         )
         amount = Money(data.fee_amount, transfer.source_amount.unit)
-        uow.movements.save(transfer.build_fee(amount, data.fee_category_id, current))
+        save_movement(uow, transfer.build_fee(amount, data.fee_category_id, current))
 
     def _save_deletion_state(
         self, uow: UnitOfWork, transfer: Transfer, fee: Movement | None
@@ -234,10 +235,10 @@ class TransferService:
         """Give the legs and the fee the same deletion state as the transfer."""
         movements = self._get_movements(uow, transfer.id)
         uow.transfers.save(transfer)
-        uow.movements.save(transfer.build_outgoing_leg(movements.outgoing))
-        uow.movements.save(transfer.build_incoming_leg(movements.incoming))
+        save_movement(uow, transfer.build_outgoing_leg(movements.outgoing))
+        save_movement(uow, transfer.build_incoming_leg(movements.incoming))
         if fee is not None:
-            uow.movements.save(transfer.build_fee(fee.amount, fee.category_id, fee))
+            save_movement(uow, transfer.build_fee(fee.amount, fee.category_id, fee))
 
     def _commit(self, uow: UnitOfWork, transfer: Transfer) -> TransferDTO:
         result = self._to_dto(uow, transfer)

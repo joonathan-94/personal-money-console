@@ -7,10 +7,20 @@ from decimal import Decimal
 from typing import Protocol
 
 from money_console.domain.account import Account
+from money_console.domain.budget import Budget
 from money_console.domain.category import Category
-from money_console.domain.enums import AuditAction, CurrencyUnit, KakeiboGroup, MovementKind
+from money_console.domain.enums import (
+    AuditAction,
+    CurrencyUnit,
+    KakeiboGroup,
+    MovementDirection,
+    MovementKind,
+)
 from money_console.domain.exchange_rate import ExchangeRate
+from money_console.domain.money import Money
 from money_console.domain.movement import Movement
+from money_console.domain.period import Period
+from money_console.domain.savings_goal import GoalAllocation, SavingsGoal
 from money_console.domain.tag import Tag
 from money_console.domain.transfer import Transfer
 
@@ -21,6 +31,7 @@ class MovementFilter:
 
     account_id: int | None = None
     kind: MovementKind | None = None
+    direction: MovementDirection | None = None
     category_id: int | None = None
     kakeibo_group: KakeiboGroup | None = None
     start_date: date | None = None
@@ -29,6 +40,16 @@ class MovementFilter:
     min_amount: Decimal | None = None
     max_amount: Decimal | None = None
     include_deleted: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ExpenseTotal:
+    """Expenses of a day that share category, currency and recorded rate."""
+
+    category_id: int
+    occurred_on: date
+    amount: Money
+    exchange_rate_id: int | None = None
 
 
 class AccountRepositoryPort(Protocol):
@@ -94,6 +115,10 @@ class MovementRepositoryPort(Protocol):
         """Return inflows minus outflows per account, ignoring deleted movements."""
         ...
 
+    def expense_totals(self, start_date: date, end_date: date) -> Sequence[ExpenseTotal]:
+        """Add up the real expenses of the dates, both included."""
+        ...
+
     def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
         """Replace the tags assigned to a movement."""
         ...
@@ -109,3 +134,41 @@ class TransferRepositoryPort(Protocol):
     def get_by_id(self, transfer_id: int) -> Transfer | None: ...
 
     def get_many(self, transfer_ids: Collection[int]) -> Mapping[int, Transfer]: ...
+
+
+class BudgetRepositoryPort(Protocol):
+    def save(self, budget: Budget, *, audit_action: AuditAction | None = None) -> Budget: ...
+
+    def delete(self, budget: Budget) -> None: ...
+
+    def get_by_id(self, budget_id: int) -> Budget | None: ...
+
+    def list_by_period(self, period: Period) -> Sequence[Budget]: ...
+
+
+class SavingsGoalRepositoryPort(Protocol):
+    def save(
+        self, goal: SavingsGoal, *, audit_action: AuditAction | None = None
+    ) -> SavingsGoal: ...
+
+    def get_by_id(self, goal_id: int) -> SavingsGoal | None: ...
+
+    def list_all(self) -> Sequence[SavingsGoal]: ...
+
+    def exists_for_account(self, account_id: int) -> bool: ...
+
+    def save_allocation(self, allocation: GoalAllocation) -> GoalAllocation: ...
+
+    def get_allocation(self, allocation_id: int) -> GoalAllocation | None: ...
+
+    def list_allocations(
+        self, goal_ids: Collection[int], *, include_deleted: bool = False
+    ) -> Sequence[GoalAllocation]: ...
+
+    def list_allocations_by_movement(self, movement_id: int) -> Sequence[GoalAllocation]:
+        """Return every allocation of a movement, including deleted ones."""
+        ...
+
+    def allocated_by_movement(self, movement_ids: Collection[int]) -> Mapping[int, Decimal]:
+        """Return how much of each movement is allocated to goals."""
+        ...

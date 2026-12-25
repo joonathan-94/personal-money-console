@@ -64,7 +64,8 @@ def _truncate(session_factory: sessionmaker[Session]) -> None:
         session.execute(
             text(
                 "TRUNCATE accounts, categories, tags, exchange_rates, "
-                "transfers, movements, movement_tags, audit_events "
+                "transfers, movements, movement_tags, budgets, savings_goals, "
+                "goal_allocations, audit_events "
                 "RESTART IDENTITY CASCADE"
             )
         )

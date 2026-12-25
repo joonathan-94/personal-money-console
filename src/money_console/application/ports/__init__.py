@@ -9,10 +9,13 @@ from money_console.application.ports.rate_provider import (
 )
 from money_console.application.ports.repositories import (
     AccountRepositoryPort,
+    BudgetRepositoryPort,
     CategoryRepositoryPort,
     ExchangeRateRepositoryPort,
+    ExpenseTotal,
     MovementFilter,
     MovementRepositoryPort,
+    SavingsGoalRepositoryPort,
     TagRepositoryPort,
     TransferRepositoryPort,
 )
@@ -20,13 +23,16 @@ from money_console.application.ports.unit_of_work import UnitOfWork, UnitOfWorkF
 
 __all__ = [
     "AccountRepositoryPort",
+    "BudgetRepositoryPort",
     "CategoryRepositoryPort",
     "ExchangeRateRepositoryPort",
+    "ExpenseTotal",
     "MovementFilter",
     "MovementRepositoryPort",
     "RateFetchResult",
     "RateProvider",
     "RateProviderError",
+    "SavingsGoalRepositoryPort",
     "TagRepositoryPort",
     "TransferRepositoryPort",
     "UnitOfWork",
