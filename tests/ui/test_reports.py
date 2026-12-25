@@ -1,0 +1,238 @@
+from __future__ import annotations
+
+import csv
+import json
+from datetime import date
+from decimal import Decimal
+from io import StringIO
+from unittest.mock import create_autospec
+
+import pytest
+from PySide6.QtCore import QSize
+from PySide6.QtGui import QColor, QPalette, QPixmap
+from PySide6.QtWidgets import QFileDialog
+
+from money_console.application import (
+    AccountInput,
+    AllocationInput,
+    BudgetInput,
+    GoalInput,
+    MovementInput,
+)
+from money_console.application.ports import ReportFilter
+from money_console.config.settings import load_settings
+from money_console.domain.enums import (
+    AccountType,
+    AllocationDirection,
+    CurrencyUnit,
+    KakeiboGroup,
+    MovementKind,
+)
+from money_console.domain.period import Period
+from money_console.presentation import reports_page
+from money_console.presentation.charts import (
+    ChartTheme,
+    evolution_chart,
+    goals_chart,
+    group_chart,
+    render_png,
+)
+from money_console.presentation.report_export import to_csv, to_json, to_text
+from money_console.presentation.reports_page import CUSTOM_RANGE, ReportsPage, range_dates
+from money_console.presentation.widgets import confirm
+
+CURRENT = Period.current()
+
+
+@pytest.fixture
+def data(context) -> dict[str, int]:
+    services = context.services
+    account = services.accounts.create(
+        AccountInput(
+            "Pesos", AccountType.CHECKING, CurrencyUnit.CLP, Decimal(1000), date(2026, 1, 1)
+        )
+    ).id
+    dollars = services.accounts.create(
+        AccountInput("USD", AccountType.CHECKING, CurrencyUnit.USD, Decimal(0), date(2026, 1, 1))
+    ).id
+    food = services.categories.create("=Comida", KakeiboGroup.SURVIVAL).id
+    services.rates.register_manual(CurrencyUnit.USD, Decimal("900.5"), CURRENT.shift(-2).start)
+    for account_id, kind, amount, category in (
+        (account, MovementKind.INCOME, 5000, None),
+        (account, MovementKind.EXPENSE, 1200, food),
+        (dollars, MovementKind.EXPENSE, 2, food),
+    ):
+        services.movements.create(
+            MovementInput(account_id, kind, Decimal(amount), CURRENT.start, category_id=category)
+        )
+    services.budgets.create(BudgetInput(CURRENT, Decimal(6000), category_id=food))
+    goal = services.goals.create(GoalInput("Viaje", Decimal(1000), CurrencyUnit.CLP))
+    services.goals.allocate(
+        goal.id,
+        AllocationInput(AllocationDirection.CONTRIBUTION, Decimal(250), CURRENT.start),
+    )
+    return {"account": account, "food": food}
+
+
+def _open(window, settle, page_type):
+    page = next(page for page in window.pages if isinstance(page, page_type))
+    window.navigation.setCurrentRow(window.pages.index(page))
+    settle()
+    return page
+
+
+def test_dashboard_shows_the_current_situation(window, data, settle, qtbot) -> None:
+    page = window.dashboard_page
+    assert window.navigation.currentRow() == 0
+    window.pages[0].reload()
+    settle()
+    assert page.total_tile.value_label.text() == "$2.999"
+    assert "Debes $1.801" in page.total_tile.detail_label.text()
+    assert page.income_tile.value_label.text() == "$5.000"
+    assert page.expense_tile.value_label.text() == "$3.001"
+    assert page.net_tile.value_label.text() == "$1.999"
+    assert page.accounts_table.model().rowCount() == 2
+    assert page.budgets_table.model().rowCount() == 1
+    assert page.goals_table.model().rowCount() == 1
+    assert page.notice_label.isHidden()
+    qtbot.waitUntil(lambda: not page.chart.pixmap().isNull())
+
+
+def test_quick_actions(window, data, settle, open_form) -> None:
+    page = window.dashboard_page
+    for button in (page.expense_button, page.income_button, page.transfer_button):
+        button.click()
+        open_form().reject()
+        settle()
+    page.review_button.click()
+    settle()
+    assert window.pages[window.navigation.currentRow()] is window.review_page
+
+
+def test_reports_follow_the_filters(window, data, settle) -> None:
+    page = _open(window, settle, ReportsPage)
+    assert "Gastos: $3.001" in page.summary_label.text()
+    assert "USD $900,5" in page.summary_label.text()
+    assert page.months_table.model().rowCount() == 6
+    assert not page.months_table.isColumnHidden(1)
+
+    page.account_filter.set_value(data["account"])
+    settle()
+    assert "Gastos: $1.200" in page.summary_label.text()
+    page.category_filter.set_value(data["food"])
+    settle()
+    assert "Ingresos" not in page.summary_label.text()
+    assert page.months_table.isColumnHidden(1)
+    assert page.goals_table.model().rowCount() == 0
+
+    page.range_box.set_value(CUSTOM_RANGE)
+    page.from_edit.set_value(CURRENT.shift(-1).start)
+    page.to_edit.set_value(CURRENT.shift(-1).end)
+    settle()
+    assert "Gastos: $0" in page.summary_label.text()
+    assert page.evolution_view.text() == "No hay ingresos ni gastos en estas fechas."
+
+
+def test_range_dates() -> None:
+    today = date(2026, 1, 31)
+    assert range_dates("1", today) == (date(2026, 1, 1), today)
+    assert range_dates("previous", today) == (date(2025, 12, 1), date(2025, 12, 31))
+    assert range_dates("3", today) == (date(2025, 11, 1), today)
+    assert range_dates("year", today) == (date(2026, 1, 1), date(2026, 12, 31))
+
+
+def test_export_remembers_the_folder(window, context, data, settle, tmp_path, monkeypatch) -> None:
+    page = _open(window, settle, ReportsPage)
+    answers = [
+        (str(tmp_path / "enero"), "Datos JSON (*.json)"),
+        (str(tmp_path / "enero.TXT"), "Planilla CSV (*.csv)"),
+        ("", ""),
+    ]
+    suggested = []
+
+    def choose(_parent, _title, path, _filters):
+        suggested.append(path)
+        return answers.pop(0)
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", choose)
+    for _ in range(3):
+        page.export_button.click()
+        settle()
+    assert sorted(path.name for path in tmp_path.glob("enero*")) == ["enero.TXT", "enero.json"]
+    assert json.loads((tmp_path / "enero.json").read_text(encoding="utf-8"))["type"] == "report"
+    assert (tmp_path / "enero.TXT").read_text(encoding="utf-8").startswith("PERSONAL MONEY")
+    assert suggested[1].startswith(str(tmp_path))
+    assert load_settings(context.paths, env_files=(), environ={}).ui.last_export_dir == str(
+        tmp_path
+    )
+
+
+def test_export_asks_before_replacing_a_completed_name(
+    window, data, settle, tmp_path, monkeypatch
+) -> None:
+    page = _open(window, settle, ReportsPage)
+    existing = tmp_path / "enero.json"
+    existing.write_text("anterior", encoding="utf-8")
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        lambda *_args: (str(tmp_path / "enero"), "Datos JSON (*.json)"),
+    )
+    for accepted in (False, True):
+        mocked = create_autospec(confirm, return_value=accepted)
+        monkeypatch.setattr(reports_page, "confirm", mocked)
+        page.export_button.click()
+        settle()
+        mocked.assert_called_once()
+        assert (existing.read_text(encoding="utf-8") == "anterior") is not accepted
+
+
+def test_export_formats(context, data) -> None:
+    report = context.services.reports.generate(ReportFilter(CURRENT.start, CURRENT.end))
+    content = json.loads(to_json(report))
+    assert content["totals"]["expense"] == {"amount": "3001", "currency": "CLP"}
+    assert content["exchange_rates"][0]["value_clp"] == "900.5"
+    assert content["filters"]["start_date"] == CURRENT.start.isoformat()
+
+    rows = list(csv.reader(StringIO(to_csv(report)), delimiter=";"))
+    assert {len(row) for row in rows} == {5}
+    assert ["total", "Gastos", "", "3001", "CLP"] in rows
+    # A name that looks like a formula must reach the spreadsheet as text.
+    assert ["categoria", "'=Comida", "Supervivencia", "3001", "CLP"] in rows
+    assert any(row[0] == "tasa" and row[3] == "900,5" for row in rows)
+
+    text = to_text(report)
+    for expected in ("Diferencia", "$1.999", "=Comida", "$250 de $1.000", "TASAS USADAS"):
+        assert expected in text
+
+    only_food = context.services.reports.generate(
+        ReportFilter(CURRENT.start, CURRENT.end, category_id=data["food"])
+    )
+    assert json.loads(to_json(only_food))["totals"]["income"] is None
+    assert "Ingresos" not in to_csv(only_food) + to_text(only_food)
+
+
+@pytest.mark.parametrize("months", [1, 12, 30])
+def test_charts_are_drawn_at_the_requested_size(qtbot, context, data, months) -> None:
+    report = context.services.reports.generate(
+        ReportFilter(CURRENT.shift(1 - months).start, CURRENT.end)
+    )
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Window, QColor("#1e1e1e"))
+    theme = ChartTheme.from_palette(palette)
+    for chart in (
+        evolution_chart(report.months),
+        evolution_chart(report.months, expense_only=True),
+        group_chart(report.groups),
+        goals_chart(report.goals),
+    ):
+        pixmap = QPixmap()
+        assert pixmap.loadFromData(render_png(chart, theme, QSize(420, 200), 1.5))
+        assert (pixmap.width(), pixmap.height()) == (630, 300)
+
+
+def test_empty_charts(context) -> None:
+    report = context.services.reports.generate(ReportFilter(CURRENT.start, CURRENT.end))
+    assert evolution_chart(report.months) is None
+    assert group_chart(report.groups) is None
+    assert goals_chart(report.goals) is None

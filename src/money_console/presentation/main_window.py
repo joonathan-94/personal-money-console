@@ -20,11 +20,13 @@ from money_console.bootstrap import AppContext, apply_settings
 from money_console.config.settings import AppSettings
 from money_console.domain.enums import MovementKind
 from money_console.presentation.budgets_page import BudgetsPage
+from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.goals_page import GoalsPage
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.movements_page import MovementsPage
 from money_console.presentation.pages import AccountsPage, CategoriesPage, Page, TagsPage
 from money_console.presentation.rates_page import RatesPage
+from money_console.presentation.reports_page import ReportsPage
 from money_console.presentation.review_page import ReviewPage
 from money_console.presentation.settings_dialog import SettingsDialog
 from money_console.presentation.task_runner import TaskRunner
@@ -46,7 +48,10 @@ class MainWindow(QMainWindow):
         self.navigation.setSpacing(2)
         self.stack = QStackedWidget(self)
         self.movements_page = MovementsPage(context, self.runner, self)
+        self.dashboard_page = DashboardPage(context, self.runner, self)
+        self.review_page = ReviewPage(context, self.runner, self)
         self.pages: tuple[Page, ...] = (
+            self.dashboard_page,
             self.movements_page,
             AccountsPage(context, self.runner, self),
             CategoriesPage(context, self.runner, self),
@@ -54,7 +59,8 @@ class MainWindow(QMainWindow):
             RatesPage(context, self.runner, self),
             BudgetsPage(context, self.runner, self),
             GoalsPage(context, self.runner, self),
-            ReviewPage(context, self.runner, self),
+            self.review_page,
+            ReportsPage(context, self.runner, self),
         )
         for page in self.pages:
             self.navigation.addItem(page.title)
@@ -76,6 +82,16 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.busy_label)
         self.runner.busy_changed.connect(self.busy_label.setVisible)
         self._build_menu()
+        self._connect_quick_actions()
+
+    def _connect_quick_actions(self) -> None:
+        dashboard = self.dashboard_page
+        dashboard.expense_button.clicked.connect(lambda: self.register(MovementKind.EXPENSE))
+        dashboard.income_button.clicked.connect(lambda: self.register(MovementKind.INCOME))
+        dashboard.transfer_button.clicked.connect(lambda: self.register_transfer())
+        dashboard.review_button.clicked.connect(
+            lambda: self.navigation.setCurrentRow(self.pages.index(self.review_page))
+        )
 
     def _build_menu(self) -> None:
         file_menu = self.menuBar().addMenu("Archivo")
@@ -109,7 +125,7 @@ class MainWindow(QMainWindow):
             self._add_action(
                 view_menu,
                 page.title,
-                f"Ctrl+{row + 1}",
+                f"Ctrl+{row}",
                 lambda _checked=False, r=row: self.navigation.setCurrentRow(r),
             )
         view_menu.addSeparator()
