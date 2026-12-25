@@ -295,9 +295,9 @@ La aplicación no crea bases automáticamente en el MVP; sí diagnostica y guía
 - **Respaldo principal en MVP:** exportación/restauración completa en JSON desde la aplicación.
 - El JSON incluye `schema_version`, `app_version`, `exported_at` y entidades con sus `uuid` públicos para idempotencia y referencias estables.
 - **Restauración:**
-  1. Validación previa de estructura, versión y referencias; si `schema_version`/`app_version` no son compatibles, se bloquea con mensaje claro (migración automática de respaldos queda Post-MVP).
+  1. Validación previa de estructura, versión y referencias; si `schema_version` no es compatible, se bloquea con mensaje claro (migración automática de respaldos queda Post-MVP).
   2. Confirmación explícita del usuario.
-  3. Exportación de seguridad automática del estado actual antes de restaurar (archivo timestamped en ubicación de respaldos).
+  3. Exportación de seguridad automática del estado actual antes de restaurar (archivo timestamped en la carpeta `backups` de la configuración local).
   4. Aplicación en una única transacción; ante error, rollback completo.
 - La restauración reemplaza el contenido de datos de la aplicación según diseño validado; no mezcla silenciosamente datos incompatibles.
 - **`pg_dump`/`pg_restore`:** se documenta como opción manual avanzada para el usuario; no se automatiza en MVP.

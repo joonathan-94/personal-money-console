@@ -660,11 +660,13 @@ La aplicación empaquetada podrá ofrecer el `base_seed` desde onboarding; el `d
 - El JSON incluye `schema_version`, `app_version`, `exported_at` y entidades con `uuid`; es una proyección lógica del dominio, no un `pg_dump`.
 - La restauración:
   1. Valida estructura, versión y referencias.
-  2. Bloquea si `schema_version`/`app_version` son incompatibles.
+  2. Bloquea si `schema_version` es incompatible.
   3. Confirma explícitamente.
   4. Genera un respaldo de seguridad timestamped del estado actual.
   5. Aplica en una transacción; rollback ante error.
-- Orden de restauración respeta dependencias: `accounts`, `categories`, `tags`, `exchange_rates`, `transfers`, `movements`, `movement_tags`, `budgets`, `savings_goals`, `goal_allocations`, `kakeibo_reviews`, `audit_events` (la auditoría puede tratarse según diseño de implementación).
+- Orden de restauración respeta dependencias: `accounts`, `categories`, `tags`, `exchange_rates`, `transfers`, `movements`, `movement_tags`, `budgets`, `savings_goals`, `goal_allocations`, `kakeibo_reviews`, `audit_events` (la auditoría también se restaura y se agrega un evento `RESTORE_BACKUP`).
+- Las referencias se guardan por `uuid` (`account_uuid`, `category_uuid`, …). Los `id` internos no se exportan y se asignan de nuevo al restaurar, en el mismo orden.
+- La compatibilidad depende de `schema_version`; `app_version` es informativa. Toda migración que cambie las tablas debe aumentar `BACKUP_SCHEMA_VERSION`.
 - CSV: exportación/importación validada de movimientos, cuentas y categorías; referencias por UUID/nombre y detección de duplicados.
 - TXT: exportación legible; importación de cartolas queda Post-MVP.
 - `pg_dump`/`pg_restore` se documenta como opción manual avanzada; no se automatiza en MVP.
