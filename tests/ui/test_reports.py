@@ -29,7 +29,7 @@ from money_console.domain.enums import (
     MovementKind,
 )
 from money_console.domain.period import Period
-from money_console.presentation import reports_page
+from money_console.presentation import file_dialogs
 from money_console.presentation.charts import (
     ChartTheme,
     evolution_chart,
@@ -180,7 +180,7 @@ def test_export_asks_before_replacing_a_completed_name(
     )
     for accepted in (False, True):
         mocked = create_autospec(confirm, return_value=accepted)
-        monkeypatch.setattr(reports_page, "confirm", mocked)
+        monkeypatch.setattr(file_dialogs, "confirm", mocked)
         page.export_button.click()
         settle()
         mocked.assert_called_once()

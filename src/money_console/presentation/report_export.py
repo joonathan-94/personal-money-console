@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
-import csv
 import json
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from decimal import Decimal
-from io import StringIO
 
 from money_console import __version__
+from money_console.application.csv_text import (
+    escape_text,
+    format_number,
+    plain_number,
+    write_table,
+)
 from money_console.application.dto import ReportDTO
 from money_console.domain.money import Money
 from money_console.presentation.formatting import (
@@ -23,12 +27,6 @@ from money_console.presentation.formatting import (
 REPORT_SCHEMA_VERSION = 1
 
 
-def _plain(value: Decimal) -> str:
-    """Exact digits without the padding zeros the database adds."""
-    text = f"{value:f}"
-    return text.rstrip("0").rstrip(".") if "." in text else text
-
-
 def _percent(value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.01"))
 
@@ -37,7 +35,7 @@ def to_json(report: ReportDTO) -> str:
     """Complete export for other programs: exact numbers as text and ISO dates."""
 
     def money(value: Money) -> dict[str, str]:
-        return {"amount": _plain(value.amount), "currency": value.unit.value}
+        return {"amount": plain_number(value.amount), "currency": value.unit.value}
 
     criteria = report.criteria
     content = {
@@ -56,7 +54,7 @@ def to_json(report: ReportDTO) -> str:
         "exchange_rates": [
             {
                 "type": rate.rate_type.value,
-                "value_clp": _plain(rate.value_clp),
+                "value_clp": plain_number(rate.value_clp),
                 "effective_date": rate.effective_date.isoformat(),
                 "fetched_at": rate.fetched_at.isoformat(),
                 "source": rate.source,
@@ -82,7 +80,7 @@ def to_json(report: ReportDTO) -> str:
             {
                 "group": group.kakeibo_group.value,
                 "expense": money(group.amount),
-                "percent": _plain(_percent(group.percent)),
+                "percent": plain_number(_percent(group.percent)),
             }
             for group in report.groups
         ],
@@ -91,7 +89,7 @@ def to_json(report: ReportDTO) -> str:
                 "name": category.name,
                 "group": category.kakeibo_group.value,
                 "expense": money(category.amount),
-                "percent": _plain(_percent(category.percent)),
+                "percent": plain_number(_percent(category.percent)),
             }
             for category in report.categories
         ],
@@ -100,7 +98,7 @@ def to_json(report: ReportDTO) -> str:
                 "name": goal.name,
                 "target": money(goal.target),
                 "saved": money(goal.saved),
-                "percent": _plain(_percent(goal.percent)),
+                "percent": plain_number(_percent(goal.percent)),
             }
             for goal in report.goals
         ],
@@ -110,18 +108,17 @@ def to_json(report: ReportDTO) -> str:
 
 def to_csv(report: ReportDTO) -> str:
     """One value per row, with the separators a spreadsheet expects in Chile."""
-    buffer = StringIO()
-    writer = csv.writer(buffer, delimiter=";")
-    writer.writerow(("seccion", "nombre", "dato", "valor", "unidad"))
-    for section, name, field, value, unit in _csv_rows(report):
-        text = _plain(value).replace(".", ",") if isinstance(value, Decimal) else _safe(value)
-        writer.writerow((section, _safe(name), field, text, unit))
-    return buffer.getvalue()
-
-
-def _safe(text: str) -> str:
-    """Keep a spreadsheet from running a name typed by the user as a formula."""
-    return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
+    rows = (
+        (
+            section,
+            escape_text(name),
+            field,
+            format_number(value) if isinstance(value, Decimal) else escape_text(value),
+            unit,
+        )
+        for section, name, field, value, unit in _csv_rows(report)
+    )
+    return write_table(("seccion", "nombre", "dato", "valor", "unidad"), rows)
 
 
 def _csv_rows(report: ReportDTO) -> Iterator[tuple[str, str, str, str | Decimal, str]]:
@@ -255,14 +252,13 @@ def _align(rows: list[tuple[str, ...]], *, right: bool = True) -> list[str]:
 @dataclass(frozen=True, slots=True)
 class ExportFormat:
     label: str
-    suffix: str
     render: Callable[[ReportDTO], str]
     encoding: str = "utf-8"
 
 
 # Excel only recognizes UTF-8 in CSV files that start with a byte order mark.
-EXPORT_FORMATS = (
-    ExportFormat("Planilla CSV", ".csv", to_csv, "utf-8-sig"),
-    ExportFormat("Datos JSON", ".json", to_json),
-    ExportFormat("Texto legible", ".txt", to_text),
-)
+EXPORT_FORMATS = {
+    ".csv": ExportFormat("Planilla CSV", to_csv, "utf-8-sig"),
+    ".json": ExportFormat("Datos JSON", to_json),
+    ".txt": ExportFormat("Texto legible", to_text),
+}
