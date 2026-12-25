@@ -216,15 +216,18 @@ class ChoiceBox(QComboBox):
         self.set_choices(choices)
 
     def set_choices(self, choices: Mapping[Any, str]) -> None:
-        """Replace the options, keeping the current value when it is still available."""
+        """Replace the options, keeping the current value when it is still available.
+
+        It emits no signals: pages refresh their filters with each result, and a signal
+        here would make them query again without end.
+        """
         current = self.value()
         self.blockSignals(True)
         self.clear()
         self._values = list(choices)
         self.addItems(list(choices.values()))
+        self.set_value(current)
         self.blockSignals(False)
-        if current in self._values:
-            self.set_value(current)
 
     def value(self) -> Any:
         index = self.currentIndex()
