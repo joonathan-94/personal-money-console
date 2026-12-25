@@ -10,6 +10,7 @@ from money_console.application.ports.repositories import (
     ExchangeRateRepositoryPort,
     MovementRepositoryPort,
     TagRepositoryPort,
+    TransferRepositoryPort,
 )
 
 
@@ -21,6 +22,7 @@ class UnitOfWork(Protocol):
     tags: TagRepositoryPort
     rates: ExchangeRateRepositoryPort
     movements: MovementRepositoryPort
+    transfers: TransferRepositoryPort
 
     def __enter__(self) -> Self: ...
 

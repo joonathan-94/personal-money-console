@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
+from money_console.application.checks import require_account, require_category
 from money_console.application.dto import MovementDTO, MovementPage, TagDTO
 from money_console.application.errors import ConflictError, NotFoundError, ValidationError
 from money_console.application.ports import MovementFilter, UnitOfWork, UnitOfWorkFactory
@@ -149,7 +150,7 @@ class MovementService:
 
     def _get_independent(self, uow: UnitOfWork, movement_id: int) -> Movement:
         movement = self._get(uow, movement_id)
-        if movement.transfer_id is not None:
+        if movement.transfer_id is not None or movement.linked_transfer_id is not None:
             raise ConflictError(
                 "Este movimiento pertenece a una transferencia: modifica la transferencia completa."
             )
@@ -159,22 +160,16 @@ class MovementService:
     def _check_references(
         uow: UnitOfWork, data: MovementInput, current: Movement | None = None
     ) -> Account:
-        account = uow.accounts.get_by_id(data.account_id)
-        if account is None:
-            raise NotFoundError(f"La cuenta {data.account_id} no existe.")
-        keeps_account = current is not None and current.account_id == account.id
-        if not account.is_active and not keeps_account:
-            raise ValidationError(f"La cuenta '{account.name}' está inactiva. Elige otra.")
+        account = require_account(
+            uow, data.account_id, current_id=current.account_id if current else None
+        )
         if data.kind is MovementKind.INCOME and account.nature is not AccountNature.ASSET:
             raise ValidationError("Los ingresos solo se registran en cuentas de activo.")
 
         if data.category_id is not None:
-            category = uow.categories.get_by_id(data.category_id)
-            if category is None:
-                raise NotFoundError(f"La categoría {data.category_id} no existe.")
-            keeps_category = current is not None and current.category_id == category.id
-            if not category.is_active and not keeps_category:
-                raise ValidationError(f"La categoría '{category.name}' está inactiva. Elige otra.")
+            require_category(
+                uow, data.category_id, current_id=current.category_id if current else None
+            )
 
         if data.exchange_rate_id is not None and uow.rates.get_by_id(data.exchange_rate_id) is None:
             raise NotFoundError(f"La tasa {data.exchange_rate_id} no existe.")
@@ -198,10 +193,21 @@ class MovementService:
         categories = {category.id: category for category in uow.categories.list_all()}
         tags = {tag.id: TagDTO.from_entity(tag) for tag in uow.tags.list_all()}
         tag_ids = uow.movements.tag_ids_by_movement([movement.id for movement in movements])
+        transfers = uow.transfers.get_many(
+            {movement.transfer_id for movement in movements if movement.transfer_id is not None}
+        )
 
         result = []
         for movement in movements:
             category = categories.get(movement.category_id)
+            counterpart = None
+            if movement.transfer_id is not None:
+                transfer = transfers[movement.transfer_id]
+                counterpart = accounts[
+                    transfer.to_account_id
+                    if movement.kind is MovementKind.TRANSFER_OUT
+                    else transfer.from_account_id
+                ].name
             movement_tags = (tags[tag_id] for tag_id in tag_ids.get(movement.id, ()))
             result.append(
                 MovementDTO(
@@ -219,6 +225,9 @@ class MovementService:
                     tags=tuple(sorted(movement_tags, key=lambda tag: tag.name)),
                     exchange_rate_id=movement.exchange_rate_id,
                     is_deleted=movement.is_deleted,
+                    transfer_id=movement.transfer_id or movement.linked_transfer_id,
+                    is_transfer_fee=movement.linked_transfer_id is not None,
+                    counterpart_account_name=counterpart,
                 )
             )
         return tuple(result)

@@ -14,6 +14,7 @@ from money_console.infrastructure.rate_provider import (
     RateProviderError,
 )
 from money_console.infrastructure.tag_repository import TagRepository
+from money_console.infrastructure.transfer_repository import TransferRepository
 from money_console.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
 
 __all__ = [
@@ -28,4 +29,5 @@ __all__ = [
     "RateProviderError",
     "SqlAlchemyUnitOfWork",
     "TagRepository",
+    "TransferRepository",
 ]

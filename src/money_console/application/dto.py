@@ -118,6 +118,33 @@ class MovementDTO:
     tags: tuple[TagDTO, ...]
     exchange_rate_id: int | None
     is_deleted: bool
+    transfer_id: int | None = None
+    is_transfer_fee: bool = False
+    counterpart_account_name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TransferDTO:
+    id: int
+    from_account_id: int
+    from_account_name: str
+    to_account_id: int
+    to_account_name: str
+    source_amount: Money
+    destination_amount: Money
+    occurred_on: date
+    description: str | None
+    rate: RateSnapshot | None
+    is_received_calculated: bool
+    fee_amount: Money | None
+    fee_category_id: int | None
+    is_deleted: bool
+
+
+@dataclass(frozen=True, slots=True)
+class TransferQuote:
+    received: Money
+    rate: RateSnapshot | None
 
 
 @dataclass(frozen=True, slots=True)

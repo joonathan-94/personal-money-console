@@ -19,6 +19,7 @@ from money_console.domain.money import CurrencyUnit, Money, MoneyError
 from money_console.domain.movement import Movement, MovementValidationError
 from money_console.domain.rate_snapshot import RateSnapshot
 from money_console.domain.tag import Tag, TagValidationError
+from money_console.domain.transfer import Transfer, TransferValidationError
 
 __all__ = [
     "Account",
@@ -43,4 +44,6 @@ __all__ = [
     "RateSnapshot",
     "Tag",
     "TagValidationError",
+    "Transfer",
+    "TransferValidationError",
 ]

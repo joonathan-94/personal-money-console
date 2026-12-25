@@ -10,6 +10,7 @@ from money_console.application.movement_service import MovementInput, MovementSe
 from money_console.application.ports import RateProvider, UnitOfWorkFactory
 from money_console.application.rate_service import RateService
 from money_console.application.tag_service import TagService
+from money_console.application.transfer_service import TransferInput, TransferService
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +22,7 @@ class AppServices:
     tags: TagService
     rates: RateService
     movements: MovementService
+    transfers: TransferService
 
     @classmethod
     def build(
@@ -32,6 +34,7 @@ class AppServices:
             tags=TagService(uow_factory),
             rates=RateService(uow_factory, rate_provider),
             movements=MovementService(uow_factory),
+            transfers=TransferService(uow_factory),
         )
 
 
@@ -44,4 +47,6 @@ __all__ = [
     "MovementService",
     "RateService",
     "TagService",
+    "TransferInput",
+    "TransferService",
 ]
