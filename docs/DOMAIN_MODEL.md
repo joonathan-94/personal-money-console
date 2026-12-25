@@ -245,6 +245,7 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 | `planned_amount` | Money positivo | Monto planificado |
 | `currency` | enum | `CLP` por defecto en MVP; admite unidad configurada |
 | `status` | enum | `OPEN`, `CLOSED` |
+| `closed_actual_amount` | Money opcional | Gasto real guardado al cerrar; nulo si está abierto |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Auditoría |
 
 **Invariantes**
@@ -257,7 +258,9 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 
 **Reglas**
 - Se permite editar presupuestos de períodos abiertos.
-- Al cerrar un período, el presupuesto queda histórico.
+- Solo se cierra un período terminado; al cerrarlo, el presupuesto queda histórico y conserva su gasto real.
+- Reabrir un período es una acción explícita que descarta ese gasto y lo vuelve a calcular.
+- Un gasto en otra moneda se convierte con la tasa vigente en su fecha; si no existe, se informa y no se suma.
 - Alertas visuales se derivan de porcentaje de uso y umbral configurable; no son un estado persistido obligatorio.
 
 ---
@@ -300,6 +303,9 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 - Una asignación `CONTRIBUTION` aumenta el avance; `WITHDRAWAL` lo disminuye.
 - El avance no puede duplicar saldos: una meta asociada a cuenta no crea un saldo paralelo; una meta virtual no afecta saldos reales.
 - Una meta archivada o cerrada conserva historial y no acepta nuevas asignaciones.
+- Un movimiento puede respaldar varias asignaciones, siempre que su suma no supere el monto del movimiento.
+- Eliminar o restaurar un movimiento hace lo mismo con sus asignaciones; no se permite otro cambio que lo deje sin respaldarlas.
+- `ACTIVE` y `ACHIEVED` se actualizan solos según lo ahorrado.
 - Pueden existir múltiples vehículos de ahorro: cuentas de ahorro reales, cuentas `CASH`/alcancía y metas virtuales.
 
 ---

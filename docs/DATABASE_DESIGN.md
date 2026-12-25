@@ -323,6 +323,7 @@ Estas restricciones garantizan a lo más una pierna de salida, una de entrada y 
 | `planned_amount` | NUMERIC(18,4) | No | `> 0`; precisión por `currency` |
 | `currency` | VARCHAR(3) | No | CHECK `CLP/USD/UF`; default `CLP` |
 | `status` | VARCHAR(10) | No | CHECK `OPEN/CLOSED`; default `OPEN` |
+| `closed_actual_amount` | NUMERIC(18,4) | Sí | Gasto real al cerrar el período, en `currency` |
 | `created_at` | TIMESTAMPTZ | No | Default `now()` |
 | `updated_at` | TIMESTAMPTZ | No | Default `now()` |
 
@@ -332,6 +333,7 @@ Estas restricciones garantizan a lo más una pierna de salida, una de entrada y 
   - `scope_type = 'GROUP'` ⇒ `kakeibo_group IS NOT NULL AND category_id IS NULL`.
   - `scope_type = 'CATEGORY'` ⇒ `category_id IS NOT NULL AND kakeibo_group IS NULL`.
 - `ck_budgets_planned_positive` y `ck_budgets_precision`.
+- `ck_budgets_closed_actual`: `closed_actual_amount` tiene valor solo si `status = 'CLOSED'`. Así, los cambios posteriores en movimientos, categorías o tasas no alteran el histórico.
 
 **Índices únicos parciales**
 - `uq_budgets_group_period` sobre `(period, kakeibo_group)` `WHERE scope_type = 'GROUP'`.
