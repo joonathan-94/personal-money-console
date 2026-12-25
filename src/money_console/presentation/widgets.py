@@ -35,6 +35,7 @@ from money_console.presentation.task_runner import TaskRunner
 ERROR_STYLE = "color: #e5484d;"
 MUTED_COLOR = QColor("#8a8886")
 NEGATIVE_COLOR = QColor("#e5484d")
+WARNING_COLOR = QColor("#d97706")
 CELL_PADDING = 24
 POSITIVE_COLOR = QColor("#2e9e5b")
 

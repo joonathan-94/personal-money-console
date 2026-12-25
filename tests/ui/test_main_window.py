@@ -263,6 +263,7 @@ def test_settings_are_stored_and_applied(window, context, open_form, settle) -> 
     account = _account(context)
     window.open_settings()
     form = open_form()
+    form.threshold_spin.setValue(65)
     form.url_edit.setText("ftp://x")
     form.submit()
     assert form.error_label.isVisible()
@@ -272,6 +273,7 @@ def test_settings_are_stored_and_applied(window, context, open_form, settle) -> 
     form.submit()
     settle()
     assert context.settings.general.base_currency == "USD"
+    assert context.settings.budgets.alert_threshold_percent == 65
     stored = load_settings(context.paths, env_files=(), environ={})
     assert stored.network.rate_provider_url == "https://example.com/api"
     assert stored.ui.default_account_id == account.id
