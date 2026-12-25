@@ -207,7 +207,7 @@ No repite requisitos, dominio, arquitectura ni diseño de base de datos: referen
 
 **Entregables**
 - `KakeiboReview` con período único, plantilla fija de campos (`summary`, `what_worked`, `what_to_improve`, `savings_reflection`) y fecha de revisión.
-- Historial conservado y editable mientras el período esté abierto.
+- Historial conservado y editable, con auditoría de cada cambio.
 - Resumen comparativo básico del período revisado para mostrar en UI.
 - UI de revisión y consulta histórica.
 

@@ -330,7 +330,10 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 - En MVP existe como máximo una revisión por período.
 - La plantilla de campos es fija en MVP.
 - La revisión queda asociada al período y conserva historial.
-- Puede editarse mientras el período esté abierto o según regla de edición simple; los cambios generan auditoría.
+- Puede editarse siempre, también con los presupuestos del mes cerrados; cada cambio genera auditoría con los campos modificados, sin copiar su contenido.
+- Requiere al menos una respuesta y no admite meses futuros ni una fecha de revisión anterior al mes.
+- Eliminar una revisión es definitivo y requiere confirmación explícita.
+- El resumen comparativo (ingresos, gastos por grupo, aportes a metas y presupuestos superados) se calcula al consultarlo; no se guarda.
 - Plantillas configurables y recordatorios quedan para Post-MVP.
 
 ---
