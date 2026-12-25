@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from money_console.infrastructure.account_repository import AccountRepository
+from money_console.infrastructure.backup_repository import BackupRepository
 from money_console.infrastructure.budget_repository import BudgetRepository
 from money_console.infrastructure.category_repository import CategoryRepository
 from money_console.infrastructure.exchange_rate_repository import ExchangeRateRepository
@@ -22,6 +23,7 @@ from money_console.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
 
 __all__ = [
     "AccountRepository",
+    "BackupRepository",
     "BudgetRepository",
     "CategoryRepository",
     "ExchangeRateRepository",

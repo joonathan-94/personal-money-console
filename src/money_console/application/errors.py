@@ -27,3 +27,7 @@ class ExternalRatesDisabledError(ApplicationError):
 
 class FileAccessError(ApplicationError):
     """Raised when a file chosen by the user cannot be read or written."""
+
+
+class ImportValidationError(ApplicationError):
+    """Raised when a file to import or restore is invalid; nothing was changed."""

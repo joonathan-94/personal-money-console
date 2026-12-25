@@ -1,0 +1,259 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import text
+
+from money_console.application import (
+    AccountInput,
+    AllocationInput,
+    AppServices,
+    BudgetInput,
+    GoalInput,
+    MovementInput,
+    ReviewInput,
+    TransferInput,
+)
+from money_console.application.csv_service import CsvKind
+from money_console.application.errors import ImportValidationError
+from money_console.domain.enums import (
+    AccountType,
+    AllocationDirection,
+    CurrencyUnit,
+    KakeiboGroup,
+    MovementKind,
+)
+from money_console.domain.period import Period
+from money_console.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
+
+pytestmark = pytest.mark.integration
+
+DAY = date(2026, 2, 10)
+
+
+@pytest.fixture
+def services(session_factory) -> AppServices:
+    return AppServices.build(lambda: SqlAlchemyUnitOfWork(session_factory), None)
+
+
+@pytest.fixture
+def data(services) -> dict[str, int]:
+    """Something in every table, including deleted, inactive and closed records."""
+
+    def account(name: str, currency=CurrencyUnit.CLP, account_type=AccountType.SAVINGS) -> int:
+        return services.accounts.create(
+            AccountInput(name, account_type, currency, Decimal(1000), date(2026, 1, 1))
+        ).id
+
+    unused, pesos, dollars = account("Vieja"), account("Pesos"), account("USD", CurrencyUnit.USD)
+    services.accounts.deactivate(unused)
+    food = services.categories.create("Comida", KakeiboGroup.SURVIVAL).id
+    tag = services.tags.create("feria").id
+    for value in (900, 950):  # Same date: the last one recorded is the effective one.
+        services.rates.register_manual(CurrencyUnit.USD, Decimal(value), date(2026, 1, 1))
+    services.transfers.create(
+        TransferInput(
+            pesos, dollars, Decimal(95_000), DAY, fee_amount=Decimal(500), fee_category_id=food
+        )
+    )
+
+    def movement(kind, amount, category=None, tags=()) -> int:
+        return services.movements.create(
+            MovementInput(
+                pesos, kind, Decimal(amount), DAY, "ñandú", category, tag_ids=frozenset(tags)
+            )
+        ).id
+
+    income = movement(MovementKind.INCOME, 200_000)
+    movement(MovementKind.EXPENSE, 1500, food, [tag])
+    services.movements.delete(movement(MovementKind.EXPENSE, 7, food))
+    period = Period(2026, 2)
+    services.budgets.create(BudgetInput(period, Decimal(5000), category_id=food))
+    services.budgets.close_period(period)
+    goal = services.goals.create(
+        GoalInput("Viaje", Decimal(50_000), CurrencyUnit.CLP, account_id=pesos)
+    )
+    services.goals.allocate(
+        goal.id,
+        AllocationInput(AllocationDirection.CONTRIBUTION, Decimal(20_000), DAY, movement_id=income),
+    )
+    services.reviews.save(period, ReviewInput(date(2026, 3, 1), summary="Bien"))
+    return {"pesos": pesos, "food": food}
+
+
+def _tables(content: str, *, with_audit: bool = True) -> dict[str, list]:
+    tables = json.loads(content)["data"]
+    if not with_audit:
+        del tables["audit_events"]
+    return tables
+
+
+def _clear(session_factory) -> None:
+    with session_factory() as session:
+        assert str(session.scalar(text("SELECT current_database()"))).endswith("_test")
+        session.execute(text("TRUNCATE accounts, categories, tags, audit_events CASCADE"))
+        session.execute(text("TRUNCATE exchange_rates CASCADE"))
+        session.execute(text("TRUNCATE budgets, savings_goals, kakeibo_reviews CASCADE"))
+        session.commit()
+
+
+def test_restoring_brings_everything_back(session_factory, services, data) -> None:
+    backup = services.backups.create()
+    original = _tables(backup)
+    assert all(original.values()), "Every table must take part in this test."
+    assert "account_id" not in original["movements"][0]
+    balances = {a.name: a.balance for a in services.accounts.list_all()}
+
+    _clear(session_factory)
+    new_account = AccountInput("Otra", AccountType.CASH, CurrencyUnit.CLP, Decimal(0), DAY)
+    services.accounts.create(new_account)
+    copies: list[str] = []
+    services.backups.restore(backup, copies.append)
+    assert [a["name"] for a in _tables(copies[0])["accounts"]] == ["Otra"]
+    assert {a.name: a.balance for a in services.accounts.list_all()} == balances
+
+    # Restoring again leaves the same data, without duplicates (CA-07).
+    result = services.backups.restore(backup, copies.append)
+    restored = _tables(services.backups.create())
+    *events, last = restored.pop("audit_events")
+    assert events == original.pop("audit_events")
+    assert last["action"] == "RESTORE_BACKUP"
+    assert restored == original
+    assert result.info.counts["movements"] == 6
+
+    # The ids generated from now on do not clash, and the latest rate is still the same.
+    created = services.accounts.create(new_account)
+    dollars = next(a.id for a in services.accounts.list_all() if a.name == "USD")
+    transfer = services.transfers.create(TransferInput(created.id, dollars, Decimal(9500), DAY))
+    assert transfer.destination_amount.amount == Decimal(10)
+
+
+def test_restored_ids_can_be_matched(session_factory, services, data) -> None:
+    backup = services.backups.create()
+    account = next(a for a in _tables(backup)["accounts"] if a["name"] == "Pesos")
+    reordered = json.loads(backup)
+    reordered["data"]["accounts"].remove(account)
+    reordered["data"]["accounts"].insert(0, account)
+    result = services.backups.restore(json.dumps(reordered), lambda _text: None)
+    new_id = result.account_ids[data["pesos"]]
+    assert new_id != data["pesos"]
+    assert services.accounts.get(new_id).name == "Pesos"
+    with session_factory() as session:
+        entity_id = session.scalar(
+            text("SELECT entity_id FROM audit_events WHERE entity_uuid = CAST(:uuid AS uuid)"),
+            {"uuid": account["uuid"]},
+        )
+    assert entity_id == new_id
+
+
+def _drop_field(tables) -> None:
+    del tables["accounts"][0]["name"]
+
+
+def _unknown_reference(tables) -> None:
+    tables["movements"][0]["account_uuid"] = "6f2c1f6e-0d5c-4c39-9a44-3a1f6a3e9f10"
+
+
+def _float_amount(tables) -> None:
+    tables["movements"][0]["amount"] = 1.5
+
+
+def _too_many_decimals(tables) -> None:
+    tables["accounts"][0]["initial_balance"] = "1.23456"
+
+
+def _naive_moment(tables) -> None:
+    tables["accounts"][0]["created_at"] = "2026-01-01T00:00:00"
+
+
+def _null_name(tables) -> None:
+    tables["categories"][0]["name"] = None
+
+
+def _long_name(tables) -> None:
+    tables["tags"][0]["name"] = "x" * 61
+
+
+def _repeated_account(tables) -> None:
+    tables["accounts"].append(tables["accounts"][0])
+
+
+def _missing_table(tables) -> None:
+    del tables["tags"]
+
+
+def _incomplete_transfer(tables) -> None:
+    tables["movements"] = [m for m in tables["movements"] if m["kind"] != "TRANSFER_IN"]
+
+
+def _wrong_currency(tables) -> None:
+    movement = next(m for m in tables["movements"] if m["kind"] == "INCOME")
+    movement["currency"] = "USD"
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        _drop_field,
+        _unknown_reference,
+        _float_amount,
+        _too_many_decimals,
+        _naive_moment,
+        _null_name,
+        _long_name,
+        _repeated_account,
+        _missing_table,
+        _incomplete_transfer,
+        _wrong_currency,
+    ],
+)
+def test_damaged_backups_are_rejected_before_restoring(
+    services, data, damage: Callable[[dict[str, list]], None]
+) -> None:
+    content = json.loads(services.backups.create())
+    damage(content["data"])
+    with pytest.raises(ImportValidationError):
+        services.backups.inspect(json.dumps(content))
+
+
+def test_a_failed_restore_changes_nothing(services, data) -> None:
+    before = services.backups.create()
+    content = json.loads(before)
+    content["data"]["movements"][-1]["amount"] = "-1"  # Only the database rejects it.
+    broken = json.dumps(content)
+    services.backups.inspect(broken)
+    with pytest.raises(ImportValidationError, match="No se cambió nada"):
+        services.backups.restore(broken, lambda _text: None)
+    assert _tables(services.backups.create()) == _tables(before)
+
+
+def test_csv_files_move_the_data_to_another_database(session_factory, services, data) -> None:
+    services.accounts.reactivate(
+        next(a.id for a in services.accounts.list_all() if not a.is_active)
+    )
+    exported = {kind: services.csv.export(kind) for kind in CsvKind}
+    _clear(session_factory)
+    services.tags.create("feria")
+
+    for kind in (CsvKind.ACCOUNTS, CsvKind.CATEGORIES):
+        assert services.csv.import_text(kind, exported[kind]).issues == ()
+        assert services.csv.export(kind) == exported[kind]
+    summary = services.csv.import_text(CsvKind.MOVEMENTS, exported[CsvKind.MOVEMENTS])
+    # The fee, the income and the expense; the transfer itself only travels in a backup.
+    assert (summary.new, summary.skipped, summary.errors) == (3, 2, 0)
+    transfers_out = [
+        line for line in exported[CsvKind.MOVEMENTS].splitlines() if "Transferencia" not in line
+    ]
+    assert services.csv.export(CsvKind.MOVEMENTS).splitlines() == transfers_out
+
+    again = services.csv.import_text(CsvKind.MOVEMENTS, exported[CsvKind.MOVEMENTS])
+    assert (again.new, again.skipped) == (0, 5)
+    with session_factory() as session:
+        actions = session.scalars(
+            text("SELECT DISTINCT action FROM audit_events WHERE entity_type = 'Movement'")
+        ).all()
+    assert actions == ["IMPORT"]
