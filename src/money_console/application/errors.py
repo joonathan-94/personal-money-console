@@ -23,3 +23,7 @@ class DatabaseUnavailableError(ApplicationError):
 
 class ExternalRatesDisabledError(ApplicationError):
     """Raised when an external rate is requested but the feature is turned off."""
+
+
+class FileAccessError(ApplicationError):
+    """Raised when a file chosen by the user cannot be read or written."""

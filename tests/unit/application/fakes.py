@@ -85,7 +85,7 @@ class _FakeMovements(_FakeRepository):
                 )
         return totals
 
-    def period_totals(self, start_date, end_date):
+    def period_totals(self, start_date, end_date, *, account_id=None):
         return [
             MovementTotal(
                 kind=r.kind,
@@ -97,6 +97,7 @@ class _FakeMovements(_FakeRepository):
             for r in self.rows.values()
             if (r.counts_as_real_expense or r.counts_as_real_income)
             and start_date <= r.occurred_on <= end_date
+            and account_id in (None, r.account_id)
         ]
 
     def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
