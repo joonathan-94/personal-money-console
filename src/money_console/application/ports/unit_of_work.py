@@ -9,6 +9,7 @@ from money_console.application.ports.repositories import (
     BudgetRepositoryPort,
     CategoryRepositoryPort,
     ExchangeRateRepositoryPort,
+    KakeiboReviewRepositoryPort,
     MovementRepositoryPort,
     SavingsGoalRepositoryPort,
     TagRepositoryPort,
@@ -27,6 +28,7 @@ class UnitOfWork(Protocol):
     transfers: TransferRepositoryPort
     budgets: BudgetRepositoryPort
     goals: SavingsGoalRepositoryPort
+    reviews: KakeiboReviewRepositoryPort
 
     def __enter__(self) -> Self: ...
 

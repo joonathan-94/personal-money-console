@@ -11,6 +11,7 @@ from money_console.application.goal_service import AllocationInput, GoalInput, G
 from money_console.application.movement_service import MovementInput, MovementService
 from money_console.application.ports import RateProvider, UnitOfWorkFactory
 from money_console.application.rate_service import RateService
+from money_console.application.review_service import ReviewInput, ReviewService
 from money_console.application.tag_service import TagService
 from money_console.application.transfer_service import TransferInput, TransferService
 
@@ -27,6 +28,7 @@ class AppServices:
     transfers: TransferService
     budgets: BudgetService
     goals: GoalService
+    reviews: ReviewService
 
     @classmethod
     def build(
@@ -41,6 +43,7 @@ class AppServices:
             transfers=TransferService(uow_factory),
             budgets=BudgetService(uow_factory),
             goals=GoalService(uow_factory),
+            reviews=ReviewService(uow_factory),
         )
 
 
@@ -57,6 +60,8 @@ __all__ = [
     "MovementInput",
     "MovementService",
     "RateService",
+    "ReviewInput",
+    "ReviewService",
     "TagService",
     "TransferInput",
     "TransferService",

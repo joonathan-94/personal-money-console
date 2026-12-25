@@ -16,6 +16,7 @@ from money_console.domain.enums import (
     MovementKind,
 )
 from money_console.domain.exchange_rate import ExchangeRate, ExchangeRateValidationError
+from money_console.domain.kakeibo_review import KakeiboReview, KakeiboReviewValidationError
 from money_console.domain.money import CurrencyUnit, Money, MoneyError
 from money_console.domain.movement import Movement, MovementValidationError
 from money_console.domain.period import Period, PeriodError
@@ -48,6 +49,8 @@ __all__ = [
     "GoalAllocation",
     "GoalProgressCalculator",
     "KakeiboGroup",
+    "KakeiboReview",
+    "KakeiboReviewValidationError",
     "Money",
     "MoneyError",
     "Movement",

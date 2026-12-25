@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -20,6 +21,7 @@ from money_console.domain.enums import (
     MovementKind,
 )
 from money_console.domain.exchange_rate import ExchangeRate
+from money_console.domain.kakeibo_review import KakeiboReview
 from money_console.domain.money import Money
 from money_console.domain.period import Period
 from money_console.domain.rate_snapshot import RateSnapshot
@@ -232,3 +234,53 @@ class LinkableMovementDTO:
     description: str | None
     amount: Money
     available: Money
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewDTO:
+    id: int
+    period: Period
+    reviewed_on: date
+    summary: str
+    what_worked: str
+    what_to_improve: str
+    savings_reflection: str
+
+    @classmethod
+    def from_entity(cls, review: KakeiboReview) -> ReviewDTO:
+        return cls(
+            id=review.id,
+            period=review.period,
+            reviewed_on=review.reviewed_on,
+            summary=review.summary,
+            what_worked=review.what_worked,
+            what_to_improve=review.what_to_improve,
+            savings_reflection=review.savings_reflection,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodSummaryDTO:
+    """Figures of a month in one currency.
+
+    `goal_savings` is contributions minus withdrawals. Amounts in the currencies listed in
+    `missing_rates` are partly or completely left out.
+    """
+
+    period: Period
+    income: Money
+    expense: Money
+    net: Money
+    expense_by_group: Mapping[KakeiboGroup, Money]
+    goal_savings: Money
+    budget_count: int
+    exceeded_budgets: int
+    missing_rates: frozenset[CurrencyUnit]
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewPeriodDTO:
+    period: Period
+    review: ReviewDTO | None
+    current: PeriodSummaryDTO
+    previous: PeriodSummaryDTO

@@ -17,6 +17,7 @@ from money_console.domain.enums import (
     MovementKind,
 )
 from money_console.domain.exchange_rate import ExchangeRate
+from money_console.domain.kakeibo_review import KakeiboReview
 from money_console.domain.money import Money
 from money_console.domain.movement import Movement
 from money_console.domain.period import Period
@@ -42,14 +43,21 @@ class MovementFilter:
     include_deleted: bool = False
 
 
-@dataclass(frozen=True, slots=True)
-class ExpenseTotal:
-    """Expenses of a day that share category, currency and recorded rate."""
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DatedAmount:
+    """Money that can be converted with the rate of its date, or with the recorded one."""
 
-    category_id: int
-    occurred_on: date
     amount: Money
+    occurred_on: date
     exchange_rate_id: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MovementTotal(DatedAmount):
+    """Movements of a day that share kind, category, currency and recorded rate."""
+
+    kind: MovementKind
+    category_id: int | None = None
 
 
 class AccountRepositoryPort(Protocol):
@@ -115,8 +123,8 @@ class MovementRepositoryPort(Protocol):
         """Return inflows minus outflows per account, ignoring deleted movements."""
         ...
 
-    def expense_totals(self, start_date: date, end_date: date) -> Sequence[ExpenseTotal]:
-        """Add up the real expenses of the dates, both included."""
+    def period_totals(self, start_date: date, end_date: date) -> Sequence[MovementTotal]:
+        """Add up real income and expenses between the dates, both included."""
         ...
 
     def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
@@ -171,4 +179,16 @@ class SavingsGoalRepositoryPort(Protocol):
 
     def allocated_by_movement(self, movement_ids: Collection[int]) -> Mapping[int, Decimal]:
         """Return how much of each movement is allocated to goals."""
+        ...
+
+
+class KakeiboReviewRepositoryPort(Protocol):
+    def save(self, review: KakeiboReview) -> KakeiboReview: ...
+
+    def delete(self, review: KakeiboReview) -> None: ...
+
+    def get_by_period(self, period: Period) -> KakeiboReview | None: ...
+
+    def list_all(self) -> Sequence[KakeiboReview]:
+        """Return the reviews from the newest period to the oldest."""
         ...

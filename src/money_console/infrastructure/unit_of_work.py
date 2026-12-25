@@ -15,6 +15,7 @@ from money_console.infrastructure.account_repository import AccountRepository
 from money_console.infrastructure.budget_repository import BudgetRepository
 from money_console.infrastructure.category_repository import CategoryRepository
 from money_console.infrastructure.exchange_rate_repository import ExchangeRateRepository
+from money_console.infrastructure.kakeibo_review_repository import KakeiboReviewRepository
 from money_console.infrastructure.movement_repository import MovementRepository
 from money_console.infrastructure.savings_goal_repository import SavingsGoalRepository
 from money_console.infrastructure.tag_repository import TagRepository
@@ -37,6 +38,7 @@ class SqlAlchemyUnitOfWork:
         self.transfers = TransferRepository(self._session)
         self.budgets = BudgetRepository(self._session)
         self.goals = SavingsGoalRepository(self._session)
+        self.reviews = KakeiboReviewRepository(self._session)
         return self
 
     def __exit__(

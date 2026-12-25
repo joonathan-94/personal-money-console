@@ -7,7 +7,7 @@ from copy import copy
 from dataclasses import replace
 from decimal import Decimal
 
-from money_console.application.ports import ExpenseTotal, MovementFilter
+from money_console.application.ports import MovementFilter, MovementTotal
 from money_console.domain.enums import MovementDirection
 
 
@@ -85,11 +85,18 @@ class _FakeMovements(_FakeRepository):
                 )
         return totals
 
-    def expense_totals(self, start_date, end_date):
+    def period_totals(self, start_date, end_date):
         return [
-            ExpenseTotal(r.category_id, r.occurred_on, r.amount, r.exchange_rate_id)
+            MovementTotal(
+                kind=r.kind,
+                category_id=r.category_id,
+                occurred_on=r.occurred_on,
+                amount=r.amount,
+                exchange_rate_id=r.exchange_rate_id,
+            )
             for r in self.rows.values()
-            if r.counts_as_real_expense and start_date <= r.occurred_on <= end_date
+            if (r.counts_as_real_expense or r.counts_as_real_income)
+            and start_date <= r.occurred_on <= end_date
         ]
 
     def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
@@ -149,6 +156,17 @@ class _FakeGoals(_FakeRepository):
         return totals
 
 
+class _FakeReviews(_FakeRepository):
+    def delete(self, review) -> None:
+        del self.rows[review.id]
+
+    def get_by_period(self, period):
+        return next((copy(r) for r in self.rows.values() if r.period == period), None)
+
+    def list_all(self):
+        return sorted(map(copy, self.rows.values()), key=lambda r: r.period, reverse=True)
+
+
 class FakeUnitOfWork:
     def __init__(self) -> None:
         self.accounts = _FakeRepository()
@@ -159,6 +177,7 @@ class FakeUnitOfWork:
         self.transfers = _FakeTransfers()
         self.budgets = _FakeBudgets()
         self.goals = _FakeGoals()
+        self.reviews = _FakeReviews()
         self.commits = 0
 
     def __enter__(self) -> FakeUnitOfWork:

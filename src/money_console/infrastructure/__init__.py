@@ -6,6 +6,7 @@ from money_console.infrastructure.account_repository import AccountRepository
 from money_console.infrastructure.budget_repository import BudgetRepository
 from money_console.infrastructure.category_repository import CategoryRepository
 from money_console.infrastructure.exchange_rate_repository import ExchangeRateRepository
+from money_console.infrastructure.kakeibo_review_repository import KakeiboReviewRepository
 from money_console.infrastructure.movement_repository import MovementRepository
 from money_console.infrastructure.rate_provider import (
     FakeRateProvider,
@@ -25,6 +26,7 @@ __all__ = [
     "CategoryRepository",
     "ExchangeRateRepository",
     "FakeRateProvider",
+    "KakeiboReviewRepository",
     "MindicadorRateProvider",
     "MovementRepository",
     "RateFetchResult",
