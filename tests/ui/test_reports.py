@@ -9,7 +9,6 @@ from unittest.mock import create_autospec
 
 import pytest
 from PySide6.QtCore import QSize
-from PySide6.QtGui import QColor, QPalette, QPixmap
 from PySide6.QtWidgets import QFileDialog
 
 from money_console.application import (
@@ -31,14 +30,15 @@ from money_console.domain.enums import (
 from money_console.domain.period import Period
 from money_console.presentation import file_dialogs
 from money_console.presentation.charts import (
-    ChartTheme,
+    ChartView,
+    axis_ticks,
     evolution_chart,
     goals_chart,
     group_chart,
-    render_png,
 )
 from money_console.presentation.report_export import to_csv, to_json, to_text
 from money_console.presentation.reports_page import CUSTOM_RANGE, ReportsPage, range_dates
+from money_console.presentation.theme import colors
 from money_console.presentation.widgets import confirm
 
 CURRENT = Period.current()
@@ -81,7 +81,7 @@ def _open(window, settle, page_type):
     return page
 
 
-def test_dashboard_shows_the_current_situation(window, data, settle, qtbot) -> None:
+def test_dashboard_shows_the_current_situation(window, data, settle) -> None:
     page = window.dashboard_page
     assert window.navigation.currentRow() == 0
     window.pages[0].reload()
@@ -95,7 +95,7 @@ def test_dashboard_shows_the_current_situation(window, data, settle, qtbot) -> N
     assert page.budgets_table.model().rowCount() == 1
     assert page.goals_table.model().rowCount() == 1
     assert page.notice_label.isHidden()
-    qtbot.waitUntil(lambda: not page.chart.pixmap().isNull())
+    assert "ingresos $5.000, gastos $3.001" in page.chart.accessibleName()
 
 
 def test_quick_actions(window, data, settle, open_form) -> None:
@@ -130,7 +130,7 @@ def test_reports_follow_the_filters(window, data, settle) -> None:
     page.to_edit.set_value(CURRENT.shift(-1).end)
     settle()
     assert "Gastos: $0" in page.summary_label.text()
-    assert page.evolution_view.text() == "No hay ingresos ni gastos en estas fechas."
+    assert page.evolution_view.accessibleName() == "No hay ingresos ni gastos en estas fechas."
 
 
 def test_range_dates() -> None:
@@ -213,22 +213,45 @@ def test_export_formats(context, data) -> None:
 
 
 @pytest.mark.parametrize("months", [1, 12, 30])
-def test_charts_are_drawn_at_the_requested_size(qtbot, context, data, months) -> None:
+@pytest.mark.parametrize("size", [QSize(420, 200), QSize(200, 140), QSize(40, 20)])
+def test_charts_use_the_colors_of_the_theme(qtbot, context, data, months, size) -> None:
     report = context.services.reports.generate(
         ReportFilter(CURRENT.shift(1 - months).start, CURRENT.end)
     )
-    palette = QPalette()
-    palette.setColor(QPalette.ColorRole.Window, QColor("#1e1e1e"))
-    theme = ChartTheme.from_palette(palette)
-    for chart in (
-        evolution_chart(report.months),
-        evolution_chart(report.months, expense_only=True),
-        group_chart(report.groups),
-        goals_chart(report.goals),
+    theme = colors().chart
+    view = ChartView("Sin datos")
+    qtbot.addWidget(view)
+    view.setMinimumSize(1, 1)
+    view.resize(size)
+    for chart, expected in (
+        (evolution_chart(report.months), {theme.income, theme.expense}),
+        (evolution_chart(report.months, expense_only=True), {theme.expense}),
+        (group_chart(report.groups), {theme.expense}),
+        (goals_chart(report.goals), {theme.goal}),
     ):
-        pixmap = QPixmap()
-        assert pixmap.loadFromData(render_png(chart, theme, QSize(420, 200), 1.5))
-        assert (pixmap.width(), pixmap.height()) == (630, 300)
+        view.set_chart(chart)
+        image = view.grab().toImage()
+        if size.width() < 200:
+            continue  # Too small for a chart: it only must not fail.
+        used = {
+            image.pixelColor(x, y).name()
+            for x in range(image.width())
+            for y in range(image.height())
+        }
+        assert expected <= used
+        assert view.accessibleName() == chart.description
+
+
+@pytest.mark.parametrize(
+    ("highest", "expected"),
+    [
+        (1, [0, 0.2, 0.4, 0.6, 0.8, 1]),
+        (1_300_000, [0, 500_000, 1_000_000]),
+        (980, [0, 200, 400, 600, 800]),
+    ],
+)
+def test_axis_uses_round_values(highest, expected) -> None:
+    assert axis_ticks(highest) == pytest.approx(expected)
 
 
 def test_empty_charts(context) -> None:

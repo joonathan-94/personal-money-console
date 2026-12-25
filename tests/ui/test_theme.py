@@ -1,0 +1,180 @@
+from __future__ import annotations
+
+import pytest
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import QApplication, QLabel
+
+from money_console.config.settings import load_settings
+from money_console.presentation.main_window import MainWindow
+from money_console.presentation.settings_dialog import SettingsDialog
+from money_console.presentation.theme import (
+    DARK_COLORS,
+    LIGHT_COLORS,
+    MATRIX_COLORS,
+    MATRIX_FONTS,
+    MATRIX_ROLES,
+    ThemeName,
+    Tone,
+    ToneLabel,
+    active_theme,
+    apply_theme,
+    tone_color,
+)
+
+pytestmark = pytest.mark.ui
+
+ROLE = QPalette.ColorRole
+MATRIX_SURFACES = [MATRIX_ROLES[role] for role in (ROLE.Window, ROLE.Base, ROLE.AlternateBase)]
+
+
+def _luminance(color: str) -> float:
+    channels = [
+        c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+        for c in QColor(color).getRgbF()[:3]
+    ]
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+
+def _contrast(first: str, second: str) -> float:
+    high, low = sorted((_luminance(first), _luminance(second)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.mark.parametrize(
+    ("colors", "surfaces"),
+    [
+        # Windows 11: page, table and alternate row.
+        (LIGHT_COLORS, ["#f3f3f3", "#ffffff", "#f5f5f5"]),
+        (DARK_COLORS, ["#1e1e1e", "#2d2d2d", "#383838"]),
+        (MATRIX_COLORS, MATRIX_SURFACES),
+    ],
+)
+def test_texts_are_readable_on_every_surface(colors, surfaces) -> None:
+    for text in (*colors.tones.values(), colors.chart.ink, colors.chart.muted):
+        for surface in surfaces:
+            assert _contrast(text, surface) >= 4.5, (text, surface)
+
+
+def test_console_texts_are_readable() -> None:
+    for role in (ROLE.Text, ROLE.PlaceholderText, ROLE.Link, ROLE.BrightText):
+        for surface in (*MATRIX_SURFACES, MATRIX_ROLES[ROLE.Button]):
+            assert _contrast(MATRIX_ROLES[role], surface) >= 4.5, (role, surface)
+    assert _contrast(MATRIX_ROLES[ROLE.HighlightedText], MATRIX_ROLES[ROLE.Highlight]) >= 4.5
+
+
+def test_theme_follows_the_system_until_it_is_changed(window, context) -> None:
+    assert active_theme() is ThemeName.SYSTEM
+    assert window.theme_button.text() == "Tema: Automático"
+    assert window.rgb_line.isHidden()
+    assert window.pages[0].findChild(QLabel, "heading").text() == "Inicio"
+
+    window.theme_actions[ThemeName.MATRIX].trigger()
+    assert window.theme_button.text() == "Tema: Matrix RGB"
+    assert window.rgb_line.isVisible()
+    assert window.pages[0].findChild(QLabel, "heading").text() == "> Inicio_"
+    assert load_settings(context.paths, env_files=(), environ={}).ui.theme == "matrix"
+
+
+def test_native_look_comes_back_after_the_console_theme(window) -> None:
+    app = QApplication.instance()
+    window.set_theme(ThemeName.LIGHT)
+    heading = window.pages[0].findChild(QLabel, "heading")
+
+    def look() -> tuple[object, ...]:
+        return (
+            app.style().name(),
+            app.styleSheet(),
+            app.palette().color(ROLE.Window).name(),
+            app.palette().color(ROLE.Text).name(),
+            heading.font().toString(),
+            heading.text(),
+        )
+
+    before = look()
+    window.set_theme(ThemeName.MATRIX)
+    assert app.palette().color(ROLE.Window).name() == MATRIX_ROLES[ROLE.Window]
+    assert {heading.font().family(), window.theme_button.font().family()} <= set(MATRIX_FONTS)
+    window.set_theme(ThemeName.LIGHT)
+    assert look() == before
+
+
+def test_shortcut_goes_through_every_theme(window) -> None:
+    seen = []
+    for _ in ThemeName:
+        window._next_theme()
+        seen.append(active_theme())
+    assert seen == [ThemeName.LIGHT, ThemeName.DARK, ThemeName.MATRIX, ThemeName.SYSTEM]
+
+
+def test_tones_follow_the_theme(qtbot) -> None:
+    label = ToneLabel(Tone.NEGATIVE, "Error")
+    qtbot.addWidget(label)
+    app = QApplication.instance()
+    seen = set()
+    for name in (ThemeName.LIGHT, ThemeName.DARK, ThemeName.MATRIX, ThemeName.LIGHT):
+        apply_theme(app, name)
+        QApplication.processEvents()
+        color = label.palette().color(ROLE.WindowText)
+        assert color == tone_color(Tone.NEGATIVE)
+        seen.add(color.name())
+        if name is ThemeName.DARK:
+            has_dark = app.styleHints().colorScheme() is Qt.ColorScheme.Dark
+    # Without a desktop, as in the CI, Qt has no dark scheme and stays light.
+    assert len(seen) == (3 if has_dark else 2)
+    label.set_tone(None)
+    assert label.palette().color(ROLE.WindowText) == app.palette().color(ROLE.WindowText)
+
+
+def test_animations_only_run_when_they_can_be_seen(window, context, qtbot, settle) -> None:
+    animations = [window.navigation.animation, window.rgb_line.animation]
+
+    def wait_running(expected: bool) -> None:
+        qtbot.waitUntil(lambda: all(a.is_running is expected for a in animations), timeout=2000)
+
+    wait_running(False)
+    window.set_theme(ThemeName.MATRIX)
+    wait_running(True)
+    window.hide()
+    wait_running(False)
+    window.show()
+    wait_running(True)
+    window.showMinimized()
+    wait_running(False)
+    window.showNormal()
+    wait_running(True)
+
+    window.open_settings()
+    settle()
+    dialog = window.findChild(SettingsDialog)
+    dialog.animations_check.setChecked(False)
+    dialog.submit()
+    settle()
+    wait_running(False)
+    assert not load_settings(context.paths, env_files=(), environ={}).ui.animations
+
+    window.set_theme(ThemeName.LIGHT)
+    assert not any(a.is_running for a in animations)
+
+
+def test_window_size_is_remembered(window, context, qtbot) -> None:
+    window.resize(QSize(1180, 640))
+    window.close()
+    context.settings = load_settings(context.paths, env_files=(), environ={})
+    again = MainWindow(context)
+    qtbot.addWidget(again)
+    # Only the height: the simulated screen of the CI is narrower than the window.
+    assert again.height() == 640
+
+    context.settings.ui.window_geometry = "dañado"
+    damaged = MainWindow(context)
+    qtbot.addWidget(damaged)
+    assert damaged.size() == QSize(1100, 700)
+
+
+def test_failing_to_save_the_theme_does_not_block_it(window, context) -> None:
+    context.paths.config_file.unlink()
+    context.paths.config_file.mkdir()
+    window.set_theme(ThemeName.DARK)
+    assert active_theme() is ThemeName.DARK
+    assert "No se pudo guardar" in window.statusBar().currentMessage()

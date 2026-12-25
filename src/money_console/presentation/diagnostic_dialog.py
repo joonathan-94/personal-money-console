@@ -6,7 +6,6 @@ from PySide6.QtWidgets import (
     QDialog,
     QFormLayout,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
@@ -24,7 +23,7 @@ from money_console.infrastructure.database import (
     create_engine_from_url,
 )
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.widgets import ERROR_STYLE
+from money_console.presentation.theme import Tone, ToneLabel
 
 ENV_KEY = "MONEY_CONSOLE_DATABASE_URL"
 DEFAULT_HOST = "localhost"
@@ -106,11 +105,10 @@ class DiagnosticDialog(QDialog):
         form.addRow("Contraseña:", self.password_edit)
         layout.addLayout(form)
 
-        self.status_label = QLabel(
-            "Verifica la conexión a PostgreSQL local o guarda una configuración válida.",
-            self,
+        self.status_label = ToneLabel(
+            text="Verifica la conexión a PostgreSQL local o guarda una configuración válida.",
+            parent=self,
         )
-        self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
 
         buttons = QHBoxLayout()
@@ -168,7 +166,7 @@ class DiagnosticDialog(QDialog):
 
     def _set_status(self, text: str, *, error: bool = False) -> None:
         self.status_label.setText(text)
-        self.status_label.setStyleSheet(ERROR_STYLE if error else "")
+        self.status_label.set_tone(Tone.NEGATIVE if error else None)
 
     def _update_status_from_diagnostics(self) -> None:
         diagnostics = self._last_diagnostics

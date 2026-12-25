@@ -19,10 +19,8 @@ from money_console.presentation.formatting import format_date, format_percent, f
 from money_console.presentation.goal_dialogs import AllocationDialog, GoalDialog
 from money_console.presentation.pages import Page
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.theme import Tone, ToneLabel
 from money_console.presentation.widgets import (
-    NEGATIVE_COLOR,
-    POSITIVE_COLOR,
-    WARNING_COLOR,
     Column,
     RecordTable,
     confirm,
@@ -90,7 +88,7 @@ class GoalsPage(Page):
                 Column(
                     "Estado",
                     lambda g: GOAL_STATUS_LABELS[g.status],
-                    color=lambda g: POSITIVE_COLOR if g.status is GoalStatus.ACHIEVED else None,
+                    color=lambda g: Tone.POSITIVE if g.status is GoalStatus.ACHIEVED else None,
                 ),
             ),
             stretch=0,
@@ -99,9 +97,7 @@ class GoalsPage(Page):
         )
         self.page_layout.addWidget(self.table, 3)
 
-        self.warning_label = QLabel(self)
-        self.warning_label.setWordWrap(True)
-        self.warning_label.setStyleSheet(f"color: {WARNING_COLOR.name()};")
+        self.warning_label = ToneLabel(Tone.WARNING, parent=self)
         self.warning_label.hide()
         self.page_layout.addWidget(self.warning_label)
 
@@ -121,9 +117,9 @@ class GoalsPage(Page):
                     lambda a: format_signed(a.amount, a.direction.movement_direction),
                     numeric=True,
                     color=lambda a: (
-                        POSITIVE_COLOR
+                        Tone.POSITIVE
                         if a.direction is AllocationDirection.CONTRIBUTION
-                        else NEGATIVE_COLOR
+                        else Tone.NEGATIVE
                     ),
                 ),
             ),

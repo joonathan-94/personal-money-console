@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 import pytest
+from PySide6.QtWidgets import QApplication
 
 from money_console.application import AppServices
 from money_console.bootstrap import AppContext
@@ -10,8 +11,17 @@ from money_console.config.settings import load_settings
 from money_console.infrastructure.database import DatabaseDiagnostics
 from money_console.infrastructure.rate_provider import FakeRateProvider
 from money_console.presentation.main_window import MainWindow
+from money_console.presentation.theme import ThemeName, apply_theme
 from money_console.presentation.widgets import FormDialog
 from tests.unit.application.fakes import FakeUnitOfWork
+
+
+@pytest.fixture(autouse=True)
+def default_theme() -> Iterator[None]:
+    """The theme belongs to the whole application, so no test may leave its own."""
+    yield
+    if isinstance(app := QApplication.instance(), QApplication):
+        apply_theme(app, ThemeName.SYSTEM)
 
 
 @pytest.fixture

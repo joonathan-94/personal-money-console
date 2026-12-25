@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from PySide6.QtCore import Signal
-from PySide6.QtGui import QFont, QShowEvent
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
@@ -30,8 +30,8 @@ from money_console.presentation.formatting import (
     format_period,
 )
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.theme import Heading, Tone
 from money_console.presentation.widgets import (
-    NEGATIVE_COLOR,
     Column,
     FormDialog,
     RecordTable,
@@ -55,12 +55,7 @@ class Page(QWidget):
         self.page_layout = QVBoxLayout(self)
         self.page_layout.setContentsMargins(20, 16, 20, 16)
         self.page_layout.setSpacing(12)
-        heading = QLabel(self.title, self)
-        font = QFont(heading.font())
-        font.setPointSizeF(font.pointSizeF() * 1.6)
-        font.setBold(True)
-        heading.setFont(font)
-        self.page_layout.addWidget(heading)
+        self.page_layout.addWidget(Heading(self.title, self))
 
     @property
     def services(self) -> AppServices:
@@ -239,7 +234,7 @@ class AccountsPage(CatalogPage[AccountDTO]):
             "Saldo actual",
             lambda a: str(a.balance),
             numeric=True,
-            color=lambda a: NEGATIVE_COLOR if a.balance.is_negative else None,
+            color=lambda a: Tone.NEGATIVE if a.balance.is_negative else None,
         ),
         Column("Estado", _state),
     )

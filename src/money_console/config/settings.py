@@ -6,6 +6,7 @@ import re
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
+from threading import Lock
 from typing import Any, Literal
 
 from dotenv import dotenv_values
@@ -13,6 +14,9 @@ from pydantic import BaseModel, Field, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from money_console.config.paths import AppPaths, ensure_app_directories, get_app_paths
+
+# Preferences are saved from the UI and from worker threads.
+_SAVE_LOCK = Lock()
 
 
 class SettingsError(Exception):
@@ -41,6 +45,8 @@ class BudgetSettings(BaseModel):
 
 
 class UiSettings(BaseModel):
+    theme: Literal["system", "light", "dark", "matrix"] = "system"
+    animations: bool = True
     last_export_dir: str | None = None
     last_backup_dir: str | None = None
     window_geometry: str | None = None
@@ -194,11 +200,11 @@ def save_preferences(
 
     ensure_default_config_file(config_file)
     try:
-        with config_file.open("rb") as handle:
-            merged = _deep_merge(tomllib.load(handle), changes)
-        temporary = config_file.with_suffix(".toml.tmp")
-        temporary.write_text(_render_toml(merged), encoding="utf-8")
-        temporary.replace(config_file)
+        with _SAVE_LOCK:
+            merged = _deep_merge(tomllib.loads(config_file.read_text(encoding="utf-8")), changes)
+            temporary = config_file.with_suffix(".toml.tmp")
+            temporary.write_text(_render_toml(merged), encoding="utf-8")
+            temporary.replace(config_file)
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise SettingsError(f"Failed to write config file {config_file}: {exc}") from exc
     return settings.model_copy(update=updated_sections)

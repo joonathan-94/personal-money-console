@@ -47,8 +47,8 @@ from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.pages import Page
 from money_console.presentation.report_export import EXPORT_FORMATS
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.theme import Tone
 from money_console.presentation.widgets import (
-    NEGATIVE_COLOR,
     ChoiceBox,
     Column,
     DateEdit,
@@ -96,7 +96,7 @@ class ReportsPage(Page):
                     "Diferencia",
                     lambda m: str(m.net),
                     numeric=True,
-                    color=lambda m: NEGATIVE_COLOR if m.net.is_negative else None,
+                    color=lambda m: Tone.NEGATIVE if m.net.is_negative else None,
                 ),
             ),
             stretch=0,
@@ -122,9 +122,9 @@ class ReportsPage(Page):
             stretch=0,
             parent=self,
         )
-        self.evolution_view = ChartView(runner, "No hay ingresos ni gastos en estas fechas.", self)
-        self.groups_view = ChartView(runner, "No hay gastos en estas fechas.", self)
-        self.goals_view = ChartView(runner, "No hay metas para este reporte.", self)
+        self.evolution_view = ChartView("No hay ingresos ni gastos en estas fechas.", self)
+        self.groups_view = ChartView("No hay gastos en estas fechas.", self)
+        self.goals_view = ChartView("No hay metas para este reporte.", self)
         self.tabs = QTabWidget(self)
         for title, chart, table in (
             ("Evolución", self.evolution_view, self.months_table),

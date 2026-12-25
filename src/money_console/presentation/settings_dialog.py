@@ -39,6 +39,8 @@ class SettingsDialog(FormDialog):
         self.threshold_spin.setRange(1, 100)
         self.threshold_spin.setSuffix(" % de uso")
         self.threshold_spin.setValue(settings.budgets.alert_threshold_percent)
+        self.animations_check = QCheckBox("Mostrar animaciones", self)
+        self.animations_check.setChecked(settings.ui.animations)
         self.external_check = QCheckBox("Permitir consultar tasas por Internet", self)
         self.external_check.setChecked(settings.network.external_rates_enabled)
         self.url_edit = QLineEdit(settings.network.rate_provider_url, self)
@@ -52,6 +54,7 @@ class SettingsDialog(FormDialog):
         self.form.addRow("Cuenta para registro rápido:", self.account_box)
         self.form.addRow("Categoría para gastos:", self.category_box)
         self.form.addRow("Avisar en presupuestos desde:", self.threshold_spin)
+        self.form.addRow("Tema Matrix RGB:", self.animations_check)
         self.form.addRow("Tasas en línea:", self.external_check)
         self.form.addRow("Servicio de tasas:", self.url_edit)
         self.form.addRow("Tiempo máximo de espera:", self.timeout_spin)
@@ -77,6 +80,7 @@ class SettingsDialog(FormDialog):
             },
             "budgets": {"alert_threshold_percent": self.threshold_spin.value()},
             "ui": {
+                "animations": self.animations_check.isChecked(),
                 "default_account_id": self.account_box.value(),
                 "default_category_id": self.category_box.value(),
             },
