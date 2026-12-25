@@ -4,7 +4,6 @@ from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMessageBox, QPushButton, QWidget
 
 from money_console.application import BudgetInput, BudgetService
@@ -20,9 +19,8 @@ from money_console.presentation.formatting import (
 )
 from money_console.presentation.pages import MonthlyPage
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.theme import Tone
 from money_console.presentation.widgets import (
-    NEGATIVE_COLOR,
-    WARNING_COLOR,
     AmountEdit,
     ChoiceBox,
     Column,
@@ -36,9 +34,9 @@ ALERT_LABELS = {
     BudgetAlert.NEAR_LIMIT: "Cerca del límite",
     BudgetAlert.EXCEEDED: "Superado",
 }
-ALERT_COLORS = {
-    BudgetAlert.NEAR_LIMIT: WARNING_COLOR,
-    BudgetAlert.EXCEEDED: NEGATIVE_COLOR,
+ALERT_TONES = {
+    BudgetAlert.NEAR_LIMIT: Tone.WARNING,
+    BudgetAlert.EXCEEDED: Tone.NEGATIVE,
 }
 
 Scope = KakeiboGroup | int
@@ -50,8 +48,8 @@ def budget_name(budget: BudgetDTO) -> str:
     return budget.category_name or ""
 
 
-def _alert_color(budget: BudgetDTO) -> QColor | None:
-    return ALERT_COLORS.get(budget.alert)
+def _alert_color(budget: BudgetDTO) -> Tone | None:
+    return ALERT_TONES.get(budget.alert)
 
 
 class BudgetDialog(FormDialog):
@@ -135,7 +133,7 @@ class BudgetsPage(MonthlyPage):
                     "Disponible",
                     lambda b: str(b.remaining),
                     numeric=True,
-                    color=lambda b: NEGATIVE_COLOR if b.remaining.is_negative else None,
+                    color=lambda b: Tone.NEGATIVE if b.remaining.is_negative else None,
                 ),
                 Column("Uso", lambda b: format_percent(b.percent), numeric=True),
                 Column("Estado", lambda b: ALERT_LABELS[b.alert], color=_alert_color),

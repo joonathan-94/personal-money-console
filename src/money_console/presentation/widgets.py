@@ -9,7 +9,6 @@ from decimal import Decimal
 from typing import Any
 
 from PySide6.QtCore import QAbstractTableModel, QDate, QModelIndex, QSize, Qt, Signal
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -18,7 +17,6 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QHeaderView,
-    QLabel,
     QLineEdit,
     QMessageBox,
     QStyledItemDelegate,
@@ -31,13 +29,9 @@ from PySide6.QtWidgets import (
 from money_console.presentation.errors import EXPECTED_ERRORS, error_message
 from money_console.presentation.formatting import InputError, format_decimal, parse_decimal
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.theme import Tone, ToneLabel, tone_color
 
-ERROR_STYLE = "color: #e5484d;"
-MUTED_COLOR = QColor("#8a8886")
-NEGATIVE_COLOR = QColor("#e5484d")
-WARNING_COLOR = QColor("#d97706")
 CELL_PADDING = 24
-POSITIVE_COLOR = QColor("#2e9e5b")
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,7 +39,7 @@ class Column[T]:
     title: str
     text: Callable[[T], str]
     numeric: bool = False
-    color: Callable[[T], QColor | None] | None = None
+    color: Callable[[T], Tone | None] | None = None
 
 
 class RecordTableModel[T](QAbstractTableModel):
@@ -80,9 +74,10 @@ class RecordTableModel[T](QAbstractTableModel):
         if role == Qt.ItemDataRole.TextAlignmentRole and column.numeric:
             return Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         if role == Qt.ItemDataRole.ForegroundRole:
+            tone = column.color(record) if column.color else None
             if self._is_muted(record):
-                return MUTED_COLOR
-            return column.color(record) if column.color else None
+                tone = Tone.MUTED
+            return tone_color(tone) if tone else None
         return None
 
     def headerData(  # noqa: N802
@@ -133,6 +128,7 @@ class RecordTable[T](QTableView):
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.setAlternatingRowColors(True)
         self.setShowGrid(False)
+        self.setWordWrap(False)  # Rows have one line: a long text ends in an ellipsis.
         self.setTabKeyNavigation(False)
         self.verticalHeader().hide()
         header = self.horizontalHeader()
@@ -258,9 +254,7 @@ class FormDialog(QDialog):
         self.form = QFormLayout()
         self.form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         layout.addLayout(self.form)
-        self.error_label = QLabel(self)
-        self.error_label.setWordWrap(True)
-        self.error_label.setStyleSheet(ERROR_STYLE)
+        self.error_label = ToneLabel(Tone.NEGATIVE, parent=self)
         self.error_label.hide()
         layout.addWidget(self.error_label)
 

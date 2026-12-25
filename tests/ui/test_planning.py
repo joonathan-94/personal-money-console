@@ -11,7 +11,7 @@ from money_console.domain.period import Period
 from money_console.presentation import budgets_page, goals_page
 from money_console.presentation.budgets_page import BudgetsPage
 from money_console.presentation.goals_page import GoalsPage
-from money_console.presentation.widgets import NEGATIVE_COLOR
+from money_console.presentation.theme import Tone
 
 pytestmark = pytest.mark.ui
 
@@ -67,8 +67,8 @@ def test_budget_forms_and_alerts(window, context, open_form, settle, monkeypatch
     form.submit()
     settle()
     assert _texts(page.table)[3:] == ["-$1.000", "112,5 %", "Superado"]
-    assert page.table.records[0].alert in budgets_page.ALERT_COLORS
-    assert budgets_page.ALERT_COLORS[page.table.records[0].alert] == NEGATIVE_COLOR
+    assert page.table.records[0].alert in budgets_page.ALERT_TONES
+    assert budgets_page.ALERT_TONES[page.table.records[0].alert] is Tone.NEGATIVE
     assert not page.close_button.isEnabled()
 
     page.new_button.click()

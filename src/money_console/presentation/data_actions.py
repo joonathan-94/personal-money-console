@@ -35,8 +35,8 @@ from money_console.presentation.file_dialogs import (
     remember_folder,
 )
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.theme import Tone
 from money_console.presentation.widgets import (
-    NEGATIVE_COLOR,
     Column,
     FormDialog,
     RecordTable,
@@ -126,7 +126,7 @@ class ImportDialog(FormDialog):
                 Column(
                     "Resultado",
                     lambda issue: "Error" if issue.is_error else "Omitida",
-                    color=lambda issue: NEGATIVE_COLOR if issue.is_error else None,
+                    color=lambda issue: Tone.NEGATIVE if issue.is_error else None,
                 ),
                 Column("Motivo", lambda issue: issue.message),
             ),

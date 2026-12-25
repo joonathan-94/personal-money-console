@@ -1,28 +1,32 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
+    QApplication,
     QHBoxLayout,
     QLabel,
-    QListWidget,
     QMainWindow,
     QMenu,
     QMessageBox,
+    QPushButton,
     QStackedWidget,
+    QVBoxLayout,
     QWidget,
 )
 
 from money_console import __version__
 from money_console.bootstrap import AppContext, apply_settings
-from money_console.config.settings import AppSettings
+from money_console.config.settings import AppSettings, SettingsError, save_preferences
 from money_console.domain.enums import MovementKind
 from money_console.presentation.budgets_page import BudgetsPage
 from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.data_actions import CSV_LABELS, DataActions
 from money_console.presentation.goals_page import GoalsPage
+from money_console.presentation.matrix_effects import Navigation, RgbLine
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.movements_page import MovementsPage
 from money_console.presentation.pages import AccountsPage, CategoriesPage, Page, TagsPage
@@ -31,9 +35,13 @@ from money_console.presentation.reports_page import ReportsPage
 from money_console.presentation.review_page import ReviewPage
 from money_console.presentation.settings_dialog import SettingsDialog
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.theme import THEME_LABELS, ThemeName, active_theme, apply_theme
 from money_console.presentation.widgets import show_failure
 
+logger = logging.getLogger(__name__)
+
 NOTICE_MS = 4000
+SIDEBAR_WIDTH = 170
 
 
 class MainWindow(QMainWindow):
@@ -44,8 +52,9 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Personal Money Console")
         self.resize(1100, 700)
 
-        self.navigation = QListWidget(self)
-        self.navigation.setFixedWidth(170)
+        self._restore_geometry()
+
+        self.navigation = Navigation(self)
         self.navigation.setSpacing(2)
         self.stack = QStackedWidget(self)
         self.pages: tuple[Page, ...] = ()
@@ -54,12 +63,26 @@ class MainWindow(QMainWindow):
         self.navigation.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.navigation.setCurrentRow(0)
 
+        self.theme_button = QPushButton(self)
+        self.theme_button.setToolTip("Cambiar el tema (Ctrl+Shift+T pasa al siguiente)")
+        self.rgb_line = RgbLine(self)
+        sidebar = QWidget(self)
+        sidebar.setFixedWidth(SIDEBAR_WIDTH)
+        sidebar_layout = QVBoxLayout(sidebar)
+        sidebar_layout.setContentsMargins(0, 0, 0, 0)
+        sidebar_layout.setSpacing(6)
+        sidebar_layout.addWidget(self.navigation, 1)
+        sidebar_layout.addWidget(self.theme_button)
+        body = QHBoxLayout()
+        body.setSpacing(0)
+        body.addWidget(sidebar)
+        body.addWidget(self.stack, 1)
         central = QWidget(self)
-        layout = QHBoxLayout(central)
+        layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addWidget(self.navigation)
-        layout.addWidget(self.stack, 1)
+        layout.addWidget(self.rgb_line)
+        layout.addLayout(body, 1)
         self.setCentralWidget(central)
 
         self.busy_label = QLabel("Trabajando…", self)
@@ -71,6 +94,8 @@ class MainWindow(QMainWindow):
         self.data_actions.data_changed.connect(self._reload_page)
         self.data_actions.data_replaced.connect(self._replace_pages)
         self._build_menu()
+        self._sync_theme()
+        self._sync_animations()
 
     def _create_pages(self) -> None:
         context, runner = self._context, self.runner
@@ -162,10 +187,63 @@ class MainWindow(QMainWindow):
                 lambda _checked=False, r=row: self.navigation.setCurrentRow(r),
             )
         view_menu.addSeparator()
+        view_menu.addMenu(self._build_theme_menu())
+        self._add_action(view_menu, "Siguiente tema", "Ctrl+Shift+T", self._next_theme)
+        view_menu.addSeparator()
         self._add_action(view_menu, "Actualizar", "F5", self._reload_page)
 
         help_menu = self.menuBar().addMenu("Ayuda")
         self._add_action(help_menu, "Acerca de", None, self._show_about)
+
+    def _build_theme_menu(self) -> QMenu:
+        menu = QMenu("Tema", self)
+        group = QActionGroup(menu)
+        self.theme_actions: dict[ThemeName, QAction] = {}
+        for name, label in THEME_LABELS.items():
+            action = QAction(label, group, checkable=True)
+            action.triggered.connect(lambda _checked=False, n=name: self.set_theme(n))
+            menu.addAction(action)
+            self.theme_actions[name] = action
+        self.theme_button.setMenu(menu)
+        return menu
+
+    def set_theme(self, name: ThemeName) -> None:
+        """Change the look at once and remember it for the next start."""
+        apply_theme(QApplication.instance(), name)
+        self._sync_theme()
+        self._save_ui(theme=name.value)
+
+    def _next_theme(self) -> None:
+        names = list(THEME_LABELS)
+        self.set_theme(names[(names.index(active_theme()) + 1) % len(names)])
+
+    def _sync_theme(self) -> None:
+        name = active_theme()
+        self.theme_actions[name].setChecked(True)
+        self.theme_button.setText(f"Tema: {THEME_LABELS[name]}")
+        self.rgb_line.sync_theme()
+
+    def _sync_animations(self) -> None:
+        enabled = self._context.settings.ui.animations
+        for widget in (self.navigation, self.rgb_line):
+            widget.animation.set_enabled(enabled)
+            widget.update()
+
+    def _save_ui(self, **values: object) -> None:
+        """Store preferences whose loss is not worth interrupting the user."""
+        try:
+            self._context.settings = save_preferences(
+                self._context.paths.config_file, self._context.settings, {"ui": values}
+            )
+        except SettingsError:
+            logger.warning("Failed to save UI preferences.", exc_info=True)
+            self._notify("No se pudo guardar la preferencia")
+
+    def _restore_geometry(self) -> None:
+        """Open where it was closed; Qt moves it back when that screen is gone."""
+        saved = self._context.settings.ui.window_geometry
+        if saved:
+            self.restoreGeometry(QByteArray.fromBase64(saved.encode()))
 
     def _add_action(
         self, menu: QMenu, text: str, shortcut: str | None, handler: Callable[..., object]
@@ -200,6 +278,7 @@ class MainWindow(QMainWindow):
         if self.runner.is_busy:
             self.setCursor(Qt.CursorShape.WaitCursor)
             self.runner.wait()
+        self._save_ui(window_geometry=self.saveGeometry().toBase64().toStdString())
         super().closeEvent(event)
 
     def _open_settings_dialog(self, lookups: MovementLookups) -> None:
@@ -209,6 +288,7 @@ class MainWindow(QMainWindow):
 
     def _apply_settings(self, settings: AppSettings) -> None:
         apply_settings(self._context, settings)
+        self._sync_animations()
         self._notify("Ajustes guardados")
         self._reload_page()
 

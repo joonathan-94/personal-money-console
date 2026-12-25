@@ -28,10 +28,9 @@ from money_console.presentation.formatting import (
 from money_console.presentation.movement_dialog import MovementDialog, MovementLookups
 from money_console.presentation.pages import Page
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.theme import Tone, ToneLabel
 from money_console.presentation.transfer_dialog import TransferDialog, transfer_accounts
 from money_console.presentation.widgets import (
-    ERROR_STYLE,
-    POSITIVE_COLOR,
     AmountEdit,
     ChoiceBox,
     Column,
@@ -79,7 +78,7 @@ class MovementsPage(Page):
                     lambda m: format_signed(m.amount, m.direction),
                     numeric=True,
                     color=lambda m: (
-                        POSITIVE_COLOR if m.direction is MovementDirection.INFLOW else None
+                        Tone.POSITIVE if m.direction is MovementDirection.INFLOW else None
                     ),
                 ),
             ),
@@ -175,9 +174,7 @@ class MovementsPage(Page):
             grid.setColumnStretch(column, 1)
         self.page_layout.addLayout(grid)
 
-        self.filter_error = QLabel(self)
-        self.filter_error.setStyleSheet(ERROR_STYLE)
-        self.filter_error.setWordWrap(True)
+        self.filter_error = ToneLabel(Tone.NEGATIVE, parent=self)
         self.filter_error.hide()
         self.page_layout.addWidget(self.filter_error)
 

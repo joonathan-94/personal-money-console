@@ -17,12 +17,13 @@ from money_console.application.dto import AccountDTO, BudgetDTO, GoalDTO, Overvi
 from money_console.bootstrap import AppContext
 from money_console.domain.enums import CurrencyUnit
 from money_console.domain.period import Period
-from money_console.presentation.budgets_page import ALERT_COLORS, ALERT_LABELS, budget_name
+from money_console.presentation.budgets_page import ALERT_LABELS, ALERT_TONES, budget_name
 from money_console.presentation.charts import ChartView, evolution_chart
 from money_console.presentation.formatting import MONTH_NAMES, format_percent, missing_rates_notice
 from money_console.presentation.pages import Page
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.widgets import NEGATIVE_COLOR, Column, RecordTable
+from money_console.presentation.theme import Tone
+from money_console.presentation.widgets import Column, RecordTable
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +41,7 @@ class StatTile(QFrame):
         layout.setSpacing(2)
         self.title_label = QLabel(title, self)
         self.value_label = QLabel("—", self)
-        font = QFont(self.value_label.font())
+        font = QFont()  # The family stays inherited, so it follows the theme.
         font.setPointSizeF(font.pointSizeF() * 1.7)
         font.setWeight(QFont.Weight.DemiBold)
         self.value_label.setFont(font)
@@ -94,7 +95,7 @@ class DashboardPage(Page):
                     "Saldo",
                     lambda a: str(a.balance),
                     numeric=True,
-                    color=lambda a: NEGATIVE_COLOR if a.balance.is_negative else None,
+                    color=lambda a: Tone.NEGATIVE if a.balance.is_negative else None,
                 ),
             ),
             stretch=0,
@@ -109,7 +110,7 @@ class DashboardPage(Page):
                 Column(
                     "Estado",
                     lambda b: ALERT_LABELS[b.alert],
-                    color=lambda b: ALERT_COLORS.get(b.alert),
+                    color=lambda b: ALERT_TONES.get(b.alert),
                 ),
             ),
             stretch=0,
@@ -125,9 +126,7 @@ class DashboardPage(Page):
             parent=self,
         )
         self.chart_title = QLabel("Ingresos y gastos de los últimos meses", self)
-        self.chart = ChartView(
-            runner, "Aquí verás la evolución cuando registres ingresos o gastos.", self
-        )
+        self.chart = ChartView("Aquí verás la evolución cuando registres ingresos o gastos.", self)
         chart_box = QVBoxLayout()
         chart_box.addWidget(self.chart_title)
         chart_box.addWidget(self.chart, 1)
