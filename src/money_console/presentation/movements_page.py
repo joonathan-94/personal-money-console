@@ -410,7 +410,7 @@ class MovementsPage(Page):
         else:
             accept, action = "Eliminar", service.delete
             question = (
-                f"¿Eliminar {what}? Dejará de afectar los saldos.\n\n"
+                f"¿Eliminar {what}? Dejará de afectar los saldos y las metas vinculadas.\n\n"
                 "Podrás recuperarlo con «Incluir eliminados»."
             )
             message = f"{noun} eliminad{ending}"

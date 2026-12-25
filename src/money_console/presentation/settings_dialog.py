@@ -35,6 +35,10 @@ class SettingsDialog(FormDialog):
             {None: "Preguntar siempre"} | lookups.active_categories(), self
         )
         self.category_box.set_value(settings.ui.default_category_id)
+        self.threshold_spin = QSpinBox(self)
+        self.threshold_spin.setRange(1, 100)
+        self.threshold_spin.setSuffix(" % de uso")
+        self.threshold_spin.setValue(settings.budgets.alert_threshold_percent)
         self.external_check = QCheckBox("Permitir consultar tasas por Internet", self)
         self.external_check.setChecked(settings.network.external_rates_enabled)
         self.url_edit = QLineEdit(settings.network.rate_provider_url, self)
@@ -47,6 +51,7 @@ class SettingsDialog(FormDialog):
         self.form.addRow("Formato de montos:", QLabel("$1.234.567 · USD 1.234,56", self))
         self.form.addRow("Cuenta para registro rápido:", self.account_box)
         self.form.addRow("Categoría para gastos:", self.category_box)
+        self.form.addRow("Avisar en presupuestos desde:", self.threshold_spin)
         self.form.addRow("Tasas en línea:", self.external_check)
         self.form.addRow("Servicio de tasas:", self.url_edit)
         self.form.addRow("Tiempo máximo de espera:", self.timeout_spin)
@@ -70,6 +75,7 @@ class SettingsDialog(FormDialog):
                 "rate_provider_url": url,
                 "rate_query_timeout_seconds": self.timeout_spin.value(),
             },
+            "budgets": {"alert_threshold_percent": self.threshold_spin.value()},
             "ui": {
                 "default_account_id": self.account_box.value(),
                 "default_category_id": self.category_box.value(),

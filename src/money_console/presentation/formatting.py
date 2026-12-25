@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 
 from money_console.domain.enums import (
     AccountNature,
@@ -14,6 +14,7 @@ from money_console.domain.enums import (
     MovementKind,
 )
 from money_console.domain.money import CurrencyUnit, Money
+from money_console.domain.period import Period
 
 ACCOUNT_TYPE_LABELS = {
     AccountType.CHECKING: "Cuenta corriente / vista",
@@ -44,6 +45,21 @@ CURRENCY_LABELS = {
     CurrencyUnit.USD: "USD (dólares)",
     CurrencyUnit.UF: "UF",
 }
+
+MONTH_NAMES = (
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+)
 
 DATE_FORMAT = "%d-%m-%Y"
 _NUMBER = re.compile(r"-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?")
@@ -76,6 +92,15 @@ def format_decimal(value: Decimal, min_decimals: int = 0) -> str:
 
 def format_date(value: date) -> str:
     return value.strftime(DATE_FORMAT)
+
+
+def format_period(period: Period) -> str:
+    return f"{MONTH_NAMES[period.month - 1]} de {period.year}"
+
+
+def format_percent(value: Decimal) -> str:
+    """Round down, so 99,96 % never looks complete."""
+    return f"{format_decimal(value.quantize(Decimal('0.1'), rounding=ROUND_DOWN))} %"
 
 
 def format_signed(amount: Money, direction: MovementDirection) -> str:

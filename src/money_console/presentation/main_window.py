@@ -19,6 +19,8 @@ from money_console import __version__
 from money_console.bootstrap import AppContext, apply_settings
 from money_console.config.settings import AppSettings
 from money_console.domain.enums import MovementKind
+from money_console.presentation.budgets_page import BudgetsPage
+from money_console.presentation.goals_page import GoalsPage
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.movements_page import MovementsPage
 from money_console.presentation.pages import AccountsPage, CategoriesPage, Page, TagsPage
@@ -49,6 +51,8 @@ class MainWindow(QMainWindow):
             CategoriesPage(context, self.runner, self),
             TagsPage(context, self.runner, self),
             RatesPage(context, self.runner, self),
+            BudgetsPage(context, self.runner, self),
+            GoalsPage(context, self.runner, self),
         )
         for page in self.pages:
             self.navigation.addItem(page.title)
