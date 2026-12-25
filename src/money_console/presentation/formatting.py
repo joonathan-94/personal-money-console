@@ -7,39 +7,16 @@ from collections.abc import Collection
 from datetime import date
 from decimal import ROUND_DOWN, Decimal
 
-from money_console.domain.enums import (
-    AccountNature,
-    AccountType,
-    KakeiboGroup,
-    MovementDirection,
-    MovementKind,
-)
+from money_console.application.labels import ACCOUNT_TYPE_LABELS as ACCOUNT_TYPE_LABELS
+from money_console.application.labels import KAKEIBO_GROUP_LABELS as KAKEIBO_GROUP_LABELS
+from money_console.application.labels import MOVEMENT_KIND_LABELS as MOVEMENT_KIND_LABELS
+from money_console.domain.enums import AccountNature, MovementDirection
 from money_console.domain.money import CurrencyUnit, Money
 from money_console.domain.period import Period
 
-ACCOUNT_TYPE_LABELS = {
-    AccountType.CHECKING: "Cuenta corriente / vista",
-    AccountType.CASH: "Efectivo",
-    AccountType.SAVINGS: "Ahorro",
-    AccountType.CREDIT: "Tarjeta de crédito",
-    AccountType.OTHER: "Otra",
-}
 ACCOUNT_NATURE_LABELS = {
     AccountNature.ASSET: "Activo (dinero que tienes)",
     AccountNature.LIABILITY: "Pasivo (dinero que debes)",
-}
-KAKEIBO_GROUP_LABELS = {
-    KakeiboGroup.SURVIVAL: "Supervivencia",
-    KakeiboGroup.OPTIONAL: "Opcional",
-    KakeiboGroup.CULTURE: "Cultura",
-    KakeiboGroup.EXTRA: "Extra",
-}
-MOVEMENT_KIND_LABELS = {
-    MovementKind.INCOME: "Ingreso",
-    MovementKind.EXPENSE: "Gasto",
-    MovementKind.ADJUSTMENT: "Ajuste",
-    MovementKind.TRANSFER_OUT: "Transferencia enviada",
-    MovementKind.TRANSFER_IN: "Transferencia recibida",
 }
 CURRENCY_LABELS = {
     CurrencyUnit.CLP: "CLP (pesos)",

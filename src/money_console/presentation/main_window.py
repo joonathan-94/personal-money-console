@@ -21,6 +21,7 @@ from money_console.config.settings import AppSettings
 from money_console.domain.enums import MovementKind
 from money_console.presentation.budgets_page import BudgetsPage
 from money_console.presentation.dashboard_page import DashboardPage
+from money_console.presentation.data_actions import CSV_LABELS, DataActions
 from money_console.presentation.goals_page import GoalsPage
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.movements_page import MovementsPage
@@ -47,25 +48,9 @@ class MainWindow(QMainWindow):
         self.navigation.setFixedWidth(170)
         self.navigation.setSpacing(2)
         self.stack = QStackedWidget(self)
-        self.movements_page = MovementsPage(context, self.runner, self)
-        self.dashboard_page = DashboardPage(context, self.runner, self)
-        self.review_page = ReviewPage(context, self.runner, self)
-        self.pages: tuple[Page, ...] = (
-            self.dashboard_page,
-            self.movements_page,
-            AccountsPage(context, self.runner, self),
-            CategoriesPage(context, self.runner, self),
-            TagsPage(context, self.runner, self),
-            RatesPage(context, self.runner, self),
-            BudgetsPage(context, self.runner, self),
-            GoalsPage(context, self.runner, self),
-            self.review_page,
-            ReportsPage(context, self.runner, self),
-        )
-        for page in self.pages:
-            self.navigation.addItem(page.title)
-            self.stack.addWidget(page)
-            page.notified.connect(self._notify)
+        self.pages: tuple[Page, ...] = ()
+        self._create_pages()
+        self.navigation.addItems([page.title for page in self.pages])
         self.navigation.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.navigation.setCurrentRow(0)
 
@@ -81,10 +66,32 @@ class MainWindow(QMainWindow):
         self.busy_label.hide()
         self.statusBar().addPermanentWidget(self.busy_label)
         self.runner.busy_changed.connect(self.busy_label.setVisible)
+        self.data_actions = DataActions(context, self.runner, self)
+        self.data_actions.notified.connect(self._notify)
+        self.data_actions.data_changed.connect(self._reload_page)
+        self.data_actions.data_replaced.connect(self._replace_pages)
         self._build_menu()
-        self._connect_quick_actions()
 
-    def _connect_quick_actions(self) -> None:
+    def _create_pages(self) -> None:
+        context, runner = self._context, self.runner
+        self.dashboard_page = DashboardPage(context, runner, self)
+        self.movements_page = MovementsPage(context, runner, self)
+        self.review_page = ReviewPage(context, runner, self)
+        self.pages = (
+            self.dashboard_page,
+            self.movements_page,
+            AccountsPage(context, runner, self),
+            CategoriesPage(context, runner, self),
+            TagsPage(context, runner, self),
+            RatesPage(context, runner, self),
+            BudgetsPage(context, runner, self),
+            GoalsPage(context, runner, self),
+            self.review_page,
+            ReportsPage(context, runner, self),
+        )
+        for page in self.pages:
+            self.stack.addWidget(page)
+            page.notified.connect(self._notify)
         dashboard = self.dashboard_page
         dashboard.expense_button.clicked.connect(lambda: self.register(MovementKind.EXPENSE))
         dashboard.income_button.clicked.connect(lambda: self.register(MovementKind.INCOME))
@@ -93,8 +100,34 @@ class MainWindow(QMainWindow):
             lambda: self.navigation.setCurrentRow(self.pages.index(self.review_page))
         )
 
+    def _replace_pages(self) -> None:
+        """Start again after restoring a backup: filters and selections hold old ids."""
+        old_pages = self.pages
+        self._create_pages()
+        self.stack.setCurrentWidget(self.dashboard_page)
+        for page in old_pages:
+            self.stack.removeWidget(page)
+            page.deleteLater()
+        self.navigation.setCurrentRow(0)
+
     def _build_menu(self) -> None:
         file_menu = self.menuBar().addMenu("Archivo")
+        for title, handler in (
+            ("Exportar a CSV", self.data_actions.export_csv),
+            ("Importar desde CSV", self.data_actions.import_csv),
+        ):
+            menu = file_menu.addMenu(title)
+            for kind, label in CSV_LABELS.items():
+                self._add_action(
+                    menu, f"{label}…", None, lambda _checked=False, h=handler, k=kind: h(k)
+                )
+        file_menu.addSeparator()
+        for text, handler in (
+            ("Crear respaldo…", self.data_actions.create_backup),
+            ("Restaurar respaldo…", self.data_actions.restore_backup),
+        ):
+            self._add_action(file_menu, text, None, lambda _checked=False, h=handler: h())
+        file_menu.addSeparator()
         self._add_action(file_menu, "Ajustes…", "Ctrl+,", self.open_settings)
         file_menu.addSeparator()
         self._add_action(file_menu, "Salir", "Ctrl+Q", self.close)

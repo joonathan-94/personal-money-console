@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from datetime import date
-from pathlib import Path
 
-from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import (
-    QFileDialog,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -23,7 +20,7 @@ from money_console.application.dto import (
 )
 from money_console.application.ports import ReportFilter
 from money_console.bootstrap import AppContext, apply_settings
-from money_console.config.settings import AppSettings, save_preferences
+from money_console.config.settings import AppSettings
 from money_console.domain.enums import CurrencyUnit
 from money_console.domain.period import Period, business_today
 from money_console.infrastructure.files import write_text_file
@@ -34,6 +31,11 @@ from money_console.presentation.charts import (
     goals_chart,
     group_chart,
 )
+from money_console.presentation.file_dialogs import (
+    Folder,
+    choose_save_path,
+    remember_folder,
+)
 from money_console.presentation.formatting import (
     KAKEIBO_GROUP_LABELS,
     format_date,
@@ -43,7 +45,7 @@ from money_console.presentation.formatting import (
 )
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.pages import Page
-from money_console.presentation.report_export import EXPORT_FORMATS, ExportFormat
+from money_console.presentation.report_export import EXPORT_FORMATS
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.widgets import (
     NEGATIVE_COLOR,
@@ -51,7 +53,6 @@ from money_console.presentation.widgets import (
     Column,
     DateEdit,
     RecordTable,
-    confirm,
 )
 
 CUSTOM_RANGE = "custom"
@@ -261,48 +262,25 @@ class ReportsPage(Page):
         if report is None:
             return
         settings = self._context.settings
-        folder = settings.ui.last_export_dir or QStandardPaths.writableLocation(
-            QStandardPaths.StandardLocation.DocumentsLocation
-        )
         criteria = report.criteria
-        name = f"reporte_{criteria.start_date.isoformat()}_{criteria.end_date.isoformat()}"
-        filters = {f"{item.label} (*{item.suffix})": item for item in EXPORT_FORMATS}
-        chosen, selected = QFileDialog.getSaveFileName(
+        path = choose_save_path(
             self,
             "Exportar reporte",
-            str(Path(folder) / name),
-            ";;".join(filters),
+            f"reporte_{criteria.start_date.isoformat()}_{criteria.end_date.isoformat()}",
+            {suffix: item.label for suffix, item in EXPORT_FORMATS.items()},
+            settings,
+            Folder.EXPORTS,
         )
-        if not chosen:
+        if path is None:
             return
-        path = Path(chosen)
-        by_suffix = {item.suffix: item for item in EXPORT_FORMATS}
-        export_format = by_suffix.get(path.suffix.lower()) or filters.get(
-            selected, EXPORT_FORMATS[0]
-        )
-        if path.suffix.lower() != export_format.suffix:
-            path = path.with_name(path.name + export_format.suffix)
-            # The system dialog only asked about the name without the suffix.
-            if path.exists() and not confirm(
-                self,
-                "Exportar reporte",
-                f"«{path.name}» ya existe. ¿Quieres reemplazarlo?",
-                "Reemplazar",
-            ):
-                return
-        self.run(self._saving(report, path, export_format, settings), self._finish_export)
-
-    def _saving(
-        self, report: ReportDTO, path: Path, export_format: ExportFormat, settings: AppSettings
-    ) -> Callable[[], AppSettings]:
+        export_format = EXPORT_FORMATS[path.suffix.lower()]
         config_file = self._context.paths.config_file
 
         def save() -> AppSettings:
             write_text_file(path, export_format.render(report), encoding=export_format.encoding)
-            changes = {"ui": {"last_export_dir": str(path.parent)}}
-            return save_preferences(config_file, settings, changes)
+            return remember_folder(config_file, settings, Folder.EXPORTS, path)
 
-        return save
+        self.run(save, self._finish_export)
 
     def _finish_export(self, settings: AppSettings) -> None:
         apply_settings(self._context, settings)
