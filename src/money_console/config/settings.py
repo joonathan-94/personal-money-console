@@ -36,6 +36,10 @@ class LoggingSettings(BaseModel):
     file_backup_count: int = Field(default=3, ge=0)
 
 
+class BudgetSettings(BaseModel):
+    alert_threshold_percent: int = Field(default=80, ge=1, le=100)
+
+
 class UiSettings(BaseModel):
     last_export_dir: str | None = None
     last_backup_dir: str | None = None
@@ -48,6 +52,7 @@ class AppSettings(BaseSettings):
     general: GeneralSettings = Field(default_factory=GeneralSettings)
     network: NetworkSettings = Field(default_factory=NetworkSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
+    budgets: BudgetSettings = Field(default_factory=BudgetSettings)
     ui: UiSettings = Field(default_factory=UiSettings)
     database_url: str | None = None
     test_database_url: str | None = None
@@ -73,6 +78,9 @@ external_rates_enabled = true
 level = "INFO"
 file_max_bytes = 5242880
 file_backup_count = 3
+
+[budgets]
+alert_threshold_percent = 80
 
 [ui]
 """

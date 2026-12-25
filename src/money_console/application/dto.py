@@ -11,14 +11,19 @@ from money_console.domain.category import Category
 from money_console.domain.enums import (
     AccountNature,
     AccountType,
+    AllocationDirection,
+    BudgetAlert,
     CurrencyUnit,
+    GoalStatus,
     KakeiboGroup,
     MovementDirection,
     MovementKind,
 )
 from money_console.domain.exchange_rate import ExchangeRate
 from money_console.domain.money import Money
+from money_console.domain.period import Period
 from money_console.domain.rate_snapshot import RateSnapshot
+from money_console.domain.savings_goal import GoalAllocation
 from money_console.domain.tag import Tag
 
 
@@ -151,3 +156,79 @@ class TransferQuote:
 class MovementPage:
     items: tuple[MovementDTO, ...]
     total: int
+
+
+@dataclass(frozen=True, slots=True)
+class BudgetDTO:
+    """`unconverted` holds the expenses left out of `actual` because a rate is missing."""
+
+    id: int
+    period: Period
+    kakeibo_group: KakeiboGroup | None
+    category_id: int | None
+    category_name: str | None
+    planned: Money
+    actual: Money
+    remaining: Money
+    percent: Decimal
+    alert: BudgetAlert
+    unconverted: tuple[Money, ...]
+    is_closed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class BudgetPeriodDTO:
+    period: Period
+    budgets: tuple[BudgetDTO, ...]
+    is_closed: bool
+    has_ended: bool
+
+
+@dataclass(frozen=True, slots=True)
+class AllocationDTO:
+    id: int
+    direction: AllocationDirection
+    amount: Money
+    occurred_on: date
+    movement_id: int | None
+    note: str | None
+
+    @classmethod
+    def from_entity(cls, allocation: GoalAllocation) -> AllocationDTO:
+        return cls(
+            id=allocation.id,
+            direction=allocation.direction,
+            amount=allocation.amount,
+            occurred_on=allocation.occurred_on,
+            movement_id=allocation.movement_id,
+            note=allocation.note,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class GoalDTO:
+    """`lacks_funds` warns that its account holds less than its open goals have saved."""
+
+    id: int
+    name: str
+    target: Money
+    target_date: date | None
+    account_id: int | None
+    account_name: str | None
+    status: GoalStatus
+    is_open: bool
+    saved: Money
+    remaining: Money
+    percent: Decimal
+    allocations: tuple[AllocationDTO, ...]
+    lacks_funds: bool
+
+
+@dataclass(frozen=True, slots=True)
+class LinkableMovementDTO:
+    id: int
+    kind: MovementKind
+    occurred_on: date
+    description: str | None
+    amount: Money
+    available: Money

@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import Select, case, delete, func, insert, or_, select
 from sqlalchemy.orm import Session
 
-from money_console.application.ports.repositories import MovementFilter
-from money_console.domain.enums import MovementDirection
+from money_console.application.ports.repositories import ExpenseTotal, MovementFilter
+from money_console.domain.enums import MovementDirection, MovementKind
 from money_console.domain.money import CurrencyUnit, Money
 from money_console.domain.movement import Movement
 from money_console.infrastructure.audit import (
@@ -153,6 +153,27 @@ class MovementRepository:
         )
         return {account_id: total for account_id, total in self._session.execute(stmt)}
 
+    def expense_totals(self, start_date: date, end_date: date) -> Sequence[ExpenseTotal]:
+        key = (
+            DBMovement.category_id,
+            DBMovement.occurred_on,
+            DBMovement.currency,
+            DBMovement.exchange_rate_id,
+        )
+        stmt = (
+            select(*key, func.sum(DBMovement.amount))
+            .where(
+                DBMovement.kind == MovementKind.EXPENSE.value,
+                DBMovement.deleted_at.is_(None),
+                DBMovement.occurred_on.between(start_date, end_date),
+            )
+            .group_by(*key)
+        )
+        return [
+            ExpenseTotal(category_id, occurred_on, Money(total, CurrencyUnit(currency)), rate_id)
+            for category_id, occurred_on, currency, rate_id, total in self._session.execute(stmt)
+        ]
+
     def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
         self._session.execute(delete(DBMovementTag).where(DBMovementTag.movement_id == movement_id))
         if tag_ids:
@@ -184,6 +205,8 @@ class MovementRepository:
             stmt = stmt.where(DBMovement.account_id == criteria.account_id)
         if criteria.kind is not None:
             stmt = stmt.where(DBMovement.kind == criteria.kind.value)
+        if criteria.direction is not None:
+            stmt = stmt.where(DBMovement.direction == criteria.direction.value)
         if criteria.category_id is not None:
             stmt = stmt.where(DBMovement.category_id == criteria.category_id)
         if criteria.start_date is not None:

@@ -71,6 +71,11 @@ class AccountService:
                 current.currency,
                 current.nature,
             )
+            if changes_meaning and uow.goals.exists_for_account(account_id):
+                raise ConflictError(
+                    "No se puede cambiar la moneda ni la naturaleza de una cuenta "
+                    "asociada a una meta de ahorro."
+                )
             if changes_meaning and uow.movements.exists_for_account(account_id):
                 raise ConflictError(
                     "No se puede cambiar la moneda ni la naturaleza de una cuenta con movimientos. "

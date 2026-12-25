@@ -7,7 +7,7 @@ from copy import copy
 from dataclasses import replace
 from decimal import Decimal
 
-from money_console.application.ports import MovementFilter
+from money_console.application.ports import ExpenseTotal, MovementFilter
 from money_console.domain.enums import MovementDirection
 
 
@@ -53,7 +53,13 @@ class _FakeMovements(_FakeRepository):
         self.tags: dict[int, frozenset[int]] = {}
 
     def search(self, criteria: MovementFilter, *, limit: int | None = None, offset: int = 0):
-        rows = [r for r in self.rows.values() if criteria.include_deleted or not r.is_deleted]
+        rows = [
+            r
+            for r in self.rows.values()
+            if (criteria.include_deleted or not r.is_deleted)
+            and criteria.account_id in (None, r.account_id)
+            and criteria.direction in (None, r.direction)
+        ]
         return rows[offset:][:limit]
 
     def count(self, criteria: MovementFilter) -> int:
@@ -79,6 +85,13 @@ class _FakeMovements(_FakeRepository):
                 )
         return totals
 
+    def expense_totals(self, start_date, end_date):
+        return [
+            ExpenseTotal(r.category_id, r.occurred_on, r.amount, r.exchange_rate_id)
+            for r in self.rows.values()
+            if r.counts_as_real_expense and start_date <= r.occurred_on <= end_date
+        ]
+
     def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
         self.tags[movement_id] = frozenset(tag_ids)
 
@@ -91,6 +104,51 @@ class _FakeTransfers(_FakeRepository):
         return {i: self.rows[i] for i in transfer_ids}
 
 
+class _FakeBudgets(_FakeRepository):
+    def delete(self, budget) -> None:
+        del self.rows[budget.id]
+
+    def list_by_period(self, period):
+        return [copy(r) for r in self.rows.values() if r.period == period]
+
+
+class _FakeGoals(_FakeRepository):
+    def __init__(self) -> None:
+        super().__init__()
+        self.allocations = _FakeRepository()
+
+    def list_all(self):
+        return [copy(r) for r in self.rows.values()]
+
+    def exists_for_account(self, account_id: int) -> bool:
+        return any(r.account_id == account_id for r in self.rows.values())
+
+    def save_allocation(self, allocation):
+        return self.allocations.save(allocation)
+
+    def get_allocation(self, allocation_id: int):
+        return self.allocations.get_by_id(allocation_id)
+
+    def list_allocations(self, goal_ids: Collection[int], *, include_deleted: bool = False):
+        return [
+            copy(r)
+            for r in self.allocations.rows.values()
+            if r.goal_id in goal_ids and (include_deleted or not r.is_deleted)
+        ]
+
+    def list_allocations_by_movement(self, movement_id: int):
+        return [copy(r) for r in self.allocations.rows.values() if r.movement_id == movement_id]
+
+    def allocated_by_movement(self, movement_ids: Collection[int]) -> dict[int, Decimal]:
+        totals: dict[int, Decimal] = {}
+        for row in self.allocations.rows.values():
+            if row.movement_id in movement_ids and not row.is_deleted:
+                totals[row.movement_id] = totals.get(row.movement_id, Decimal(0)) + (
+                    row.amount.amount
+                )
+        return totals
+
+
 class FakeUnitOfWork:
     def __init__(self) -> None:
         self.accounts = _FakeRepository()
@@ -99,6 +157,8 @@ class FakeUnitOfWork:
         self.rates = _FakeRates()
         self.movements = _FakeMovements()
         self.transfers = _FakeTransfers()
+        self.budgets = _FakeBudgets()
+        self.goals = _FakeGoals()
         self.commits = 0
 
     def __enter__(self) -> FakeUnitOfWork:

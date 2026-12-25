@@ -12,9 +12,11 @@ from money_console.application.errors import (
     ValidationError,
 )
 from money_console.infrastructure.account_repository import AccountRepository
+from money_console.infrastructure.budget_repository import BudgetRepository
 from money_console.infrastructure.category_repository import CategoryRepository
 from money_console.infrastructure.exchange_rate_repository import ExchangeRateRepository
 from money_console.infrastructure.movement_repository import MovementRepository
+from money_console.infrastructure.savings_goal_repository import SavingsGoalRepository
 from money_console.infrastructure.tag_repository import TagRepository
 from money_console.infrastructure.transfer_repository import TransferRepository
 
@@ -33,6 +35,8 @@ class SqlAlchemyUnitOfWork:
         self.rates = ExchangeRateRepository(self._session)
         self.movements = MovementRepository(self._session)
         self.transfers = TransferRepository(self._session)
+        self.budgets = BudgetRepository(self._session)
+        self.goals = SavingsGoalRepository(self._session)
         return self
 
     def __exit__(
