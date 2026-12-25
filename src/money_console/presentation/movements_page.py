@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from money_console.application.dto import MovementDTO, MovementPage
+from money_console.application.dto import MovementDTO, MovementPage, TransferDTO
 from money_console.application.ports import MovementFilter
 from money_console.bootstrap import AppContext
 from money_console.domain.enums import MovementDirection, MovementKind
@@ -28,6 +28,7 @@ from money_console.presentation.formatting import (
 from money_console.presentation.movement_dialog import MovementDialog, MovementLookups
 from money_console.presentation.pages import Page
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.transfer_dialog import TransferDialog, transfer_accounts
 from money_console.presentation.widgets import (
     ERROR_STYLE,
     POSITIVE_COLOR,
@@ -43,6 +44,21 @@ PAGE_SIZE = 100
 TYPING_DELAY_MS = 300
 
 
+def _counterpart(movement: MovementDTO) -> str:
+    preposition = "Hacia" if movement.kind is MovementKind.TRANSFER_OUT else "Desde"
+    return f"{preposition} {movement.counterpart_account_name}"
+
+
+def _summary(movement: MovementDTO) -> str:
+    """Text for the description column, which also tells what a transfer is about."""
+    context = None
+    if movement.counterpart_account_name:
+        context = _counterpart(movement)
+    elif movement.is_transfer_fee:
+        context = "Comisión de transferencia"
+    return " · ".join(text for text in (context, movement.description) if text) or "—"
+
+
 class MovementsPage(Page):
     title = "Movimientos"
 
@@ -55,7 +71,7 @@ class MovementsPage(Page):
             (
                 Column("Fecha", lambda m: format_date(m.occurred_on)),
                 Column("Tipo", lambda m: MOVEMENT_KIND_LABELS[m.kind]),
-                Column("Descripción", lambda m: m.description or "—"),
+                Column("Descripción", _summary),
                 Column("Categoría", lambda m: m.category_name or "—"),
                 Column("Cuenta", lambda m: m.account_name),
                 Column(
@@ -87,9 +103,17 @@ class MovementsPage(Page):
         self.expense_button = QPushButton("Nuevo gasto", self)
         self.income_button = QPushButton("Nuevo ingreso", self)
         self.adjustment_button = QPushButton("Nuevo ajuste", self)
+        self.transfer_button = QPushButton("Transferir", self)
+        self.withdrawal_button = QPushButton("Retirar efectivo", self)
         self.edit_button = QPushButton("Editar", self)
         self.delete_button = QPushButton("Eliminar", self)
-        for button in (self.expense_button, self.income_button, self.adjustment_button):
+        for button in (
+            self.expense_button,
+            self.income_button,
+            self.transfer_button,
+            self.withdrawal_button,
+            self.adjustment_button,
+        ):
             toolbar.addWidget(button)
         toolbar.addStretch()
         toolbar.addWidget(self.edit_button)
@@ -98,6 +122,8 @@ class MovementsPage(Page):
         self.expense_button.clicked.connect(lambda: self.register(MovementKind.EXPENSE))
         self.income_button.clicked.connect(lambda: self.register(MovementKind.INCOME))
         self.adjustment_button.clicked.connect(lambda: self.register(MovementKind.ADJUSTMENT))
+        self.transfer_button.clicked.connect(lambda: self.register_transfer())
+        self.withdrawal_button.clicked.connect(lambda: self.register_transfer(withdrawal=True))
         self.edit_button.clicked.connect(self._edit_selected)
         self.delete_button.clicked.connect(self._toggle_deleted)
 
@@ -234,14 +260,14 @@ class MovementsPage(Page):
 
         def open_dialog(lookups: MovementLookups) -> None:
             if movement is None and not lookups.accounts_for(kind):
-                self._explain_missing("una cuenta", "Cuentas")
+                self._explain_missing("una cuenta activa", "Cuentas")
                 return
             if (
                 movement is None
                 and kind is MovementKind.EXPENSE
                 and not lookups.active_categories()
             ):
-                self._explain_missing("una categoría", "Categorías")
+                self._explain_missing("una categoría activa", "Categorías")
                 return
             dialog = MovementDialog(
                 services.movements,
@@ -257,11 +283,47 @@ class MovementsPage(Page):
 
         self.run(lambda: MovementLookups.load(services), open_dialog)
 
+    def register_transfer(self, *, withdrawal: bool = False) -> None:
+        """Open the form for a new transfer or cash withdrawal."""
+        services = self.services
+
+        def open_dialog(lookups: MovementLookups) -> None:
+            sources, destinations = transfer_accounts(lookups, withdrawal=withdrawal)
+            if withdrawal and not (sources and destinations):
+                self._explain_missing("una cuenta bancaria y una de efectivo", "Cuentas")
+            elif len(destinations) < 2 and not withdrawal:
+                self._explain_missing("dos cuentas", "Cuentas")
+            else:
+                self._show_transfer_form(lookups, None, withdrawal=withdrawal)
+
+        self.run(lambda: MovementLookups.load(services), open_dialog)
+
+    def _open_transfer_editor(self, transfer_id: int) -> None:
+        services = self.services
+        self.run(
+            lambda: (MovementLookups.load(services), services.transfers.get(transfer_id)),
+            lambda result: self._show_transfer_form(*result),
+        )
+
+    def _show_transfer_form(
+        self, lookups: MovementLookups, transfer: TransferDTO | None, *, withdrawal: bool = False
+    ) -> None:
+        dialog = TransferDialog(
+            self.services.transfers,
+            self._runner,
+            self,
+            lookups,
+            self._context.settings,
+            transfer,
+            withdrawal=withdrawal,
+        )
+        self.open_form(dialog, "Retiro guardado" if withdrawal else "Transferencia guardada")
+
     def _explain_missing(self, what: str, section: str) -> None:
         QMessageBox.information(
             self,
             "Falta un dato",
-            f"Primero necesitas {what} activa. Créala en la sección {section}.",
+            f"Primero necesitas {what}. Puedes agregar lo que falte en la sección {section}.",
         )
 
     def _apply_filters(self) -> None:
@@ -296,13 +358,9 @@ class MovementsPage(Page):
 
     def _sync_selection(self) -> None:
         movement = self.table.selected()
-        editable = movement is not None and movement.kind not in (
-            MovementKind.TRANSFER_IN,
-            MovementKind.TRANSFER_OUT,
-        )
         deleted = movement is not None and movement.is_deleted
-        self.edit_button.setEnabled(editable and not deleted)
-        self.delete_button.setEnabled(editable)
+        self.edit_button.setEnabled(movement is not None and not deleted)
+        self.delete_button.setEnabled(movement is not None)
         self.delete_button.setText("Restaurar" if deleted else "Eliminar")
         self.detail_label.setText(self._describe(movement) if movement else "")
 
@@ -312,6 +370,10 @@ class MovementsPage(Page):
             f"{MOVEMENT_KIND_LABELS[movement.kind]} de {movement.amount} "
             f"el {format_date(movement.occurred_on)} en {movement.account_name}"
         ]
+        if movement.counterpart_account_name:
+            parts.append(_counterpart(movement))
+        if movement.is_transfer_fee:
+            parts.append("Comisión de una transferencia")
         if movement.category_name and movement.kakeibo_group:
             group = KAKEIBO_GROUP_LABELS[movement.kakeibo_group]
             parts.append(f"{movement.category_name} ({group})")
@@ -323,29 +385,37 @@ class MovementsPage(Page):
 
     def _edit_selected(self) -> None:
         movement = self.table.selected()
-        if movement is not None and self.edit_button.isEnabled():
+        if movement is None or movement.is_deleted:
+            return
+        if movement.transfer_id is not None:
+            self._open_transfer_editor(movement.transfer_id)
+        else:
             self._open_editor(movement.kind, movement)
 
     def _toggle_deleted(self) -> None:
         movement = self.table.selected()
         if movement is None:
             return
-        service = self.services.movements
-        if movement.is_deleted:
-            question, accept = (
-                "¿Restaurar este movimiento? Volverá a afectar el saldo.",
-                "Restaurar",
-            )
-            action, message = service.restore, "Movimiento restaurado"
+        if movement.transfer_id is not None:
+            service, record_id = self.services.transfers, movement.transfer_id
+            what = "esta transferencia completa, con sus dos movimientos y su comisión"
+            noun, ending = "Transferencia", "a"
         else:
-            question, accept = (
-                "¿Eliminar este movimiento? Dejará de afectar el saldo.\n\n"
-                "Podrás recuperarlo con «Incluir eliminados».",
-                "Eliminar",
+            service, record_id = self.services.movements, movement.id
+            what, noun, ending = "este movimiento", "Movimiento", "o"
+        if movement.is_deleted:
+            accept, action = "Restaurar", service.restore
+            question = f"¿Restaurar {what}? Volverá a afectar los saldos."
+            message = f"{noun} restaurad{ending}"
+        else:
+            accept, action = "Eliminar", service.delete
+            question = (
+                f"¿Eliminar {what}? Dejará de afectar los saldos.\n\n"
+                "Podrás recuperarlo con «Incluir eliminados»."
             )
-            action, message = service.delete, "Movimiento eliminado"
+            message = f"{noun} eliminad{ending}"
         if confirm(self, accept, f"{self._describe(movement)}\n\n{question}", accept):
-            self.run(lambda: action(movement.id), lambda _result: self._finish_toggle(message))
+            self.run(lambda: action(record_id), lambda _result: self._finish_toggle(message))
 
     def _finish_toggle(self, message: str) -> None:
         self.notified.emit(message)

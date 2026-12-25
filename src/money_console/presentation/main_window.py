@@ -87,6 +87,17 @@ class MainWindow(QMainWindow):
                 register_menu, text, shortcut, lambda _checked=False, k=kind: self.register(k)
             )
 
+        for text, shortcut, withdrawal in (
+            ("Nueva transferencia", "Ctrl+T", False),
+            ("Retiro de efectivo", "Ctrl+R", True),
+        ):
+            self._add_action(
+                register_menu,
+                text,
+                shortcut,
+                lambda _checked=False, w=withdrawal: self.register_transfer(withdrawal=w),
+            )
+
         view_menu = self.menuBar().addMenu("Ver")
         for row, page in enumerate(self.pages):
             self._add_action(
@@ -116,6 +127,10 @@ class MainWindow(QMainWindow):
     def register(self, kind: MovementKind) -> None:
         self.navigation.setCurrentRow(self.pages.index(self.movements_page))
         self.movements_page.register(kind)
+
+    def register_transfer(self, *, withdrawal: bool = False) -> None:
+        self.navigation.setCurrentRow(self.pages.index(self.movements_page))
+        self.movements_page.register_transfer(withdrawal=withdrawal)
 
     def open_settings(self) -> None:
         services = self._context.services
