@@ -80,7 +80,8 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-CFG-02 (MVP)**: Debe existir una pantalla o sección de ajustes para preferencias generales: moneda base, formato de números CLP, idioma de interfaz español y parámetros de comportamiento.
 - **RF-CFG-03 (MVP)**: La aplicación debe informar claramente si la base de datos no está disponible o si faltan migraciones, sin cerrarse de forma abrupta.
 - **RF-CFG-04 (MVP)**: Debe permitir activar/desactivar funciones opcionales de consulta externa de indicadores, siempre de forma explícita.
-- **RF-CFG-05 (Post-MVP)**: Perfiles de configuración avanzados, temas visuales personalizables y exportación/importación de preferencias.
+- **RF-CFG-05 (0.2.0)**: Elegir entre los temas automático, claro, oscuro y Matrix RGB, con cambio inmediato. La aplicación recuerda el tema y el tamaño de la ventana, y permite apagar las animaciones.
+- **RF-CFG-06 (Post-MVP)**: Perfiles de configuración avanzados, temas creados por el usuario y exportación/importación de preferencias.
 
 ### 5.2 Cuentas
 - **RF-CTA-01 (MVP)**: Crear, editar, listar y desactivar cuentas financieras.
@@ -141,7 +142,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-DASH-01 (MVP)**: Dashboard inicial con saldos por cuenta, consolidado en CLP, ingresos/gastos del período, avance de presupuestos y metas.
 - **RF-DASH-02 (MVP)**: Accesos rápidos a registro de gasto, ingreso, transferencia y revisión Kakeibo.
 - **RF-REP-01 (MVP)**: Reportes filtrables por período, cuenta, grupo Kakeibo y categoría.
-- **RF-REP-02 (MVP)**: Gráficos básicos con Matplotlib: evolución de gastos/ingresos, distribución por grupo Kakeibo y avance de metas.
+- **RF-REP-02 (MVP)**: Gráficos básicos: evolución de gastos/ingresos, distribución por grupo Kakeibo y avance de metas.
 - **RF-REP-03 (MVP)**: Exportar reportes a CSV, JSON y TXT legible.
 - **RF-REP-04 (Post-MVP)**: Reportes comparativos interanuales y proyecciones.
 

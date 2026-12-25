@@ -2,7 +2,7 @@
 
 **Personal Money Console** es una aplicación de escritorio local y *offline-first* para la gestión consciente de finanzas personales, inspirada en el método japonés **Kakeibo**. Permite registrar y trazar cada movimiento de dinero, administrar cuentas y transferencias, planificar presupuestos y metas de ahorro, analizar reportes y reflexionar sobre hábitos financieros, manteniendo los datos bajo control local.
 
-> **Estado del proyecto:** MVP completo (F0 a F8), versión 0.1.0  
+> **Estado del proyecto:** MVP completo (F0 a F8), versión 0.2.0  
 > **Plataforma objetivo inicial:** Windows  
 > **Lenguaje principal:** Python  
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
@@ -13,6 +13,8 @@
 | Movimientos | Reportes | Revisión Kakeibo |
 |---|---|---|
 | ![Lista de movimientos con filtros](docs/images/movimientos.png) | ![Gastos por grupo y categoría](docs/images/reportes.png) | ![Comparación mensual y reflexión](docs/images/revision-kakeibo.png) |
+
+![Inicio con el tema Matrix RGB: consola negra, letras verdes y detalles de neón](docs/images/matrix-rgb.png)
 
 Las capturas usan los datos ficticios de demostración. Para probarla con ellos, ve a [6.4](#64-probar-con-datos-de-demostración); para usar el ejecutable, a [6.8](#68-ejecutable-para-windows).
 
@@ -39,6 +41,7 @@ Todas estas áreas están disponibles en el MVP:
 - **Presupuestos y metas de ahorro:** planificación mensual, seguimiento de límites y aportes/retiros hacia metas.
 - **Reportes, importación y exportación:** gráficos, comparativas e intercambio de datos en CSV, TXT y JSON.
 - **Revisión Kakeibo:** instancia periódica de reflexión sobre hábitos, decisiones y resultados del período.
+- **Temas:** automático (sigue a Windows), claro, oscuro y Matrix RGB, de estilo consola.
 - **Conversiones CLP / USD / UF:** conversiones y referencias en ambos sentidos con registro de valores y fechas, sin alterar cálculos históricos.
 
 ---
@@ -49,7 +52,7 @@ Todas estas áreas están disponibles en el MVP:
 - **Interfaz gráfica:** PySide6 y Qt Widgets (paquete `PySide6-Essentials`, sin WebEngine ni complementos)
 - **Base de datos:** PostgreSQL local (versión validada: 18; mínima recomendada: 15+)
 - **Acceso a datos y migraciones:** SQLAlchemy 2.x, Psycopg 3 y Alembic
-- **Visualización:** Matplotlib
+- **Visualización:** gráficos dibujados con Qt (`QPainter`)
 - **Calidad y pruebas:** Pytest y Ruff
 - **Empaquetado Windows:** PyInstaller (`--onedir`) en MVP; `pyside6-deploy` evaluable Post-MVP
 
@@ -71,6 +74,7 @@ La documentación se organiza en `docs/` para evitar duplicaciones y mantener re
   - `0004-ui-threading-and-database-access.md`
   - `0005-external-rates-provider-and-manual-fallback.md`
   - `0006-packaging-and-distribution-windows.md`
+  - `0007-charts-with-qt.md`
 
 ---
 
@@ -141,9 +145,12 @@ Primeros pasos en la aplicación: crea una cuenta, agrega categorías y registra
 | `Ctrl+T` / `Ctrl+R` | Nueva transferencia / retiro de efectivo |
 | `Ctrl+0` a `Ctrl+9` | Cambiar de sección (`Ctrl+0` abre Inicio) |
 | `F5` | Actualizar |
+| `Ctrl+Shift+T` | Cambiar al tema siguiente |
 | `Ctrl+,` | Ajustes |
 
 Los montos se escriben con punto para los miles y coma para los decimales (`1.234,56`).
+
+El tema se elige con el botón al pie del menú lateral o en **Ver > Tema**, cambia al instante y se recuerda. Las animaciones de Matrix RGB se apagan en **Ajustes**.
 
 ### 6.4 Probar con datos de demostración
 

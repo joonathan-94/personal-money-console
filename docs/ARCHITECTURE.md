@@ -189,6 +189,9 @@ personal-money-console/
 - Un helper de presentación (`TaskRunner` o similar) envuelve la ejecución de un caso de uso en un worker, gestiona el ciclo de vida y evita que la ventana se cierre durante tareas críticas o muestra confirmación.
 - Las tareas de solo lectura rápidas también pueden ejecutarse mediante el mismo mecanismo para mantener uniformidad y fluidez.
 
+- Los gráficos se dibujan con `QPainter` en el hilo de UI (ADR-0007): reciben datos ya calculados por un worker.
+- Solo el tema Matrix RGB usa un temporizador de animación (unos 12 cuadros por segundo), que se detiene con la ventana oculta o minimizada.
+
 ### 8.3 Sesiones por hilo
 - Cada worker crea su propia `Session` a partir del `sessionmaker` global; la sesión se abre y cierra dentro del worker.
 - El `Engine` es thread-safe según SQLAlchemy; no se comparten conexiones ni sesiones entre tareas.
@@ -349,7 +352,7 @@ La aplicación no crea bases automáticamente en el MVP; sí diagnostica y guía
 ## 16. Empaquetado y distribución en Windows
 
 - **MVP:** PyInstaller en modo `--onedir` y `--windowed`, generando carpeta distribuible con ejecutable, icono y metadatos de versión.
-- Incluir hooks/plugins necesarios de PySide6 y backend de Matplotlib; excluir dependencias de desarrollo.
+- Incluir hooks/plugins necesarios de PySide6; excluir dependencias de desarrollo y archivos de Qt sin uso.
 - Documentar requisito de PostgreSQL local y pasos de primer arranque (configuración de conexión/migraciones).
 - No se instala ni empaqueta PostgreSQL automáticamente en MVP.
 - Distribución inicial como carpeta comprimida; instalador formal (p. ej. Inno Setup/MSIX) y evaluación de `pyside6-deploy`/Nuitka quedan Post-MVP.
