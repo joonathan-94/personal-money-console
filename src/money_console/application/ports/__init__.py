@@ -14,6 +14,7 @@ from money_console.application.ports.repositories import (
     MovementFilter,
     MovementRepositoryPort,
     TagRepositoryPort,
+    TransferRepositoryPort,
 )
 from money_console.application.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 
@@ -27,6 +28,7 @@ __all__ = [
     "RateProvider",
     "RateProviderError",
     "TagRepositoryPort",
+    "TransferRepositoryPort",
     "UnitOfWork",
     "UnitOfWorkFactory",
 ]

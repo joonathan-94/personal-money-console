@@ -16,6 +16,7 @@ from money_console.infrastructure.category_repository import CategoryRepository
 from money_console.infrastructure.exchange_rate_repository import ExchangeRateRepository
 from money_console.infrastructure.movement_repository import MovementRepository
 from money_console.infrastructure.tag_repository import TagRepository
+from money_console.infrastructure.transfer_repository import TransferRepository
 
 
 class SqlAlchemyUnitOfWork:
@@ -31,6 +32,7 @@ class SqlAlchemyUnitOfWork:
         self.tags = TagRepository(self._session)
         self.rates = ExchangeRateRepository(self._session)
         self.movements = MovementRepository(self._session)
+        self.transfers = TransferRepository(self._session)
         return self
 
     def __exit__(

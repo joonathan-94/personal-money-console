@@ -12,6 +12,7 @@ from money_console.domain.enums import AuditAction, CurrencyUnit, KakeiboGroup, 
 from money_console.domain.exchange_rate import ExchangeRate
 from money_console.domain.movement import Movement
 from money_console.domain.tag import Tag
+from money_console.domain.transfer import Transfer
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +82,10 @@ class MovementRepositoryPort(Protocol):
 
     def count(self, criteria: MovementFilter) -> int: ...
 
+    def list_by_transfer(self, transfer_id: int) -> Sequence[Movement]:
+        """Return the legs and every fee of a transfer, including deleted ones."""
+        ...
+
     def exists_for_account(self, account_id: int) -> bool:
         """Tell whether the account has any movement, including deleted ones."""
         ...
@@ -96,3 +101,11 @@ class MovementRepositoryPort(Protocol):
     def tag_ids_by_movement(
         self, movement_ids: Collection[int]
     ) -> Mapping[int, frozenset[int]]: ...
+
+
+class TransferRepositoryPort(Protocol):
+    def save(self, transfer: Transfer, *, audit_action: AuditAction | None = None) -> Transfer: ...
+
+    def get_by_id(self, transfer_id: int) -> Transfer | None: ...
+
+    def get_many(self, transfer_ids: Collection[int]) -> Mapping[int, Transfer]: ...

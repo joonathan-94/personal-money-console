@@ -94,15 +94,7 @@ class RateService:
         return ConversionDTO(
             original=amount,
             converted=CurrencyConversionService.convert(amount, target, rate),
-            rate=RateSnapshot(
-                exchange_rate_id=rate.id,
-                rate_type=rate.rate_type,
-                value_clp=rate.value_clp,
-                effective_date=rate.effective_date,
-                fetched_at=rate.fetched_at,
-                source=rate.source,
-                is_manual=rate.is_manual,
-            ),
+            rate=RateSnapshot.from_rate(rate),
         )
 
     def _register(self, rate: ExchangeRate) -> ExchangeRateDTO:

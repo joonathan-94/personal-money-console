@@ -59,6 +59,13 @@ class _FakeMovements(_FakeRepository):
     def count(self, criteria: MovementFilter) -> int:
         return len(self.search(criteria))
 
+    def list_by_transfer(self, transfer_id: int):
+        return [
+            copy(r)
+            for r in self.rows.values()
+            if transfer_id in (r.transfer_id, r.linked_transfer_id)
+        ]
+
     def exists_for_account(self, account_id: int) -> bool:
         return any(r.account_id == account_id for r in self.rows.values())
 
@@ -79,6 +86,11 @@ class _FakeMovements(_FakeRepository):
         return {i: self.tags[i] for i in movement_ids if i in self.tags}
 
 
+class _FakeTransfers(_FakeRepository):
+    def get_many(self, transfer_ids: Collection[int]):
+        return {i: self.rows[i] for i in transfer_ids}
+
+
 class FakeUnitOfWork:
     def __init__(self) -> None:
         self.accounts = _FakeRepository()
@@ -86,6 +98,7 @@ class FakeUnitOfWork:
         self.tags = _FakeRepository()
         self.rates = _FakeRates()
         self.movements = _FakeMovements()
+        self.transfers = _FakeTransfers()
         self.commits = 0
 
     def __enter__(self) -> FakeUnitOfWork:

@@ -4,7 +4,7 @@ from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import Select, case, delete, func, insert, select
+from sqlalchemy import Select, case, delete, func, insert, or_, select
 from sqlalchemy.orm import Session
 
 from money_console.application.ports.repositories import MovementFilter
@@ -123,6 +123,19 @@ class MovementRepository:
     def count(self, criteria: MovementFilter) -> int:
         stmt = self._apply_filter(select(func.count(DBMovement.id)), criteria)
         return self._session.scalar(stmt) or 0
+
+    def list_by_transfer(self, transfer_id: int) -> Sequence[Movement]:
+        stmt = (
+            select(DBMovement)
+            .where(
+                or_(
+                    DBMovement.transfer_id == transfer_id,
+                    DBMovement.linked_transfer_id == transfer_id,
+                )
+            )
+            .order_by(DBMovement.id)
+        )
+        return [self._to_domain(db) for db in self._session.scalars(stmt)]
 
     def exists_for_account(self, account_id: int) -> bool:
         stmt = select(DBMovement.id).where(DBMovement.account_id == account_id).limit(1)
