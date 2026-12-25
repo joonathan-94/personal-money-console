@@ -7,6 +7,7 @@ from money_console.infrastructure.database import (
     apply_migrations,
     create_engine_from_url,
     create_session_factory,
+    explain_connection_error,
     validate_database_url,
 )
 from money_console.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
@@ -46,3 +47,23 @@ def test_lost_connection_becomes_an_application_error() -> None:
     with pytest.raises(DatabaseUnavailableError), SqlAlchemyUnitOfWork(factory) as uow:
         uow.accounts.list_all()
     engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("detail", "expected"),
+    [
+        ('FATAL:  password authentication failed for user "x"', "contraseña"),
+        ("FATAL:  la autentificación password falló para el usuario «x»", "contraseña"),
+        ('FATAL:  database "x" does not exist', "no existe"),
+        ("FATAL:  no existe la base de datos «x»", "no existe"),
+        ("connection failed: Connection refused (0x0000274D/10061)", "no responde"),
+        ("[Errno 11001] getaddrinfo failed", "host"),
+    ],
+)
+def test_connection_errors_are_explained_in_spanish(detail: str, expected: str) -> None:
+    explanation = explain_connection_error(detail)
+    assert explanation is not None and expected in explanation
+
+
+def test_unknown_connection_errors_keep_the_technical_detail() -> None:
+    assert explain_connection_error("server closed the connection unexpectedly") is None
