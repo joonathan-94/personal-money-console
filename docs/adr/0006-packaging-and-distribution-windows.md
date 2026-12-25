@@ -22,6 +22,12 @@ PostgreSQL local es un prerrequisito externo y no se empaqueta en el MVP. La apl
 - El `demo_seed` es una herramienta de desarrollo/repositorio, no forma parte del empaquetado de producción del MVP.
 - Instalador formal (MSI/Inno Setup), `pyside6-deploy`/Nuitka y empaquetado portable de PostgreSQL quedan Post-MVP.
 
+## Notas de implementación (F8)
+
+- La configuración, los registros y las copias de seguridad se guardan en `%LOCALAPPDATA%\money_console\`, que no se sincroniza entre equipos.
+- El diagnóstico comprueba conexión y migraciones, pero no la versión de PostgreSQL.
+- `scripts/build_windows.py` reemplaza al smoke de empaquetado de F0 e incluye las migraciones, el icono y la guía `LEEME.txt`.
+
 ## Consecuencias
 
 ### Positivas

@@ -23,6 +23,10 @@ SQLAlchemy 2.x síncrono con Psycopg 3 es la base de persistencia elegida. Las s
 - Las operaciones largas muestran progreso cuando aplica y usan cancelación cooperativa en puntos seguros.
 - Durante tareas que modifican datos se deshabilitan acciones dependientes para evitar condiciones de carrera.
 
+## Notas de implementación (F8)
+
+- `TaskRunner` emite `finished`, `failed` y `busy_changed`. La interfaz muestra un indicador de actividad; no hay progreso por etapas ni cancelación, porque las operaciones medidas tardan como máximo unos segundos.
+
 ## Consecuencias
 
 ### Positivas

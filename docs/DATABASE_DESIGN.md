@@ -578,7 +578,7 @@ No se usa como restricción automática, sino como chequeo de integridad en prue
 
 ## 11. Seeds: base y datos de demostración
 
-> Esta sección diseña los *seeds*. Su implementación efectiva ocurre en la etapa de base técnica; no se afirma que existan todavía. El seed demo se preparará al cerrar la etapa documental / iniciar la base técnica para poblar la base de desarrollo, generar capturas para el README y permitir pruebas a terceros.
+> Ambos *seeds* están implementados en `money_console/infrastructure/seeds/` (`base.py` y `demo.py`).
 
 ### 11.1 Objetivos y separación
 Se definen dos *seeds* distintos, nunca mezclados automáticamente:
@@ -594,7 +594,7 @@ Se definen dos *seeds* distintos, nunca mezclados automáticamente:
 2. **`demo_seed`** (datos ficticios para desarrollo/demostración):
    - Puebla la base de desarrollo con información realista y ficticia para capturas, README, pruebas manuales y evaluación por terceros.
    - Se ejecuta solo de forma explícita en bases de desarrollo/demostración; nunca en `_test` ni en una base de usuario sin confirmación.
-   - Es determinista e idempotente mediante UUID fijos y claves naturales.
+   - Es determinista para una misma fecha e idempotente: las cuentas tienen UUID fijos que permiten detectar una carga anterior.
    - No forma parte del empaquetado de producción del MVP; vive en herramientas de desarrollo/scripts del repositorio.
 
 ### 11.2 `base_seed`: categorías iniciales sugeridas
@@ -612,9 +612,9 @@ Reglas:
 - La idempotencia se valida por nombre normalizado (`lower(trim(name))`); los UUID pueden ser fijos para trazabilidad o generarse si no existen.
 - No se crean cuentas ni movimientos en este seed.
 
-### 11.3 `demo_seed`: contenido planificado
+### 11.3 `demo_seed`: contenido
 
-Datos ficticios sugeridos, todos claramente marcados como demostración en descripciones/notas:
+Datos ficticios, claramente marcados como demostración en descripciones/notas:
 
 - **Cuentas**:
   - Cuenta Vista (CLP, `CHECKING`, saldo inicial ficticio).
@@ -626,31 +626,30 @@ Datos ficticios sugeridos, todos claramente marcados como demostración en descr
 - **Categorías**: las del `base_seed` más alguna categoría adicional de ejemplo.
 - **Etiquetas**: `viaje`, `hogar`, `trabajo`, `regalo`, `emergencia`.
 - **Tasas históricas ficticias**: varios registros `UF` y `USD` con fechas de vigencia, fuente `demo` y `is_manual` según corresponda; valores inventados y no válidos para uso real.
-- **Movimientos** de al menos 3 meses: ingresos de sueldo, gastos en distintas categorías, compras en efectivo, ajustes simples, gastos con tarjeta.
+- **Movimientos** de 6 meses, relativos a la fecha de carga: ingresos de sueldo, gastos en distintas categorías, compras en efectivo, ajustes simples, gastos con tarjeta.
 - **Transferencias**: retiros de efectivo, transferencia a ahorro, pago de tarjeta, transferencia CLP→USD usando una tasa histórica y una transferencia con comisión modelada como gasto separado.
 - **Presupuestos**: períodos abierto y cerrado, por grupo y por categoría, incluyendo un caso cerca/superado del límite.
 - **Metas**: una meta asociada a cuenta de ahorro, una meta virtual (p. ej. viaje) y una meta asociada a alcancía.
 - **Asignaciones**: aportes y retiros trazables; algunas vinculadas a movimientos/transferencias y otras virtuales.
 - **Revisiones Kakeibo**: dos períodos con textos de ejemplo.
-- **Auditoría**: eventos mínimos de creación/edición si aportan a la demo; no se requiere auditoría exhaustiva ficticia.
+- **Auditoría**: la que generan los casos de uso al crear los datos.
 
 Reglas de seguridad e idempotencia del `demo_seed`:
 - Verifica que la base termine en `_dev` o `_demo`; si no, aborta con mensaje claro.
 - Requiere confirmación explícita (`--confirm` o diálogo) y nunca se ejecuta automáticamente.
-- Usa UUID fijos y claves naturales para poder reejecutarse sin duplicar; si detecta datos previos de demo, actualiza o informa según diseño de implementación.
+- Si las cuentas de demostración ya existen, informa y no cambia nada. Si hay otras cuentas, se detiene para no mezclar datos.
 - Se ejecuta dentro de una transacción; ante error, rollback completo.
-- No se ejecuta en `money_console_test`; las pruebas usan fixtures propias y rollback por test.
+- El comando rechaza `money_console_test`. Solo su propia prueba automática lo carga allí, sobre tablas vacías.
 - Se documenta en README cómo cargarlo para capturas y pruebas por terceros.
 
-### 11.4 Interfaz prevista de ejecución (a implementar en etapa de código)
-Los comandos concretos se definirán al construir la base técnica; la intención es:
+### 11.4 Ejecución
 
 ```bash
 python -m money_console.infrastructure.seeds.base --database-url "$MONEY_CONSOLE_DATABASE_URL"
 python -m money_console.infrastructure.seeds.demo --database-url "$MONEY_CONSOLE_DATABASE_URL" --confirm
 ```
 
-La aplicación empaquetada podrá ofrecer el `base_seed` desde onboarding; el `demo_seed` queda como herramienta de desarrollo/repositorio en MVP.
+`--extra-movements N` agrega movimientos para pruebas de rendimiento. La aplicación ofrece el `base_seed` en **Categorías > Agregar sugeridas**; el `demo_seed` es una herramienta del repositorio.
 
 ---
 
@@ -680,7 +679,7 @@ La aplicación empaquetada podrá ofrecer el `base_seed` desde onboarding; el `d
   - Verificación obligatoria de que `current_database()` termine en `_test`.
   - Esquema creado con `alembic upgrade head` una vez por sesión.
   - Cada test en transacción con rollback.
-  - No se ejecuta `demo_seed` en tests.
+  - `demo_seed` solo se ejecuta en su propia prueba de integración.
 - Pruebas específicas de:
   - Restricciones `CHECK` de precisión, transferencias y presupuestos.
   - Índices únicos parciales de piernas de transferencia y comisiones.
