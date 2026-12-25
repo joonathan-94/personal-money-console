@@ -52,33 +52,38 @@ class MindicadorRateProvider(RateProvider):
                 response = client.get(url)
                 response.raise_for_status()
                 data = response.json()
+        except httpx.TimeoutException as exc:
+            raise RateProviderError(
+                "mindicador.cl no respondió a tiempo. Inténtalo más tarde o ingresa la tasa "
+                "manualmente."
+            ) from exc
         except httpx.HTTPStatusError as exc:
             raise RateProviderError(
-                f"Mindicador HTTP error {exc.response.status_code} "
-                f"for {rate_type.value} on {target_date}."
+                f"mindicador.cl respondió con el error {exc.response.status_code} "
+                f"al consultar {rate_type.value}."
             ) from exc
         except Exception as exc:
             raise RateProviderError(
-                f"Failed to connect to Mindicador API for {rate_type.value} on {target_date}: {exc}"
+                "No se pudo consultar mindicador.cl. Revisa tu conexión a Internet."
             ) from exc
 
         series = data.get("serie")
         if not isinstance(series, list) or not series:
             raise RateProviderError(
-                f"Mindicador returned empty or invalid series for {rate_type.value}."
+                f"mindicador.cl no tiene un valor de {rate_type.value} "
+                f"para el {target_date:%d-%m-%Y}. "
+                "Los fines de semana y feriados no hay dólar observado."
             )
 
         first_item = series[0]
         val = first_item.get("valor")
         if val is None:
-            raise RateProviderError(f"Mindicador response missing 'valor' for {rate_type.value}.")
+            raise RateProviderError("La respuesta de mindicador.cl no incluye el valor.")
 
         try:
             value_clp = Decimal(str(val))
         except Exception as exc:
-            raise RateProviderError(
-                f"Invalid decimal value received from Mindicador: {val}"
-            ) from exc
+            raise RateProviderError("mindicador.cl entregó un valor que no es numérico.") from exc
 
         now = datetime.now(UTC)
         return RateFetchResult(

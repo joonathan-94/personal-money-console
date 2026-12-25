@@ -36,14 +36,14 @@ class ExchangeRate:
             raise TypeError("ExchangeRate.value_clp must be a Decimal; float is not allowed.")
 
         if not self.value_clp.is_finite() or self.value_clp <= 0:
-            raise ExchangeRateValidationError("ExchangeRate.value_clp must be positive and finite.")
+            raise ExchangeRateValidationError("El valor de la tasa debe ser mayor que cero.")
 
         if self.value_clp != round(self.value_clp, MAX_RATE_DECIMALS):
             raise ExchangeRateValidationError(
-                f"ExchangeRate.value_clp cannot exceed {MAX_RATE_DECIMALS} decimal places."
+                f"El valor de la tasa admite hasta {MAX_RATE_DECIMALS} decimales."
             )
 
         source = self.source.strip()
         if not source:
-            raise ExchangeRateValidationError("ExchangeRate source cannot be blank.")
+            raise ExchangeRateValidationError("La fuente de la tasa es obligatoria.")
         object.__setattr__(self, "source", source)

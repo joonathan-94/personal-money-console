@@ -19,21 +19,22 @@ def dialog(qtbot, isolated_paths, tmp_path, monkeypatch) -> DiagnosticDialog:
 
 
 @pytest.mark.ui
-def test_failed_check_replaces_previous_result(dialog, monkeypatch) -> None:
+def test_failed_check_replaces_previous_result(dialog, monkeypatch, qtbot) -> None:
     monkeypatch.setattr(
         diagnostic_dialog,
         "check_database_diagnostics",
         lambda *_, **__: DatabaseDiagnostics(available=True, message="todo bien"),
     )
     dialog._test_connection()
-    assert dialog.status_label.text() == "todo bien"
+    qtbot.waitUntil(lambda: dialog.status_label.text() == "todo bien")
+    assert dialog.save_button.isEnabled()
 
     def fail(*_: object, **__: object) -> None:
         raise RuntimeError("boom")
 
     monkeypatch.setattr(diagnostic_dialog, "check_database_diagnostics", fail)
     dialog._test_connection()
-    assert "boom" in dialog.status_label.text()
+    qtbot.waitUntil(lambda: "boom" in dialog.status_label.text())
 
 
 @pytest.mark.ui

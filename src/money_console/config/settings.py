@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import os
+import re
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
@@ -38,6 +40,8 @@ class UiSettings(BaseModel):
     last_export_dir: str | None = None
     last_backup_dir: str | None = None
     window_geometry: str | None = None
+    default_account_id: int | None = None
+    default_category_id: int | None = None
 
 
 class AppSettings(BaseSettings):
@@ -159,6 +163,59 @@ def load_settings(
         return AppSettings.model_validate(merged)
     except ValidationError as exc:
         raise SettingsError(f"Invalid application settings: {exc}") from exc
+
+
+def save_preferences(
+    config_file: Path,
+    settings: AppSettings,
+    changes: Mapping[str, Mapping[str, Any]],
+) -> AppSettings:
+    """Store changed values per section in config.toml and return the resulting settings.
+
+    Values set to None are removed from the file. Other existing entries are kept.
+    """
+    try:
+        updated_sections = {
+            section: type(getattr(settings, section)).model_validate(
+                {**getattr(settings, section).model_dump(), **values}
+            )
+            for section, values in changes.items()
+        }
+    except ValidationError as exc:
+        raise SettingsError(f"Invalid application settings: {exc}") from exc
+
+    ensure_default_config_file(config_file)
+    try:
+        with config_file.open("rb") as handle:
+            merged = _deep_merge(tomllib.load(handle), changes)
+        temporary = config_file.with_suffix(".toml.tmp")
+        temporary.write_text(_render_toml(merged), encoding="utf-8")
+        temporary.replace(config_file)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise SettingsError(f"Failed to write config file {config_file}: {exc}") from exc
+    return settings.model_copy(update=updated_sections)
+
+
+def _toml_key(key: str) -> str:
+    return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else json.dumps(key, ensure_ascii=False)
+
+
+def _render_toml(data: Mapping[str, Any], prefix: str = "") -> str:
+    """Render tables of scalars and lists, which is all config.toml contains."""
+    blocks: list[str] = []
+    scalars = {k: v for k, v in data.items() if v is not None and not isinstance(v, Mapping)}
+    if scalars:
+        blocks.append(
+            "".join(
+                f"{_toml_key(key)} = {json.dumps(value, ensure_ascii=False, default=str)}\n"
+                for key, value in scalars.items()
+            )
+        )
+    for key, value in data.items():
+        if isinstance(value, Mapping):
+            path = f"{prefix}{_toml_key(key)}"
+            blocks.append(f"[{path}]\n{_render_toml(value, f'{path}.')}")
+    return "\n".join(blocks)
 
 
 def require_database_url(settings: AppSettings) -> str:

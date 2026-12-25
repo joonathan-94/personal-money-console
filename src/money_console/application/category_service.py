@@ -74,11 +74,13 @@ class CategoryService:
     def _get(uow: UnitOfWork, category_id: int) -> Category:
         category = uow.categories.get_by_id(category_id)
         if category is None:
-            raise NotFoundError(f"Category {category_id} does not exist.")
+            raise NotFoundError(f"La categoría {category_id} no existe.")
         return category
 
     @staticmethod
     def _require_unique_name(uow: UnitOfWork, category: Category) -> None:
         existing = uow.categories.get_by_name(category.name)
         if existing is not None and existing.id != category.id:
-            raise ConflictError(f"A category named '{existing.name}' already exists.")
+            raise ConflictError(
+                f"Ya existe la categoría '{existing.name}'. Usa otro nombre o reactívala."
+            )

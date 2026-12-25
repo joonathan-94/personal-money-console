@@ -3,10 +3,14 @@ from __future__ import annotations
 from types import TracebackType
 from typing import Self
 
-from sqlalchemy.exc import DataError, IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError, InterfaceError, OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
-from money_console.application.errors import ConflictError, ValidationError
+from money_console.application.errors import (
+    ConflictError,
+    DatabaseUnavailableError,
+    ValidationError,
+)
 from money_console.infrastructure.account_repository import AccountRepository
 from money_console.infrastructure.category_repository import CategoryRepository
 from money_console.infrastructure.exchange_rate_repository import ExchangeRateRepository
@@ -38,9 +42,14 @@ class SqlAlchemyUnitOfWork:
         # Closing the session rolls back whatever was not committed.
         self._session.close()
         if isinstance(exc, IntegrityError):
-            raise ConflictError("The operation conflicts with existing data.") from exc
+            raise ConflictError("La operación entra en conflicto con datos existentes.") from exc
         if isinstance(exc, DataError):
-            raise ValidationError("A value is outside the range the database accepts.") from exc
+            raise ValidationError("Un valor es demasiado grande para guardarlo.") from exc
+        if isinstance(exc, OperationalError | InterfaceError):
+            raise DatabaseUnavailableError(
+                "No hay conexión con PostgreSQL. Comprueba que el servicio esté iniciado "
+                "e inténtalo de nuevo."
+            ) from exc
 
     def commit(self) -> None:
         self._session.commit()

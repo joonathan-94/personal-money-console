@@ -29,9 +29,9 @@ class Account:
     def __post_init__(self) -> None:
         self.name = self.name.strip()
         if not self.name:
-            raise AccountValidationError("Account name cannot be blank.")
+            raise AccountValidationError("El nombre de la cuenta es obligatorio.")
         if len(self.name) > 120:
-            raise AccountValidationError("Account name cannot exceed 120 characters.")
+            raise AccountValidationError("El nombre de la cuenta admite hasta 120 caracteres.")
 
         if not isinstance(self.account_type, AccountType):
             try:
@@ -54,14 +54,14 @@ class Account:
                 raise AccountValidationError(f"Invalid currency unit: {self.currency!r}") from exc
 
         if self.account_type is AccountType.CREDIT and self.nature is not AccountNature.LIABILITY:
-            raise AccountValidationError("Credit accounts must have LIABILITY nature.")
+            raise AccountValidationError("Una tarjeta de crédito debe ser una cuenta de pasivo.")
 
         if (
             self.account_type in (AccountType.CHECKING, AccountType.CASH, AccountType.SAVINGS)
             and self.nature is not AccountNature.ASSET
         ):
             raise AccountValidationError(
-                f"Account type {self.account_type.value} must have ASSET nature."
+                "Las cuentas corrientes, de efectivo y de ahorro deben ser de activo."
             )
 
         if self.initial_balance.unit is not self.currency:

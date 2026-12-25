@@ -59,11 +59,13 @@ class TagService:
     def _get(uow: UnitOfWork, tag_id: int) -> Tag:
         tag = uow.tags.get_by_id(tag_id)
         if tag is None:
-            raise NotFoundError(f"Tag {tag_id} does not exist.")
+            raise NotFoundError(f"La etiqueta {tag_id} no existe.")
         return tag
 
     @staticmethod
     def _require_unique_name(uow: UnitOfWork, tag: Tag) -> None:
         existing = uow.tags.get_by_name(tag.name)
         if existing is not None and existing.id != tag.id:
-            raise ConflictError(f"A tag named '{existing.name}' already exists.")
+            raise ConflictError(
+                f"Ya existe la etiqueta '{existing.name}'. Usa otro nombre o reactívala."
+            )

@@ -1,0 +1,352 @@
+from __future__ import annotations
+
+from datetime import date
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QWidget,
+)
+
+from money_console.application.dto import MovementDTO, MovementPage
+from money_console.application.ports import MovementFilter
+from money_console.bootstrap import AppContext
+from money_console.domain.enums import MovementDirection, MovementKind
+from money_console.presentation.formatting import (
+    KAKEIBO_GROUP_LABELS,
+    MOVEMENT_KIND_LABELS,
+    InputError,
+    format_date,
+    format_signed,
+)
+from money_console.presentation.movement_dialog import MovementDialog, MovementLookups
+from money_console.presentation.pages import Page
+from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.widgets import (
+    ERROR_STYLE,
+    POSITIVE_COLOR,
+    AmountEdit,
+    ChoiceBox,
+    Column,
+    DateEdit,
+    RecordTable,
+    confirm,
+)
+
+PAGE_SIZE = 100
+TYPING_DELAY_MS = 300
+
+
+class MovementsPage(Page):
+    title = "Movimientos"
+
+    def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
+        super().__init__(context, runner, parent)
+        self._offset = 0
+        self._build_toolbar()
+        self._build_filters()
+        self.table: RecordTable[MovementDTO] = RecordTable(
+            (
+                Column("Fecha", lambda m: format_date(m.occurred_on)),
+                Column("Tipo", lambda m: MOVEMENT_KIND_LABELS[m.kind]),
+                Column("Descripción", lambda m: m.description or "—"),
+                Column("Categoría", lambda m: m.category_name or "—"),
+                Column("Cuenta", lambda m: m.account_name),
+                Column(
+                    "Monto",
+                    lambda m: format_signed(m.amount, m.direction),
+                    numeric=True,
+                    color=lambda m: (
+                        POSITIVE_COLOR if m.direction is MovementDirection.INFLOW else None
+                    ),
+                ),
+            ),
+            stretch=2,
+            is_muted=lambda m: m.is_deleted,
+            parent=self,
+        )
+        self.page_layout.addWidget(self.table, 1)
+        self.detail_label = QLabel(self)
+        self.detail_label.setWordWrap(True)
+        self.detail_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.page_layout.addWidget(self.detail_label)
+        self._build_pager()
+
+        self.table.selection_changed.connect(self._sync_selection)
+        self.table.doubleClicked.connect(self._edit_selected)
+        self._sync_selection()
+
+    def _build_toolbar(self) -> None:
+        toolbar = QHBoxLayout()
+        self.expense_button = QPushButton("Nuevo gasto", self)
+        self.income_button = QPushButton("Nuevo ingreso", self)
+        self.adjustment_button = QPushButton("Nuevo ajuste", self)
+        self.edit_button = QPushButton("Editar", self)
+        self.delete_button = QPushButton("Eliminar", self)
+        for button in (self.expense_button, self.income_button, self.adjustment_button):
+            toolbar.addWidget(button)
+        toolbar.addStretch()
+        toolbar.addWidget(self.edit_button)
+        toolbar.addWidget(self.delete_button)
+        self.page_layout.addLayout(toolbar)
+        self.expense_button.clicked.connect(lambda: self.register(MovementKind.EXPENSE))
+        self.income_button.clicked.connect(lambda: self.register(MovementKind.INCOME))
+        self.adjustment_button.clicked.connect(lambda: self.register(MovementKind.ADJUSTMENT))
+        self.edit_button.clicked.connect(self._edit_selected)
+        self.delete_button.clicked.connect(self._toggle_deleted)
+
+    def _build_filters(self) -> None:
+        grid = QGridLayout()
+        self.text_edit = QLineEdit(self)
+        self.text_edit.setPlaceholderText("Buscar en la descripción")
+        self.text_edit.setClearButtonEnabled(True)
+        self.account_filter = ChoiceBox({None: "Todas las cuentas"}, self)
+        self.kind_filter = ChoiceBox({None: "Todos los tipos"} | MOVEMENT_KIND_LABELS, self)
+        self.category_filter = ChoiceBox({None: "Todas las categorías"}, self)
+        self.group_filter = ChoiceBox({None: "Todos los grupos"} | KAKEIBO_GROUP_LABELS, self)
+        self.from_check = QCheckBox("Desde", self)
+        self.from_edit = DateEdit(date.today().replace(day=1), self)
+        self.to_check = QCheckBox("Hasta", self)
+        self.to_edit = DateEdit(parent=self)
+        self.min_edit = AmountEdit(self, placeholder="Monto mínimo")
+        self.max_edit = AmountEdit(self, placeholder="Monto máximo")
+        self.deleted_check = QCheckBox("Incluir eliminados", self)
+        self.clear_button = QPushButton("Limpiar filtros", self)
+
+        first_row = (
+            self.text_edit,
+            self.account_filter,
+            self.kind_filter,
+            self.category_filter,
+            self.group_filter,
+        )
+        for column, widget in enumerate(first_row):
+            grid.addWidget(widget, 0, column)
+        for column, (check, edit) in enumerate(
+            ((self.from_check, self.from_edit), (self.to_check, self.to_edit))
+        ):
+            cell = QHBoxLayout()
+            cell.addWidget(check)
+            cell.addWidget(edit, 1)
+            grid.addLayout(cell, 1, column)
+            edit.setEnabled(False)
+            check.toggled.connect(edit.setEnabled)
+            check.toggled.connect(self._apply_filters)
+            edit.dateChanged.connect(self._apply_filters)
+        grid.addWidget(self.min_edit, 1, 2)
+        grid.addWidget(self.max_edit, 1, 3)
+        last_cell = QHBoxLayout()
+        last_cell.addWidget(self.deleted_check)
+        last_cell.addWidget(self.clear_button)
+        grid.addLayout(last_cell, 1, 4)
+        for column in range(5):
+            grid.setColumnStretch(column, 1)
+        self.page_layout.addLayout(grid)
+
+        self.filter_error = QLabel(self)
+        self.filter_error.setStyleSheet(ERROR_STYLE)
+        self.filter_error.setWordWrap(True)
+        self.filter_error.hide()
+        self.page_layout.addWidget(self.filter_error)
+
+        self._typing_timer = QTimer(self)
+        self._typing_timer.setSingleShot(True)
+        self._typing_timer.setInterval(TYPING_DELAY_MS)
+        self._typing_timer.timeout.connect(self._apply_filters)
+        for edit in (self.text_edit, self.min_edit, self.max_edit):
+            edit.textChanged.connect(lambda _text: self._typing_timer.start())
+        for box in first_row[1:]:
+            box.currentIndexChanged.connect(self._apply_filters)
+        self.deleted_check.toggled.connect(self._apply_filters)
+        self.clear_button.clicked.connect(self.clear_filters)
+
+    def _build_pager(self) -> None:
+        pager = QHBoxLayout()
+        self.total_label = QLabel(self)
+        self.previous_button = QPushButton("Anterior", self)
+        self.next_button = QPushButton("Siguiente", self)
+        pager.addWidget(self.total_label)
+        pager.addStretch()
+        pager.addWidget(self.previous_button)
+        pager.addWidget(self.next_button)
+        self.page_layout.addLayout(pager)
+        self.previous_button.clicked.connect(lambda: self._move_page(-PAGE_SIZE))
+        self.next_button.clicked.connect(lambda: self._move_page(PAGE_SIZE))
+
+    def current_filter(self) -> MovementFilter:
+        return MovementFilter(
+            account_id=self.account_filter.value(),
+            kind=self.kind_filter.value(),
+            category_id=self.category_filter.value(),
+            kakeibo_group=self.group_filter.value(),
+            start_date=self.from_edit.value() if self.from_check.isChecked() else None,
+            end_date=self.to_edit.value() if self.to_check.isChecked() else None,
+            search_text=self.text_edit.text(),
+            min_amount=self.min_edit.value_or_none(),
+            max_amount=self.max_edit.value_or_none(),
+            include_deleted=self.deleted_check.isChecked(),
+        )
+
+    def clear_filters(self) -> None:
+        for box in (
+            self.account_filter,
+            self.kind_filter,
+            self.category_filter,
+            self.group_filter,
+        ):
+            box.set_value(None)
+        for edit in (self.text_edit, self.min_edit, self.max_edit):
+            edit.clear()
+        for check in (self.from_check, self.to_check, self.deleted_check):
+            check.setChecked(False)
+        self._apply_filters()
+
+    def reload(self) -> None:
+        try:
+            criteria = self.current_filter()
+        except InputError as exc:
+            self.filter_error.setText(str(exc))
+            self.filter_error.show()
+            return
+        self.filter_error.hide()
+        services, offset = self.services, self._offset
+
+        def query() -> tuple[MovementLookups, MovementPage]:
+            return (
+                MovementLookups.load(services),
+                services.movements.search(criteria, limit=PAGE_SIZE, offset=offset),
+            )
+
+        self.load(query, self._show_movements)
+
+    def register(self, kind: MovementKind) -> None:
+        """Open the form for a new movement of the given kind."""
+        self._open_editor(kind, None)
+
+    def _open_editor(self, kind: MovementKind, movement: MovementDTO | None) -> None:
+        services = self.services
+
+        def open_dialog(lookups: MovementLookups) -> None:
+            if movement is None and not lookups.accounts_for(kind):
+                self._explain_missing("una cuenta", "Cuentas")
+                return
+            if (
+                movement is None
+                and kind is MovementKind.EXPENSE
+                and not lookups.active_categories()
+            ):
+                self._explain_missing("una categoría", "Categorías")
+                return
+            dialog = MovementDialog(
+                services.movements,
+                self._runner,
+                self,
+                kind,
+                lookups,
+                self._context.settings,
+                movement,
+            )
+            label = MOVEMENT_KIND_LABELS[kind]
+            self.open_form(dialog, f"{label} guardado")
+
+        self.run(lambda: MovementLookups.load(services), open_dialog)
+
+    def _explain_missing(self, what: str, section: str) -> None:
+        QMessageBox.information(
+            self,
+            "Falta un dato",
+            f"Primero necesitas {what} activa. Créala en la sección {section}.",
+        )
+
+    def _apply_filters(self) -> None:
+        self._typing_timer.stop()
+        self._offset = 0
+        self.reload()
+
+    def _move_page(self, delta: int) -> None:
+        self._offset = max(0, self._offset + delta)
+        self.reload()
+
+    def _show_movements(self, result: tuple[MovementLookups, MovementPage]) -> None:
+        lookups, page = result
+        if not page.items and page.total:
+            # The last page became empty, for example after deleting its only movement.
+            self._offset = (page.total - 1) // PAGE_SIZE * PAGE_SIZE
+            self.reload()
+            return
+        self.account_filter.set_choices(
+            {None: "Todas las cuentas"} | {a.id: a.name for a in lookups.accounts}
+        )
+        self.category_filter.set_choices(
+            {None: "Todas las categorías"} | {c.id: c.name for c in lookups.categories}
+        )
+        self.table.set_records(page.items)
+        last = self._offset + len(page.items)
+        self.total_label.setText(
+            f"{self._offset + 1} a {last} de {page.total}" if page.total else "Sin movimientos"
+        )
+        self.previous_button.setEnabled(self._offset > 0)
+        self.next_button.setEnabled(last < page.total)
+
+    def _sync_selection(self) -> None:
+        movement = self.table.selected()
+        editable = movement is not None and movement.kind not in (
+            MovementKind.TRANSFER_IN,
+            MovementKind.TRANSFER_OUT,
+        )
+        deleted = movement is not None and movement.is_deleted
+        self.edit_button.setEnabled(editable and not deleted)
+        self.delete_button.setEnabled(editable)
+        self.delete_button.setText("Restaurar" if deleted else "Eliminar")
+        self.detail_label.setText(self._describe(movement) if movement else "")
+
+    @staticmethod
+    def _describe(movement: MovementDTO) -> str:
+        parts = [
+            f"{MOVEMENT_KIND_LABELS[movement.kind]} de {movement.amount} "
+            f"el {format_date(movement.occurred_on)} en {movement.account_name}"
+        ]
+        if movement.category_name and movement.kakeibo_group:
+            group = KAKEIBO_GROUP_LABELS[movement.kakeibo_group]
+            parts.append(f"{movement.category_name} ({group})")
+        if movement.tags:
+            parts.append("Etiquetas: " + ", ".join(tag.name for tag in movement.tags))
+        if movement.is_deleted:
+            parts.append("Eliminado")
+        return " · ".join(parts) + (f"\n{movement.description}" if movement.description else "")
+
+    def _edit_selected(self) -> None:
+        movement = self.table.selected()
+        if movement is not None and self.edit_button.isEnabled():
+            self._open_editor(movement.kind, movement)
+
+    def _toggle_deleted(self) -> None:
+        movement = self.table.selected()
+        if movement is None:
+            return
+        service = self.services.movements
+        if movement.is_deleted:
+            question, accept = (
+                "¿Restaurar este movimiento? Volverá a afectar el saldo.",
+                "Restaurar",
+            )
+            action, message = service.restore, "Movimiento restaurado"
+        else:
+            question, accept = (
+                "¿Eliminar este movimiento? Dejará de afectar el saldo.\n\n"
+                "Podrás recuperarlo con «Incluir eliminados».",
+                "Eliminar",
+            )
+            action, message = service.delete, "Movimiento eliminado"
+        if confirm(self, accept, f"{self._describe(movement)}\n\n{question}", accept):
+            self.run(lambda: action(movement.id), lambda _result: self._finish_toggle(message))
+
+    def _finish_toggle(self, message: str) -> None:
+        self.notified.emit(message)
+        self.reload()

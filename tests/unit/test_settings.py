@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import tomllib
+
 import pytest
 
 from money_console.config.paths import AppPaths
@@ -7,6 +9,7 @@ from money_console.config.settings import (
     SettingsError,
     load_settings,
     require_database_url,
+    save_preferences,
 )
 
 
@@ -88,3 +91,39 @@ def test_require_database_url_returns_value(isolated_paths: AppPaths) -> None:
         environ={"MONEY_CONSOLE_DATABASE_URL": url},
     )
     assert require_database_url(settings) == url
+
+
+def test_save_preferences_round_trip(isolated_paths: AppPaths) -> None:
+    config_file = isolated_paths.config_file
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(
+        'custom = "propio"\n[ui]\ndefault_category_id = 3\n'
+        'last_export_dir = "C:\\\\Mis \\"datos\\""\n'
+        "[extra.sub]\nvalues = [1, 2]\n",
+        encoding="utf-8",
+    )
+    settings = load_settings(paths=isolated_paths, env_files=(), environ={})
+    changes = {
+        "general": {"base_currency": "USD"},
+        "network": {"external_rates_enabled": False},
+        "ui": {"default_account_id": 7, "default_category_id": None},
+    }
+    updated = save_preferences(config_file, settings, changes)
+
+    assert updated.general.base_currency == "USD"
+    assert load_settings(paths=isolated_paths, env_files=(), environ={}) == updated
+    assert updated.ui.last_export_dir == 'C:\\Mis "datos"'
+    raw = tomllib.loads(config_file.read_text(encoding="utf-8"))
+    assert raw["custom"] == "propio"
+    assert raw["extra"] == {"sub": {"values": [1, 2]}}
+    assert "default_category_id" not in raw["ui"]
+
+
+def test_save_preferences_rejects_invalid_values(isolated_paths: AppPaths) -> None:
+    settings = load_settings(paths=isolated_paths, env_files=(), environ={})
+    before = isolated_paths.config_file.read_text(encoding="utf-8")
+    with pytest.raises(SettingsError):
+        save_preferences(
+            isolated_paths.config_file, settings, {"network": {"rate_query_timeout_seconds": 0}}
+        )
+    assert isolated_paths.config_file.read_text(encoding="utf-8") == before

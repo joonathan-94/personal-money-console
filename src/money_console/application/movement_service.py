@@ -40,10 +40,12 @@ class MovementInput:
 
     def resolve_direction(self) -> MovementDirection:
         if self.kind not in (*_FIXED_DIRECTIONS, MovementKind.ADJUSTMENT):
-            raise ValidationError("Transfers cannot be registered as independent movements.")
+            raise ValidationError(
+                "Las transferencias no se registran como movimientos independientes."
+            )
         direction = self.direction or _FIXED_DIRECTIONS.get(self.kind)
         if direction is None:
-            raise ValidationError("Adjustments require an explicit direction.")
+            raise ValidationError("Indica si el ajuste aumenta o disminuye el saldo.")
         return direction
 
 
@@ -77,7 +79,7 @@ class MovementService:
         with self._uow_factory() as uow:
             current = self._get_independent(uow, movement_id)
             if current.is_deleted:
-                raise ConflictError("Restore the movement before editing it.")
+                raise ConflictError("Restaura el movimiento antes de editarlo.")
             account = self._check_references(uow, data, current)
             movement = replace(
                 current,
@@ -122,7 +124,7 @@ class MovementService:
         offset: int = 0,
     ) -> MovementPage:
         if limit < 1 or offset < 0:
-            raise ValidationError("The page limit must be positive and the offset not negative.")
+            raise ValidationError("La página solicitada no es válida.")
         criteria = criteria or MovementFilter()
         with self._uow_factory() as uow:
             movements = uow.movements.search(criteria, limit=limit, offset=offset)
@@ -142,13 +144,15 @@ class MovementService:
     def _get(uow: UnitOfWork, movement_id: int) -> Movement:
         movement = uow.movements.get_by_id(movement_id)
         if movement is None:
-            raise NotFoundError(f"Movement {movement_id} does not exist.")
+            raise NotFoundError(f"El movimiento {movement_id} no existe.")
         return movement
 
     def _get_independent(self, uow: UnitOfWork, movement_id: int) -> Movement:
         movement = self._get(uow, movement_id)
         if movement.transfer_id is not None:
-            raise ConflictError("Transfer movements can only change through their transfer.")
+            raise ConflictError(
+                "Este movimiento pertenece a una transferencia: modifica la transferencia completa."
+            )
         return movement
 
     @staticmethod
@@ -157,23 +161,23 @@ class MovementService:
     ) -> Account:
         account = uow.accounts.get_by_id(data.account_id)
         if account is None:
-            raise NotFoundError(f"Account {data.account_id} does not exist.")
+            raise NotFoundError(f"La cuenta {data.account_id} no existe.")
         keeps_account = current is not None and current.account_id == account.id
         if not account.is_active and not keeps_account:
-            raise ValidationError(f"Account '{account.name}' is inactive.")
+            raise ValidationError(f"La cuenta '{account.name}' está inactiva. Elige otra.")
         if data.kind is MovementKind.INCOME and account.nature is not AccountNature.ASSET:
-            raise ValidationError("Income can only be registered on asset accounts.")
+            raise ValidationError("Los ingresos solo se registran en cuentas de activo.")
 
         if data.category_id is not None:
             category = uow.categories.get_by_id(data.category_id)
             if category is None:
-                raise NotFoundError(f"Category {data.category_id} does not exist.")
+                raise NotFoundError(f"La categoría {data.category_id} no existe.")
             keeps_category = current is not None and current.category_id == category.id
             if not category.is_active and not keeps_category:
-                raise ValidationError(f"Category '{category.name}' is inactive.")
+                raise ValidationError(f"La categoría '{category.name}' está inactiva. Elige otra.")
 
         if data.exchange_rate_id is not None and uow.rates.get_by_id(data.exchange_rate_id) is None:
-            raise NotFoundError(f"Exchange rate {data.exchange_rate_id} does not exist.")
+            raise NotFoundError(f"La tasa {data.exchange_rate_id} no existe.")
 
         kept_tags: frozenset[int] = frozenset()
         if current is not None:
@@ -181,9 +185,9 @@ class MovementService:
         for tag_id in data.tag_ids - kept_tags:
             tag = uow.tags.get_by_id(tag_id)
             if tag is None:
-                raise NotFoundError(f"Tag {tag_id} does not exist.")
+                raise NotFoundError(f"La etiqueta {tag_id} no existe.")
             if not tag.is_active:
-                raise ValidationError(f"Tag '{tag.name}' is inactive.")
+                raise ValidationError(f"La etiqueta '{tag.name}' está inactiva. Quítala.")
         return account
 
     @staticmethod

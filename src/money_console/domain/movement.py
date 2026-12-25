@@ -50,7 +50,7 @@ class Movement:
                 ) from exc
 
         if not self.amount.is_positive:
-            raise MovementValidationError("Movement amount must be strictly positive.")
+            raise MovementValidationError("El monto debe ser mayor que cero.")
 
         if (
             self.kind in (MovementKind.EXPENSE, MovementKind.TRANSFER_OUT)
@@ -67,7 +67,7 @@ class Movement:
             raise MovementValidationError(f"{self.kind.value} movement must have INFLOW direction.")
 
         if self.kind == MovementKind.EXPENSE and self.category_id is None:
-            raise MovementValidationError("EXPENSE movement requires an active category_id.")
+            raise MovementValidationError("Un gasto requiere una categoría.")
 
         if self.kind != MovementKind.EXPENSE and self.category_id is not None:
             raise MovementValidationError(
