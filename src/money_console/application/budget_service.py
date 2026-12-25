@@ -1,23 +1,25 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
 from decimal import Decimal
 
 from money_console.application.checks import require_category
 from money_console.application.dto import BudgetDTO, BudgetPeriodDTO
 from money_console.application.errors import ConflictError, NotFoundError, ValidationError
-from money_console.application.ports import ExpenseTotal, UnitOfWork, UnitOfWorkFactory
+from money_console.application.period_totals import (
+    ConvertedTotal,
+    PeriodConverter,
+    calculate_budget_actuals,
+)
+from money_console.application.ports import UnitOfWork, UnitOfWorkFactory
 from money_console.domain.budget import (
     DEFAULT_ALERT_THRESHOLD,
     Budget,
     BudgetProgressCalculator,
 )
 from money_console.domain.category import Category
-from money_console.domain.conversion_service import CurrencyConversionService
 from money_console.domain.enums import AuditAction, CurrencyUnit, KakeiboGroup
-from money_console.domain.exchange_rate import ExchangeRate
 from money_console.domain.money import Money
 from money_console.domain.period import Period
 
@@ -31,12 +33,6 @@ class BudgetInput:
     currency: CurrencyUnit = CurrencyUnit.CLP
     kakeibo_group: KakeiboGroup | None = None
     category_id: int | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class _Actual:
-    total: Money
-    unconverted: tuple[Money, ...]
 
 
 class BudgetService:
@@ -82,7 +78,7 @@ class BudgetService:
         with self._uow_factory() as uow:
             budgets = uow.budgets.list_by_period(period)
             categories = {category.id: category for category in uow.categories.list_all()}
-            actuals = self._calculate_actuals(uow, budgets, categories)
+            actuals = self._calculate_actuals(uow, period, budgets, categories)
         items = [
             self._to_dto(budget, actuals[budget.id], categories, alert_threshold)
             for budget in budgets
@@ -104,7 +100,7 @@ class BudgetService:
             if not budgets:
                 raise ConflictError("No hay presupuestos abiertos en ese mes.")
             categories = {category.id: category for category in uow.categories.list_all()}
-            actuals = self._calculate_actuals(uow, budgets, categories)
+            actuals = self._calculate_actuals(uow, period, budgets, categories)
             missing = sorted({m.unit for actual in actuals.values() for m in actual.unconverted})
             if missing:
                 raise ValidationError(
@@ -138,33 +134,18 @@ class BudgetService:
 
     @staticmethod
     def _calculate_actuals(
-        uow: UnitOfWork, budgets: Iterable[Budget], categories: Mapping[int, Category]
-    ) -> dict[int, _Actual]:
-        actuals: dict[int, _Actual] = {}
-        converter = _ExpenseConverter(uow)
-        expenses: Iterable[ExpenseTotal] | None = None
-        for budget in budgets:
-            if budget.closed_actual_amount is not None:
-                actuals[budget.id] = _Actual(budget.closed_actual_amount, ())
-                continue
-            if expenses is None:
-                expenses = uow.movements.expense_totals(budget.period.start, budget.period.end)
-            actuals[budget.id] = converter.total(
-                (
-                    expense
-                    for expense in expenses
-                    if budget.covers(
-                        expense.category_id, categories[expense.category_id].kakeibo_group
-                    )
-                ),
-                budget.planned_amount.unit,
-            )
-        return actuals
+        uow: UnitOfWork,
+        period: Period,
+        budgets: Sequence[Budget],
+        categories: Mapping[int, Category],
+    ) -> dict[int, ConvertedTotal]:
+        totals = uow.movements.period_totals(period.start, period.end) if budgets else ()
+        return calculate_budget_actuals(budgets, totals, categories, PeriodConverter(uow))
 
     @staticmethod
     def _to_dto(
         budget: Budget,
-        actual: _Actual,
+        actual: ConvertedTotal,
         categories: Mapping[int, Category],
         alert_threshold: int,
     ) -> BudgetDTO:
@@ -187,50 +168,3 @@ class BudgetService:
             unconverted=actual.unconverted,
             is_closed=budget.is_closed,
         )
-
-
-class _ExpenseConverter:
-    """Adds expenses in one currency, using the rate in force on the date of each one."""
-
-    def __init__(self, uow: UnitOfWork) -> None:
-        self._uow = uow
-        self._effective: dict[tuple[CurrencyUnit, date], ExchangeRate | None] = {}
-
-    def total(self, expenses: Iterable[ExpenseTotal], unit: CurrencyUnit) -> _Actual:
-        total = Money(Decimal(0), unit)
-        missing: dict[CurrencyUnit, Money] = {}
-        for expense in expenses:
-            converted = self._convert(expense, unit)
-            if converted is not None:
-                total += converted
-            else:
-                pending = missing.get(expense.amount.unit)
-                missing[expense.amount.unit] = (
-                    pending + expense.amount if pending else expense.amount
-                )
-        return _Actual(total, tuple(missing.values()))
-
-    def _convert(self, expense: ExpenseTotal, unit: CurrencyUnit) -> Money | None:
-        """Convert through CLP, the currency every rate refers to."""
-        amount = expense.amount
-        if amount.unit is unit:
-            return amount
-        for target in (CurrencyUnit.CLP, unit):
-            if amount.unit is target:
-                continue
-            foreign = amount.unit if target is CurrencyUnit.CLP else target
-            rate = self._find_rate(expense, foreign)
-            if rate is None:
-                return None
-            amount = CurrencyConversionService.convert(amount, target, rate)
-        return amount
-
-    def _find_rate(self, expense: ExpenseTotal, unit: CurrencyUnit) -> ExchangeRate | None:
-        if expense.exchange_rate_id is not None:
-            recorded = self._uow.rates.get_by_id(expense.exchange_rate_id)
-            if recorded is not None and recorded.rate_type is unit:
-                return recorded
-        key = (unit, expense.occurred_on)
-        if key not in self._effective:
-            self._effective[key] = self._uow.rates.get_effective_rate(*key)
-        return self._effective[key]

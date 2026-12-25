@@ -1,0 +1,134 @@
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, replace
+from datetime import date
+
+from money_console.application.dto import PeriodSummaryDTO, ReviewDTO, ReviewPeriodDTO
+from money_console.application.errors import NotFoundError, ValidationError
+from money_console.application.period_totals import PeriodConverter, calculate_budget_actuals
+from money_console.application.ports import DatedAmount, UnitOfWork, UnitOfWorkFactory
+from money_console.domain.enums import (
+    AllocationDirection,
+    CurrencyUnit,
+    KakeiboGroup,
+    MovementKind,
+)
+from money_console.domain.kakeibo_review import KakeiboReview
+from money_console.domain.period import Period
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewInput:
+    """Answers to the fixed template; at least one is required."""
+
+    reviewed_on: date
+    summary: str = ""
+    what_worked: str = ""
+    what_to_improve: str = ""
+    savings_reflection: str = ""
+
+
+class ReviewService:
+    def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
+        self._uow_factory = uow_factory
+
+    def save(self, period: Period, data: ReviewInput) -> ReviewDTO:
+        """Write the review of a month, or edit it when it already exists."""
+        if period > Period.current():
+            raise ValidationError("No puedes revisar un mes que aún no empieza.")
+        with self._uow_factory() as uow:
+            current = uow.reviews.get_by_period(period)
+            answers = asdict(data)
+            review = (
+                KakeiboReview(period=period, **answers)
+                if current is None
+                else replace(current, **answers)
+            )
+            result = ReviewDTO.from_entity(uow.reviews.save(review))
+            uow.commit()
+        return result
+
+    def delete(self, period: Period) -> None:
+        with self._uow_factory() as uow:
+            review = uow.reviews.get_by_period(period)
+            if review is None:
+                raise NotFoundError("Ese mes no tiene una revisión.")
+            uow.reviews.delete(review)
+            uow.commit()
+
+    def list_all(self) -> tuple[ReviewDTO, ...]:
+        """Return every review, the most recent month first."""
+        with self._uow_factory() as uow:
+            return tuple(ReviewDTO.from_entity(review) for review in uow.reviews.list_all())
+
+    def get_period(
+        self, period: Period, currency: CurrencyUnit = CurrencyUnit.CLP
+    ) -> ReviewPeriodDTO:
+        """Return the review of a month and its figures next to those of the previous one."""
+        with self._uow_factory() as uow:
+            review = uow.reviews.get_by_period(period)
+            return ReviewPeriodDTO(
+                period=period,
+                review=ReviewDTO.from_entity(review) if review else None,
+                current=self._summarize(uow, period, currency),
+                previous=self._summarize(uow, period.shift(-1), currency),
+            )
+
+    @staticmethod
+    def _summarize(uow: UnitOfWork, period: Period, currency: CurrencyUnit) -> PeriodSummaryDTO:
+        converter = PeriodConverter(uow)
+        categories = {category.id: category for category in uow.categories.list_all()}
+        totals = uow.movements.period_totals(period.start, period.end)
+        income = converter.total(
+            (total for total in totals if total.kind is MovementKind.INCOME), currency
+        )
+        expense = converter.total(
+            (total for total in totals if total.kind is MovementKind.EXPENSE), currency
+        )
+        by_group = {
+            group: converter.total(
+                (
+                    total
+                    for total in totals
+                    if total.kind is MovementKind.EXPENSE
+                    and categories[total.category_id].kakeibo_group is group
+                ),
+                currency,
+            ).total
+            for group in KakeiboGroup
+        }
+        allocations = uow.goals.list_allocations([goal.id for goal in uow.goals.list_all()])
+        goal_savings = converter.total(
+            (
+                DatedAmount(
+                    amount=(
+                        allocation.amount
+                        if allocation.direction is AllocationDirection.CONTRIBUTION
+                        else -allocation.amount
+                    ),
+                    occurred_on=allocation.occurred_on,
+                )
+                for allocation in allocations
+                if period.start <= allocation.occurred_on <= period.end
+            ),
+            currency,
+        )
+        budgets = uow.budgets.list_by_period(period)
+        actuals = calculate_budget_actuals(budgets, totals, categories, converter)
+        return PeriodSummaryDTO(
+            period=period,
+            income=income.total,
+            expense=expense.total,
+            net=income.total - expense.total,
+            expense_by_group=by_group,
+            goal_savings=goal_savings.total,
+            budget_count=len(budgets),
+            exceeded_budgets=sum(
+                actuals[budget.id].total.amount > budget.planned_amount.amount for budget in budgets
+            ),
+            missing_rates=frozenset(
+                money.unit
+                for result in (income, expense, goal_savings, *actuals.values())
+                for money in result.unconverted
+            ),
+        )
