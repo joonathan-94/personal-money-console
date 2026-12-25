@@ -26,6 +26,7 @@ from money_console.presentation.formatting import (
     KAKEIBO_GROUP_LABELS,
     format_date,
     format_period,
+    missing_rates_notice,
 )
 from money_console.presentation.pages import MonthlyPage
 from money_console.presentation.task_runner import TaskRunner
@@ -200,11 +201,8 @@ class ReviewPage(MonthlyPage):
         self.table.set_records(compare(view))
         self.table.fit_height()
         self.history_table.set_records(history)
-        units = sorted(view.current.missing_rates | view.previous.missing_rates)
-        self.notice_label.setText(
-            f"Faltan montos en {' y '.join(units)} porque no hay una tasa para su fecha. "
-            "Regístrala en la sección Tasas."
-        )
+        units = view.current.missing_rates | view.previous.missing_rates
+        self.notice_label.setText(missing_rates_notice(units))
         self.notice_label.setVisible(bool(units))
         self._show_review()
 

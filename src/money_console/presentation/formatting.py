@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from datetime import date
 from decimal import ROUND_DOWN, Decimal
 
@@ -101,6 +102,22 @@ def format_period(period: Period) -> str:
 def format_percent(value: Decimal) -> str:
     """Round down, so 99,96 % never looks complete."""
     return f"{format_decimal(value.quantize(Decimal('0.1'), rounding=ROUND_DOWN))} %"
+
+
+def format_compact(value: float) -> str:
+    """Short form for chart axes: 1.500, 20 mil, 1,5 M."""
+    for size, suffix in ((1_000_000_000, " mil M"), (1_000_000, " M"), (10_000, " mil")):
+        if abs(value) >= size:
+            scaled = value / (1_000 if size == 10_000 else size)
+            return f"{format_decimal(Decimal(f'{scaled:.1f}'))}{suffix}"
+    return format_decimal(Decimal(f"{value:.2f}"))
+
+
+def missing_rates_notice(units: Collection[CurrencyUnit]) -> str:
+    return (
+        f"Faltan montos en {' y '.join(sorted(units))} porque no hay una tasa para su fecha. "
+        "Regístrala en la sección Tasas."
+    )
 
 
 def format_signed(amount: Money, direction: MovementDirection) -> str:

@@ -49,8 +49,8 @@ def test_every_section_loads(window, settle) -> None:
 
 
 def test_credit_account_debt_is_stored_as_negative(window, context, open_form, settle) -> None:
-    window.navigation.setCurrentRow(1)
-    window.pages[1].new_button.click()
+    window.navigation.setCurrentRow(2)
+    window.pages[2].new_button.click()
     form = open_form()
     form.submit()
     settle()
@@ -64,10 +64,10 @@ def test_credit_account_debt_is_stored_as_negative(window, context, open_form, s
     form.submit()
     settle()
     assert str(context.services.accounts.list_all()[0].balance) == "-$85.000"
-    assert len(window.pages[1].table.records) == 1
+    assert len(window.pages[2].table.records) == 1
 
-    window.pages[1].table.selectRow(0)
-    window.pages[1].edit_button.click()
+    window.pages[2].table.selectRow(0)
+    window.pages[2].edit_button.click()
     form = open_form()
     assert form.balance_edit.text() == "85.000"
     form.submit()
@@ -77,8 +77,8 @@ def test_credit_account_debt_is_stored_as_negative(window, context, open_form, s
 
 def test_deactivating_asks_first(window, context, settle, monkeypatch) -> None:
     context.services.tags.create("viaje")
-    page = window.pages[3]
-    window.navigation.setCurrentRow(3)
+    page = window.pages[4]
+    window.navigation.setCurrentRow(4)
     settle()
     page.table.selectRow(0)
     monkeypatch.setattr(pages, "confirm", lambda *_: False)
@@ -179,6 +179,7 @@ def test_delete_and_restore_movement(window, context, settle, monkeypatch) -> No
 
 def test_filters(window, qtbot) -> None:
     page = window.movements_page
+    window.navigation.setCurrentRow(window.pages.index(page))
     page.min_edit.setText("10.50")
     qtbot.waitUntil(page.filter_error.isVisible)
     page.min_edit.setText("1.000")
@@ -224,8 +225,8 @@ def test_fetched_rate_is_saved_only_when_confirmed(
     provider = FakeRateProvider({(CurrencyUnit.USD, date.today()): Decimal("950.5")})
     uow_factory = context.services.rates._uow_factory
     context.services = AppServices.build(uow_factory, provider)
-    page = window.pages[4]
-    window.navigation.setCurrentRow(4)
+    page = window.pages[5]
+    window.navigation.setCurrentRow(5)
     settle()
     for accepted in (False, True):
         monkeypatch.setattr(rates_page, "confirm", lambda *_, answer=accepted: answer)
@@ -242,8 +243,8 @@ def test_fetched_rate_is_saved_only_when_confirmed(
 
 
 def test_failed_query_offers_manual_entry(window, context, open_form, settle) -> None:
-    window.navigation.setCurrentRow(4)
-    window.pages[4].fetch_button.click()
+    window.navigation.setCurrentRow(5)
+    window.pages[5].fetch_button.click()
     form = open_form()
     form.type_box.set_value(CurrencyUnit.UF)
     form.submit()
