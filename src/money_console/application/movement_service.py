@@ -6,7 +6,14 @@ from datetime import date
 from decimal import Decimal
 
 from money_console.application.checks import require_account, require_category
-from money_console.application.dto import MovementDTO, MovementPage, TagDTO
+from money_console.application.dto import (
+    AccountOptionDTO,
+    CatalogDTO,
+    CategoryDTO,
+    MovementDTO,
+    MovementPage,
+    TagDTO,
+)
 from money_console.application.errors import ConflictError, NotFoundError, ValidationError
 from money_console.application.goal_allocations import save_movement
 from money_console.application.ports import MovementFilter, UnitOfWork, UnitOfWorkFactory
@@ -112,11 +119,11 @@ class MovementService:
                 movement.restore()
                 movement = save_movement(uow, movement)
                 uow.commit()
-            return self._to_dtos(uow, [movement])[0]
+            return self._to_dto(uow, movement)
 
     def get(self, movement_id: int) -> MovementDTO:
         with self._uow_factory() as uow:
-            return self._to_dtos(uow, [self._get(uow, movement_id)])[0]
+            return self._to_dto(uow, self._get(uow, movement_id))
 
     def search(
         self,
@@ -129,16 +136,22 @@ class MovementService:
             raise ValidationError("La página solicitada no es válida.")
         criteria = criteria or MovementFilter()
         with self._uow_factory() as uow:
+            catalog = self._load_catalog(uow)
             movements = uow.movements.search(criteria, limit=limit, offset=offset)
             return MovementPage(
-                items=self._to_dtos(uow, movements),
+                items=self._to_dtos(uow, movements, catalog),
                 total=uow.movements.count(criteria),
+                catalog=catalog,
             )
+
+    def get_catalog(self) -> CatalogDTO:
+        with self._uow_factory() as uow:
+            return self._load_catalog(uow)
 
     def _save(self, uow: UnitOfWork, movement: Movement, tag_ids: frozenset[int]) -> MovementDTO:
         saved = save_movement(uow, movement)
         uow.movements.set_tags(saved.id, tag_ids)
-        result = self._to_dtos(uow, [saved])[0]
+        result = self._to_dto(uow, saved)
         uow.commit()
         return result
 
@@ -186,13 +199,26 @@ class MovementService:
                 raise ValidationError(f"La etiqueta '{tag.name}' está inactiva. Quítala.")
         return account
 
+    def _to_dto(self, uow: UnitOfWork, movement: Movement) -> MovementDTO:
+        return self._to_dtos(uow, [movement], self._load_catalog(uow))[0]
+
     @staticmethod
-    def _to_dtos(uow: UnitOfWork, movements: Sequence[Movement]) -> tuple[MovementDTO, ...]:
+    def _load_catalog(uow: UnitOfWork) -> CatalogDTO:
+        return CatalogDTO(
+            accounts=tuple(map(AccountOptionDTO.from_entity, uow.accounts.list_all())),
+            categories=tuple(map(CategoryDTO.from_entity, uow.categories.list_all())),
+            tags=tuple(map(TagDTO.from_entity, uow.tags.list_all())),
+        )
+
+    @staticmethod
+    def _to_dtos(
+        uow: UnitOfWork, movements: Sequence[Movement], catalog: CatalogDTO
+    ) -> tuple[MovementDTO, ...]:
         if not movements:
             return ()
-        accounts = {account.id: account for account in uow.accounts.list_all()}
-        categories = {category.id: category for category in uow.categories.list_all()}
-        tags = {tag.id: TagDTO.from_entity(tag) for tag in uow.tags.list_all()}
+        accounts = {account.id: account for account in catalog.accounts}
+        categories = {category.id: category for category in catalog.categories}
+        tags = {tag.id: tag for tag in catalog.tags}
         tag_ids = uow.movements.tag_ids_by_movement([movement.id for movement in movements])
         transfers = uow.transfers.get_many(
             {movement.transfer_id for movement in movements if movement.transfer_id is not None}

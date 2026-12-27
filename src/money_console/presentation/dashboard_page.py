@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QFrame,
@@ -13,10 +11,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from money_console.application.dto import AccountDTO, BudgetDTO, GoalDTO, OverviewDTO
+from money_console.application.dto import AccountDTO, BudgetDTO, DashboardDTO, GoalDTO
 from money_console.bootstrap import AppContext
 from money_console.domain.enums import CurrencyUnit
-from money_console.domain.period import Period
 from money_console.presentation.budgets_page import ALERT_LABELS, ALERT_TONES, budget_name
 from money_console.presentation.charts import ChartView, evolution_chart
 from money_console.presentation.formatting import MONTH_NAMES, format_percent, missing_rates_notice
@@ -24,13 +21,6 @@ from money_console.presentation.pages import Page
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import Tone
 from money_console.presentation.widgets import Column, RecordTable
-
-
-@dataclass(frozen=True, slots=True)
-class _DashboardView:
-    overview: OverviewDTO
-    budgets: tuple[BudgetDTO, ...]
-    goals: tuple[GoalDTO, ...]
 
 
 class StatTile(QFrame):
@@ -148,18 +138,11 @@ class DashboardPage(Page):
         currency = CurrencyUnit(settings.general.base_currency)
         threshold = settings.budgets.alert_threshold_percent
 
-        def query() -> _DashboardView:
-            return _DashboardView(
-                overview=services.reports.get_overview(currency),
-                budgets=services.budgets.get_period(
-                    Period.current(), alert_threshold=threshold
-                ).budgets,
-                goals=services.goals.list_all(),
-            )
+        self.load(
+            lambda: services.dashboard.get(currency, alert_threshold=threshold), self._show_view
+        )
 
-        self.load(query, self._show_view)
-
-    def _show_view(self, view: _DashboardView) -> None:
+    def _show_view(self, view: DashboardDTO) -> None:
         overview = view.overview
         previous, current = overview.months[-2:]
         before = MONTH_NAMES[previous.period.month - 1].capitalize()

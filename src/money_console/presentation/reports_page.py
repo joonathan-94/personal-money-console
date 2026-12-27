@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from money_console.application.dto import (
+    CatalogDTO,
     CategoryTotalDTO,
     GoalTotalDTO,
     MonthTotalDTO,
@@ -43,7 +44,6 @@ from money_console.presentation.formatting import (
     format_percent,
     format_period,
 )
-from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.pages import Page
 from money_console.presentation.report_export import EXPORT_FORMATS
 from money_console.presentation.task_runner import TaskRunner
@@ -203,20 +203,20 @@ class ReportsPage(Page):
         self.export_button.setEnabled(False)
         self.load(
             lambda: (
-                MovementLookups.load(services),
+                services.movements.get_catalog(),
                 services.reports.generate(criteria, currency),
             ),
             lambda result: self._show_report(*result),
         )
 
-    def _show_report(self, lookups: MovementLookups, report: ReportDTO) -> None:
+    def _show_report(self, catalog: CatalogDTO, report: ReportDTO) -> None:
         self._report = report
         self.export_button.setEnabled(True)
         self.account_filter.set_choices(
-            {None: "Todas las cuentas"} | {a.id: a.name for a in lookups.accounts}
+            {None: "Todas las cuentas"} | {a.id: a.name for a in catalog.accounts}
         )
         self.category_filter.set_choices(
-            {None: "Todas las categorías"} | {c.id: c.name for c in lookups.categories}
+            {None: "Todas las categorías"} | {c.id: c.name for c in catalog.categories}
         )
         expense_only = report.criteria.is_expense_only
         for column in (1, 3):

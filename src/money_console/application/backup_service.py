@@ -4,6 +4,7 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from money_console import __version__
 from money_console.application.errors import (
@@ -86,9 +87,21 @@ def _render(uow: UnitOfWork) -> str:
         "schema_version": BACKUP_SCHEMA_VERSION,
         "app_version": __version__,
         "exported_at": datetime.now(UTC).isoformat(),
-        "data": uow.backups.dump(),
     }
-    return json.dumps(content, ensure_ascii=False, indent=1) + "\n"
+    header = json.dumps(content, ensure_ascii=False, indent=1).removesuffix("\n}")
+    tables = ",\n".join(
+        f"  {json.dumps(name)}: {_render_rows(rows)}" for name, rows in uow.backups.dump().items()
+    )
+    return f'{header},\n "data": {{\n{tables}\n }}\n}}\n'
+
+
+def _render_rows(rows: Sequence[Mapping[str, Any]]) -> str:
+    """Write flat rows as json.dumps(indent=1) would, which is several times slower."""
+    if not rows:
+        return "[]"
+    encode = json.JSONEncoder(ensure_ascii=False, separators=(",\n    ", ": ")).encode
+    items = ",\n".join(f"   {{\n    {encode(row)[1:-1]}\n   }}" for row in rows)
+    return f"[\n{items}\n  ]"
 
 
 def _parse(text: str) -> tuple[BackupInfo, BackupTables]:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -21,7 +22,11 @@ class AuditEvent:
 
 
 def record_audit_event(session: Session, event: AuditEvent) -> None:
-    occurred_at = event.occurred_at or datetime.now(UTC)
+    record_audit_events(session, [event])
+
+
+def record_audit_events(session: Session, events: Sequence[AuditEvent]) -> None:
+    now = datetime.now(UTC)
     session.execute(
         text(
             """
@@ -33,12 +38,15 @@ def record_audit_event(session: Session, event: AuditEvent) -> None:
             )
             """
         ),
-        {
-            "entity_type": event.entity_type,
-            "entity_id": event.entity_id,
-            "entity_uuid": event.entity_uuid,
-            "action": event.action.value,
-            "occurred_at": occurred_at,
-            "summary": event.summary,
-        },
+        [
+            {
+                "entity_type": event.entity_type,
+                "entity_id": event.entity_id,
+                "entity_uuid": event.entity_uuid,
+                "action": event.action.value,
+                "occurred_at": event.occurred_at or now,
+                "summary": event.summary,
+            }
+            for event in events
+        ],
     )

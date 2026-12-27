@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -11,6 +11,7 @@ from money_console.application.dto import AllocationDTO, GoalDTO, LinkableMoveme
 from money_console.application.errors import ConflictError, NotFoundError, ValidationError
 from money_console.application.goal_allocations import refresh_achievement
 from money_console.application.ports import MovementFilter, UnitOfWork, UnitOfWorkFactory
+from money_console.domain.account import Account
 from money_console.domain.enums import (
     AccountNature,
     AllocationDirection,
@@ -121,8 +122,7 @@ class GoalService:
 
     def list_all(self, *, include_finished: bool = False) -> tuple[GoalDTO, ...]:
         with self._uow_factory() as uow:
-            goals = uow.goals.list_all()
-            result = self._to_dtos(uow, goals)
+            result = self._build(uow)
         return tuple(dto for dto in result if dto.is_open or include_finished)
 
     def allocate(self, goal_id: int, data: AllocationInput) -> GoalDTO:
@@ -232,7 +232,7 @@ class GoalService:
             )
 
     def _commit(self, uow: UnitOfWork, goal: SavingsGoal) -> GoalDTO:
-        result = next(dto for dto in self._to_dtos(uow, uow.goals.list_all()) if dto.id == goal.id)
+        result = next(dto for dto in self._build(uow) if dto.id == goal.id)
         uow.commit()
         return result
 
@@ -244,44 +244,50 @@ class GoalService:
         return goal
 
     @staticmethod
-    def _to_dtos(uow: UnitOfWork, goals: Sequence[SavingsGoal]) -> list[GoalDTO]:
-        """Build every goal at once: those sharing an account must fit in its balance."""
-        allocations: defaultdict[int, list[GoalAllocation]] = defaultdict(list)
-        for allocation in uow.goals.list_allocations([goal.id for goal in goals]):
-            allocations[allocation.goal_id].append(allocation)
-        progress = {
-            goal.id: GoalProgressCalculator.calculate(goal.target_amount, allocations[goal.id])
-            for goal in goals
-        }
-        accounts = {account.id: account for account in uow.accounts.list_all()}
-        net_totals = uow.movements.net_totals_by_account()
-        reserved: defaultdict[int, Decimal] = defaultdict(Decimal)
-        for goal in goals:
-            if goal.is_open and goal.account_id is not None:
-                reserved[goal.account_id] += progress[goal.id].saved.amount
+    def _build(uow: UnitOfWork) -> list[GoalDTO]:
+        return build_goals(uow, uow.accounts.list_all(), uow.movements.net_totals_by_account())
 
-        def lacks_funds(goal: SavingsGoal) -> bool:
-            if not goal.is_open or goal.account_id is None:
-                return False
-            balance = accounts[goal.account_id].initial_balance.amount
-            balance += net_totals.get(goal.account_id, Decimal(0))
-            return reserved[goal.account_id] > max(balance, Decimal(0))
 
-        return [
-            GoalDTO(
-                id=goal.id,
-                name=goal.name,
-                target=goal.target_amount,
-                target_date=goal.target_date,
-                account_id=goal.account_id,
-                account_name=accounts[goal.account_id].name if goal.account_id else None,
-                status=goal.status,
-                is_open=goal.is_open,
-                saved=progress[goal.id].saved,
-                remaining=progress[goal.id].remaining,
-                percent=progress[goal.id].percent,
-                allocations=tuple(AllocationDTO.from_entity(a) for a in allocations[goal.id]),
-                lacks_funds=lacks_funds(goal),
-            )
-            for goal in goals
-        ]
+def build_goals(
+    uow: UnitOfWork, accounts: Iterable[Account], net_totals: Mapping[int, Decimal]
+) -> list[GoalDTO]:
+    """Build every goal at once: those sharing an account must fit in its balance."""
+    goals = uow.goals.list_all()
+    allocations: defaultdict[int, list[GoalAllocation]] = defaultdict(list)
+    for allocation in uow.goals.list_allocations():
+        allocations[allocation.goal_id].append(allocation)
+    progress = {
+        goal.id: GoalProgressCalculator.calculate(goal.target_amount, allocations[goal.id])
+        for goal in goals
+    }
+    accounts_by_id = {account.id: account for account in accounts}
+    reserved: defaultdict[int, Decimal] = defaultdict(Decimal)
+    for goal in goals:
+        if goal.is_open and goal.account_id is not None:
+            reserved[goal.account_id] += progress[goal.id].saved.amount
+
+    def lacks_funds(goal: SavingsGoal) -> bool:
+        if not goal.is_open or goal.account_id is None:
+            return False
+        balance = accounts_by_id[goal.account_id].initial_balance.amount
+        balance += net_totals.get(goal.account_id, Decimal(0))
+        return reserved[goal.account_id] > max(balance, Decimal(0))
+
+    return [
+        GoalDTO(
+            id=goal.id,
+            name=goal.name,
+            target=goal.target_amount,
+            target_date=goal.target_date,
+            account_id=goal.account_id,
+            account_name=accounts_by_id[goal.account_id].name if goal.account_id else None,
+            status=goal.status,
+            is_open=goal.is_open,
+            saved=progress[goal.id].saved,
+            remaining=progress[goal.id].remaining,
+            percent=progress[goal.id].percent,
+            allocations=tuple(AllocationDTO.from_entity(a) for a in allocations[goal.id]),
+            lacks_funds=lacks_funds(goal),
+        )
+        for goal in goals
+    ]

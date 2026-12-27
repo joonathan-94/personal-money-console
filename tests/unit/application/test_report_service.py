@@ -158,7 +158,7 @@ def test_overview_values_balances_with_the_latest_rate(services, data) -> None:
     services.accounts.deactivate(debt)
     _register(services, data["dollars"], MovementKind.INCOME, 50, current.start)
 
-    overview = services.reports.get_overview()
+    overview = services.dashboard.get().overview
     # An inactive account only disappears when it no longer holds money.
     assert {account.name for account in overview.accounts} == {"Pesos", "USD", "Deuda"}
     assert overview.debts == clp(-4_000) + clp(100_000 - 30_000 - 99_999)
@@ -169,4 +169,4 @@ def test_overview_values_balances_with_the_latest_rate(services, data) -> None:
     assert overview.missing_rates == frozenset()
 
     _account(services, "Fondo", CurrencyUnit.UF, initial=3)
-    assert services.reports.get_overview().missing_rates == {CurrencyUnit.UF}
+    assert services.dashboard.get().overview.missing_rates == {CurrencyUnit.UF}

@@ -76,20 +76,7 @@ class BudgetService:
         self, period: Period, *, alert_threshold: int = DEFAULT_ALERT_THRESHOLD
     ) -> BudgetPeriodDTO:
         with self._uow_factory() as uow:
-            budgets = uow.budgets.list_by_period(period)
-            categories = {category.id: category for category in uow.categories.list_all()}
-            actuals = self._calculate_actuals(uow, period, budgets, categories)
-        items = [
-            self._to_dto(budget, actuals[budget.id], categories, alert_threshold)
-            for budget in budgets
-        ]
-        items.sort(key=lambda item: (item.category_name is not None, item.category_name or ""))
-        return BudgetPeriodDTO(
-            period=period,
-            budgets=tuple(items),
-            is_closed=any(budget.is_closed for budget in budgets),
-            has_ended=period < Period.current(),
-        )
+            return build_budget_period(uow, period, alert_threshold)
 
     def close_period(self, period: Period) -> None:
         """Freeze the budgets of a finished month together with their actual spending."""
@@ -100,7 +87,7 @@ class BudgetService:
             if not budgets:
                 raise ConflictError("No hay presupuestos abiertos en ese mes.")
             categories = {category.id: category for category in uow.categories.list_all()}
-            actuals = self._calculate_actuals(uow, period, budgets, categories)
+            actuals = _calculate_actuals(uow, period, budgets, categories)
             missing = sorted({m.unit for actual in actuals.values() for m in actual.unconverted})
             if missing:
                 raise ValidationError(
@@ -132,39 +119,53 @@ class BudgetService:
             raise ConflictError("El mes está cerrado. Reábrelo para cambiar sus presupuestos.")
         return budget
 
-    @staticmethod
-    def _calculate_actuals(
-        uow: UnitOfWork,
-        period: Period,
-        budgets: Sequence[Budget],
-        categories: Mapping[int, Category],
-    ) -> dict[int, ConvertedTotal]:
-        totals = uow.movements.period_totals(period.start, period.end) if budgets else ()
-        return calculate_budget_actuals(budgets, totals, categories, PeriodConverter(uow))
 
-    @staticmethod
-    def _to_dto(
-        budget: Budget,
-        actual: ConvertedTotal,
-        categories: Mapping[int, Category],
-        alert_threshold: int,
-    ) -> BudgetDTO:
-        progress = BudgetProgressCalculator.calculate(
-            budget.planned_amount, actual.total, alert_threshold
-        )
-        return BudgetDTO(
-            id=budget.id,
-            period=budget.period,
-            kakeibo_group=budget.kakeibo_group,
-            category_id=budget.category_id,
-            category_name=(
-                categories[budget.category_id].name if budget.category_id is not None else None
-            ),
-            planned=budget.planned_amount,
-            actual=progress.actual,
-            remaining=progress.remaining,
-            percent=progress.percent,
-            alert=progress.alert,
-            unconverted=actual.unconverted,
-            is_closed=budget.is_closed,
-        )
+def build_budget_period(uow: UnitOfWork, period: Period, alert_threshold: int) -> BudgetPeriodDTO:
+    budgets = uow.budgets.list_by_period(period)
+    categories = {category.id: category for category in uow.categories.list_all()}
+    actuals = _calculate_actuals(uow, period, budgets, categories)
+    items = [_to_dto(budget, actuals[budget.id], categories, alert_threshold) for budget in budgets]
+    items.sort(key=lambda item: (item.category_name is not None, item.category_name or ""))
+    return BudgetPeriodDTO(
+        period=period,
+        budgets=tuple(items),
+        is_closed=any(budget.is_closed for budget in budgets),
+        has_ended=period < Period.current(),
+    )
+
+
+def _calculate_actuals(
+    uow: UnitOfWork,
+    period: Period,
+    budgets: Sequence[Budget],
+    categories: Mapping[int, Category],
+) -> dict[int, ConvertedTotal]:
+    totals = uow.movements.period_totals(period.start, period.end) if budgets else ()
+    return calculate_budget_actuals(budgets, totals, categories, PeriodConverter(uow))
+
+
+def _to_dto(
+    budget: Budget,
+    actual: ConvertedTotal,
+    categories: Mapping[int, Category],
+    alert_threshold: int,
+) -> BudgetDTO:
+    progress = BudgetProgressCalculator.calculate(
+        budget.planned_amount, actual.total, alert_threshold
+    )
+    return BudgetDTO(
+        id=budget.id,
+        period=budget.period,
+        kakeibo_group=budget.kakeibo_group,
+        category_id=budget.category_id,
+        category_name=(
+            categories[budget.category_id].name if budget.category_id is not None else None
+        ),
+        planned=budget.planned_amount,
+        actual=progress.actual,
+        remaining=progress.remaining,
+        percent=progress.percent,
+        alert=progress.alert,
+        unconverted=actual.unconverted,
+        is_closed=budget.is_closed,
+    )

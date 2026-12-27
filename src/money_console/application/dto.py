@@ -58,6 +58,29 @@ class AccountDTO:
 
 
 @dataclass(frozen=True, slots=True)
+class AccountOptionDTO:
+    """An account to choose from: it has no balance, which is costly to calculate."""
+
+    id: int
+    name: str
+    account_type: AccountType
+    nature: AccountNature
+    currency: CurrencyUnit
+    is_active: bool
+
+    @classmethod
+    def from_entity(cls, account: Account) -> AccountOptionDTO:
+        return cls(
+            id=account.id,
+            name=account.name,
+            account_type=account.account_type,
+            nature=account.nature,
+            currency=account.currency,
+            is_active=account.is_active,
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class CategoryDTO:
     id: int
     name: str
@@ -78,6 +101,15 @@ class TagDTO:
     @classmethod
     def from_entity(cls, tag: Tag) -> TagDTO:
         return cls(tag.id, tag.name, tag.is_active)
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogDTO:
+    """What a movement can refer to, including what is inactive."""
+
+    accounts: tuple[AccountOptionDTO, ...]
+    categories: tuple[CategoryDTO, ...]
+    tags: tuple[TagDTO, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +191,7 @@ class TransferQuote:
 class MovementPage:
     items: tuple[MovementDTO, ...]
     total: int
+    catalog: CatalogDTO
 
 
 @dataclass(frozen=True, slots=True)
@@ -353,3 +386,10 @@ class ReportDTO:
     goals: tuple[GoalTotalDTO, ...]
     rates: tuple[RateSnapshot, ...]
     unconverted: tuple[Money, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DashboardDTO:
+    overview: OverviewDTO
+    budgets: tuple[BudgetDTO, ...]
+    goals: tuple[GoalDTO, ...]

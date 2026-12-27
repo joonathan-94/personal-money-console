@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date, datetime
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import ARRAY, BigInteger, Date, any_, func, literal, select, true
+from sqlalchemy.orm import Session, aliased
 
 from money_console.domain.exchange_rate import ExchangeRate
 from money_console.domain.money import CurrencyUnit
@@ -94,6 +94,35 @@ class ExchangeRateRepository:
         )
         db_rate = self._session.scalar(stmt)
         return self._to_domain(db_rate) if db_rate else None
+
+    def get_many(self, rate_ids: Collection[int]) -> dict[int, ExchangeRate]:
+        ids = literal(sorted(rate_ids), ARRAY(BigInteger))
+        stmt = select(DBExchangeRate).where(DBExchangeRate.id == any_(ids))
+        return {db.id: self._to_domain(db) for db in self._session.scalars(stmt)}
+
+    def get_effective_rates(
+        self, rate_type: CurrencyUnit, target_dates: Collection[date]
+    ) -> dict[date, ExchangeRate]:
+        dates = select(
+            func.unnest(literal(sorted(target_dates), ARRAY(Date))).label("target")
+        ).subquery()
+        effective = (
+            select(DBExchangeRate)
+            .where(
+                DBExchangeRate.rate_type == rate_type.value,
+                DBExchangeRate.effective_date <= dates.c.target,
+            )
+            .order_by(
+                DBExchangeRate.effective_date.desc(),
+                DBExchangeRate.fetched_at.desc(),
+                DBExchangeRate.id.desc(),
+            )
+            .limit(1)
+            .lateral()
+        )
+        rate = aliased(DBExchangeRate, effective)
+        stmt = select(dates.c.target, rate).join(rate, true())
+        return {target: self._to_domain(db) for target, db in self._session.execute(stmt)}
 
     def list_all(self, *, rate_type: CurrencyUnit | None = None) -> Sequence[ExchangeRate]:
         stmt = select(DBExchangeRate).order_by(

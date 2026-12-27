@@ -240,13 +240,10 @@ class MovementsPage(Page):
         self.filter_error.hide()
         services, offset = self.services, self._offset
 
-        def query() -> tuple[MovementLookups, MovementPage]:
-            return (
-                MovementLookups.load(services),
-                services.movements.search(criteria, limit=PAGE_SIZE, offset=offset),
-            )
-
-        self.load(query, self._show_movements)
+        self.load(
+            lambda: services.movements.search(criteria, limit=PAGE_SIZE, offset=offset),
+            self._show_movements,
+        )
 
     def register(self, kind: MovementKind) -> None:
         """Open the form for a new movement of the given kind."""
@@ -332,18 +329,17 @@ class MovementsPage(Page):
         self._offset = max(0, self._offset + delta)
         self.reload()
 
-    def _show_movements(self, result: tuple[MovementLookups, MovementPage]) -> None:
-        lookups, page = result
+    def _show_movements(self, page: MovementPage) -> None:
         if not page.items and page.total:
             # The last page became empty, for example after deleting its only movement.
             self._offset = (page.total - 1) // PAGE_SIZE * PAGE_SIZE
             self.reload()
             return
         self.account_filter.set_choices(
-            {None: "Todas las cuentas"} | {a.id: a.name for a in lookups.accounts}
+            {None: "Todas las cuentas"} | {a.id: a.name for a in page.catalog.accounts}
         )
         self.category_filter.set_choices(
-            {None: "Todas las categorías"} | {c.id: c.name for c in lookups.categories}
+            {None: "Todas las categorías"} | {c.id: c.name for c in page.catalog.categories}
         )
         self.table.set_records(page.items)
         last = self._offset + len(page.items)

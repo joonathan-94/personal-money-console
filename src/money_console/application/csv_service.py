@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
 
@@ -21,7 +22,7 @@ from money_console.application.labels import (
     KAKEIBO_GROUP_LABELS,
     MOVEMENT_KIND_LABELS,
 )
-from money_console.application.ports import MovementFilter, UnitOfWork, UnitOfWorkFactory
+from money_console.application.ports import MovementRow, UnitOfWork, UnitOfWorkFactory
 from money_console.domain.account import Account
 from money_console.domain.category import Category
 from money_console.domain.enums import (
@@ -144,16 +145,12 @@ class CsvService:
                 raise ImportValidationError(
                     f"El archivo tiene {summary.errors} filas con errores. No se importó nada."
                 )
-            for entity in plan.entities:
-                if kind is CsvKind.ACCOUNTS:
-                    uow.accounts.save(entity, audit_action=AuditAction.IMPORT)
-                elif kind is CsvKind.CATEGORIES:
-                    uow.categories.save(entity, audit_action=AuditAction.IMPORT)
-                else:
-                    movement, tag_ids = entity
-                    saved = uow.movements.save(movement, audit_action=AuditAction.IMPORT)
-                    if tag_ids:
-                        uow.movements.set_tags(saved.id, tag_ids)
+            if kind is CsvKind.MOVEMENTS:
+                uow.movements.add_many(plan.entities, audit_action=AuditAction.IMPORT)
+            else:
+                repository = uow.accounts if kind is CsvKind.ACCOUNTS else uow.categories
+                for entity in plan.entities:
+                    repository.save(entity, audit_action=AuditAction.IMPORT)
             uow.commit()
         return summary
 
@@ -183,29 +180,30 @@ def _export_categories(uow: UnitOfWork) -> Iterable[dict[str, str]]:
 
 
 def _export_movements(uow: UnitOfWork) -> Iterable[dict[str, str]]:
-    accounts = {account.id: account for account in uow.accounts.list_all()}
-    categories = {category.id: category for category in uow.categories.list_all()}
+    # The cells that repeat in many rows are written once.
+    accounts = {a.id: (escape_text(a.name), str(a.uuid)) for a in uow.accounts.list_all()}
+    categories = {c.id: (escape_text(c.name), str(c.uuid)) for c in uow.categories.list_all()}
     tags = {tag.id: tag.name for tag in uow.tags.list_all()}
-    movements = uow.movements.search(MovementFilter())
-    tag_ids = uow.movements.tag_ids_by_movement([movement.id for movement in movements])
-    for movement in reversed(movements):
-        account = accounts[movement.account_id]
-        category = categories.get(movement.category_id)
+    tag_cells = {
+        movement_id: escape_text(join_list(sorted(tags[tag_id] for tag_id in tag_ids)))
+        for movement_id, tag_ids in uow.movements.tag_ids_by_movement().items()
+    }
+    for movement in uow.movements.list_rows():
+        account_name, account_uuid = accounts[movement.account_id]
+        category_name, category_uuid = categories.get(movement.category_id, ("", ""))
         yield {
             "fecha": movement.occurred_on.isoformat(),
             "tipo": MOVEMENT_KIND_LABELS[movement.kind],
-            "cuenta": escape_text(account.name),
-            "monto": format_number(movement.amount.amount),
-            "moneda": movement.amount.unit.value,
+            "cuenta": account_name,
+            "monto": format_number(movement.amount),
+            "moneda": movement.currency.value,
             "sentido": DIRECTION_LABELS[movement.direction],
-            "categoria": escape_text(category.name) if category else "",
-            "etiquetas": escape_text(
-                join_list(sorted(tags[tag_id] for tag_id in tag_ids.get(movement.id, ())))
-            ),
+            "categoria": category_name,
+            "etiquetas": tag_cells.get(movement.id, ""),
             "descripcion": escape_text(movement.description or ""),
             "uuid": str(movement.uuid),
-            "cuenta_uuid": str(account.uuid),
-            "categoria_uuid": str(category.uuid) if category else "",
+            "cuenta_uuid": account_uuid,
+            "categoria_uuid": category_uuid,
         }
 
 
@@ -326,17 +324,14 @@ def _plan_movements(
 ) -> Callable[[Row, UUID | None], tuple[Movement, frozenset[int]]]:
     accounts, categories = uow.accounts.list_all(), uow.categories.list_all()
     tags = {tag.name.casefold(): tag for tag in uow.tags.list_all()}
-    stored = {
-        movement.uuid: movement
-        for movement in uow.movements.search(MovementFilter(include_deleted=True))
-    }
+    stored = {row.uuid: row for row in uow.movements.list_rows(include_deleted=True)}
     # Two equal purchases on the same day are legitimate, so each stored movement
     # accounts for a single row of the file.
-    pending = Counter(_content(movement) for movement in stored.values() if not movement.is_deleted)
+    pending = Counter(_content(row, row.amount) for row in stored.values() if not row.is_deleted)
 
     def build(row: Row, uuid: UUID | None) -> tuple[Movement, frozenset[int]]:
         if uuid in stored:
-            pending[_content(stored[uuid])] -= 1
+            pending[_content(stored[uuid], stored[uuid].amount)] -= 1
             state = "está eliminado" if stored[uuid].is_deleted else "ya existe"
             raise _SkippedRow(f"El movimiento {state}.")
         kind = row.choice("tipo", MOVEMENT_KIND_LABELS)
@@ -366,7 +361,7 @@ def _plan_movements(
             uuid=uuid or uuid4(),
         )
         tag_ids = frozenset(_find_tag(tags, name).id for name in row.list("etiquetas"))
-        content = _content(movement)
+        content = _content(movement, movement.amount.amount)
         if uuid is None and pending[content] > 0:
             pending[content] -= 1
             raise _SkippedRow("Ya existe un movimiento igual.")
@@ -375,13 +370,14 @@ def _plan_movements(
     return build
 
 
-def _content(movement: Movement) -> tuple[object, ...]:
+def _content(movement: Movement | MovementRow, amount: Decimal) -> tuple[object, ...]:
+    """Return what makes two movements equal; the account sets the currency."""
     return (
         movement.occurred_on,
         movement.account_id,
         movement.kind,
         movement.direction,
-        movement.amount,
+        amount,
         movement.category_id,
         (movement.description or "").casefold(),
     )

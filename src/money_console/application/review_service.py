@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import date
 
 from money_console.application.dto import PeriodSummaryDTO, ReviewDTO, ReviewPeriodDTO
 from money_console.application.errors import NotFoundError, ValidationError
 from money_console.application.period_totals import PeriodConverter, calculate_budget_actuals
-from money_console.application.ports import DatedAmount, UnitOfWork, UnitOfWorkFactory
+from money_console.application.ports import (
+    DatedAmount,
+    MovementTotal,
+    UnitOfWork,
+    UnitOfWorkFactory,
+)
+from money_console.domain.category import Category
 from money_console.domain.enums import (
     AllocationDirection,
     CurrencyUnit,
@@ -15,6 +22,7 @@ from money_console.domain.enums import (
 )
 from money_console.domain.kakeibo_review import KakeiboReview
 from money_console.domain.period import Period
+from money_console.domain.savings_goal import GoalAllocation
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +34,16 @@ class ReviewInput:
     what_worked: str = ""
     what_to_improve: str = ""
     savings_reflection: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class _Months:
+    """What the compared months need, read once for both."""
+
+    categories: Mapping[int, Category]
+    totals: Sequence[MovementTotal]
+    allocations: Sequence[GoalAllocation]
+    converter: PeriodConverter
 
 
 class ReviewService:
@@ -67,18 +85,31 @@ class ReviewService:
         """Return the review of a month and its figures next to those of the previous one."""
         with self._uow_factory() as uow:
             review = uow.reviews.get_by_period(period)
+            previous = period.shift(-1)
+            months = _Months(
+                categories={category.id: category for category in uow.categories.list_all()},
+                totals=uow.movements.period_totals(previous.start, period.end),
+                allocations=uow.goals.list_allocations(
+                    start_date=previous.start, end_date=period.end
+                ),
+                converter=PeriodConverter(uow),
+            )
+            months.converter.load_rates(months.totals, currency)
             return ReviewPeriodDTO(
                 period=period,
                 review=ReviewDTO.from_entity(review) if review else None,
-                current=self._summarize(uow, period, currency),
-                previous=self._summarize(uow, period.shift(-1), currency),
+                current=self._summarize(uow, period, currency, months),
+                previous=self._summarize(uow, previous, currency, months),
             )
 
     @staticmethod
-    def _summarize(uow: UnitOfWork, period: Period, currency: CurrencyUnit) -> PeriodSummaryDTO:
-        converter = PeriodConverter(uow)
-        categories = {category.id: category for category in uow.categories.list_all()}
-        totals = uow.movements.period_totals(period.start, period.end)
+    def _summarize(
+        uow: UnitOfWork, period: Period, currency: CurrencyUnit, months: _Months
+    ) -> PeriodSummaryDTO:
+        converter, categories = months.converter, months.categories
+        totals = [
+            total for total in months.totals if period.start <= total.occurred_on <= period.end
+        ]
         income = converter.total(
             (total for total in totals if total.kind is MovementKind.INCOME), currency
         )
@@ -97,7 +128,6 @@ class ReviewService:
             ).total
             for group in KakeiboGroup
         }
-        allocations = uow.goals.list_allocations([goal.id for goal in uow.goals.list_all()])
         goal_savings = converter.total(
             (
                 DatedAmount(
@@ -108,7 +138,7 @@ class ReviewService:
                     ),
                     occurred_on=allocation.occurred_on,
                 )
-                for allocation in allocations
+                for allocation in months.allocations
                 if period.start <= allocation.occurred_on <= period.end
             ),
             currency,

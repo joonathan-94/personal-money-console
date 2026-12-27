@@ -44,5 +44,5 @@ def test_reports_read_the_real_database(session_factory) -> None:
     by_account = services.reports.generate(ReportFilter(*january, account_id=dollars))
     assert by_account.expense == Money(Decimal(1800), CurrencyUnit.CLP)
 
-    overview = services.reports.get_overview()
+    overview = services.dashboard.get().overview
     assert overview.total == Money(Decimal(98 * 900 - 400), CurrencyUnit.CLP)

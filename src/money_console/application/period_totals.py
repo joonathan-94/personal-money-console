@@ -1,12 +1,14 @@
-"""Monthly figures shared by budgets and reviews."""
+"""Figures by period shared by the home page, budgets, reviews and reports."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections import defaultdict
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from money_console.application.dto import MonthTotalDTO
 from money_console.application.ports import DatedAmount, MovementTotal, UnitOfWork
 from money_console.domain.budget import Budget
 from money_console.domain.category import Category
@@ -14,6 +16,7 @@ from money_console.domain.conversion_service import CurrencyConversionService
 from money_console.domain.enums import CurrencyUnit, MovementKind
 from money_console.domain.exchange_rate import ExchangeRate
 from money_console.domain.money import Money
+from money_console.domain.period import Period
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,17 +33,38 @@ class PeriodConverter:
     def __init__(self, uow: UnitOfWork) -> None:
         self._uow = uow
         self._effective: dict[tuple[CurrencyUnit, date], ExchangeRate | None] = {}
+        self._recorded: dict[int, ExchangeRate] = {}
         self._used: dict[int, ExchangeRate] = {}
 
     @property
     def rates_used(self) -> tuple[ExchangeRate, ...]:
         return tuple(self._used.values())
 
+    def load_rates(self, amounts: Iterable[DatedAmount], unit: CurrencyUnit) -> None:
+        """Read at once every rate that converting the amounts will need."""
+        dates: defaultdict[CurrencyUnit, set[date]] = defaultdict(set)
+        recorded: set[int] = set()
+        for item in amounts:
+            if item.amount.unit is unit:
+                continue
+            if item.exchange_rate_id is not None and item.exchange_rate_id not in self._recorded:
+                recorded.add(item.exchange_rate_id)
+            for foreign in {item.amount.unit, unit} - {CurrencyUnit.CLP}:
+                if (foreign, item.occurred_on) not in self._effective:
+                    dates[foreign].add(item.occurred_on)
+        if recorded:
+            self._recorded |= self._uow.rates.get_many(recorded)
+        for foreign, pending in dates.items():
+            found = self._uow.rates.get_effective_rates(foreign, pending)
+            self._effective |= {(foreign, day): found.get(day) for day in pending}
+
     def total(self, amounts: Iterable[DatedAmount], unit: CurrencyUnit) -> ConvertedTotal:
+        amounts = list(amounts)
+        self.load_rates(amounts, unit)
         total = Money(Decimal(0), unit)
         missing: dict[CurrencyUnit, Money] = {}
         for item in amounts:
-            converted = self.convert(item, unit)
+            converted = self._convert(item, unit)
             if converted is not None:
                 total += converted
             else:
@@ -48,7 +72,15 @@ class PeriodConverter:
                 missing[item.amount.unit] = pending + item.amount if pending else item.amount
         return ConvertedTotal(total, tuple(missing.values()))
 
-    def convert(self, item: DatedAmount, unit: CurrencyUnit) -> Money | None:
+    def convert_each(
+        self, amounts: Iterable[MovementTotal], unit: CurrencyUnit
+    ) -> Iterator[tuple[MovementTotal, Money | None]]:
+        amounts = list(amounts)
+        self.load_rates(amounts, unit)
+        for item in amounts:
+            yield item, self._convert(item, unit)
+
+    def _convert(self, item: DatedAmount, unit: CurrencyUnit) -> Money | None:
         """Convert through CLP, the currency every rate refers to, or None without a rate."""
         amount = item.amount
         if amount.unit is unit:
@@ -58,7 +90,9 @@ class PeriodConverter:
             if amount.unit is target:
                 continue
             foreign = amount.unit if target is CurrencyUnit.CLP else target
-            rate = self._find_rate(item, foreign)
+            rate = self._recorded.get(item.exchange_rate_id)
+            if rate is None or rate.rate_type is not foreign:
+                rate = self._effective[foreign, item.occurred_on]
             if rate is None:
                 return None
             amount = CurrencyConversionService.convert(amount, target, rate)
@@ -66,15 +100,47 @@ class PeriodConverter:
         self._used |= {rate.id: rate for rate in rates}
         return amount
 
-    def _find_rate(self, item: DatedAmount, unit: CurrencyUnit) -> ExchangeRate | None:
-        if item.exchange_rate_id is not None:
-            recorded = self._uow.rates.get_by_id(item.exchange_rate_id)
-            if recorded is not None and recorded.rate_type is unit:
-                return recorded
-        key = (unit, item.occurred_on)
-        if key not in self._effective:
-            self._effective[key] = self._uow.rates.get_effective_rate(*key)
-        return self._effective[key]
+
+@dataclass(frozen=True, slots=True)
+class ConvertedMovements:
+    """Movements already expressed in the report currency."""
+
+    source: MovementTotal
+    amount: Money
+
+
+def convert_movements(
+    converter: PeriodConverter, totals: Iterable[MovementTotal], currency: CurrencyUnit
+) -> tuple[list[ConvertedMovements], tuple[Money, ...]]:
+    """Return the converted movements and, per currency, what was left without a rate."""
+    converted: list[ConvertedMovements] = []
+    missing: dict[CurrencyUnit, Money] = {}
+    for total, amount in converter.convert_each(totals, currency):
+        if amount is not None:
+            converted.append(ConvertedMovements(total, amount))
+        else:
+            unit = total.amount.unit
+            missing[unit] = missing.get(unit, Money(Decimal(0), unit)) + total.amount
+    return converted, tuple(missing.values())
+
+
+def total_by_month(
+    movements: Iterable[ConvertedMovements], first: Period, last: Period, currency: CurrencyUnit
+) -> tuple[MonthTotalDTO, ...]:
+    """Include months without movements, so the evolution has no gaps."""
+    zero = Money(Decimal(0), currency)
+    totals: defaultdict[tuple[Period, MovementKind], Money] = defaultdict(lambda: zero)
+    for movement in movements:
+        day = movement.source.occurred_on
+        totals[Period(day.year, day.month), movement.source.kind] += movement.amount
+    result = []
+    period = first
+    while period <= last:
+        income = totals[period, MovementKind.INCOME]
+        expense = totals[period, MovementKind.EXPENSE]
+        result.append(MonthTotalDTO(period, income, expense, income - expense))
+        period = period.shift(1)
+    return tuple(result)
 
 
 def calculate_budget_actuals(
