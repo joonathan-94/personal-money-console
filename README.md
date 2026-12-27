@@ -170,7 +170,7 @@ python -m money_console
 
 - Carga seis meses de datos relativos a la fecha actual: cuentas, movimientos, transferencias, tasas inventadas, presupuestos, metas y revisiones.
 - Solo funciona en bases cuyo nombre termina en `_demo` o `_dev`, y se detiene si ya hay cuentas que no son de la demostración. Repetir el comando no duplica nada.
-- Con `--extra-movements 50000` agrega movimientos para probar el rendimiento; `python scripts/measure_performance.py --database-url URL` mide las consultas principales sin modificar datos.
+- Con `--extra-movements 50000` agrega movimientos para probar el rendimiento; `python scripts/measure_performance.py --database-url URL` mide las operaciones principales y cuenta sus consultas sin modificar datos.
 
 Al terminar, vuelve a poner tu base en `.env`.
 

@@ -175,6 +175,12 @@ personal-money-console/
 - No se devuelven entidades ORM adjuntas a sesión para evitar `DetachedInstanceError` y consultas implícitas en el hilo de UI.
 - Las conversiones de presentación (formato CLP `$15.000`, fechas, porcentajes) ocurren en `presentation`.
 
+### 7.5 Número de consultas
+- Cada pantalla abre una sola unidad de trabajo y lee cada dato una vez; el número de consultas no depende de cuántos movimientos, fechas o tasas haya. `tests/integration/test_queries.py` lo comprueba.
+- Las tasas de un período se piden juntas, en una consulta por moneda.
+- Lo que recorre todos los movimientos (CSV) lee filas livianas en lugar de entidades, y la importación guarda por lotes en una sola transacción.
+- Ninguna consulta envía un valor por movimiento: PostgreSQL admite 65.535 como máximo.
+
 ---
 
 ## 8. Concurrencia y asincronía con PySide6
@@ -188,7 +194,6 @@ personal-money-console/
 - Se utiliza `QThreadPool` con tareas `QRunnable` y un objeto de señales Qt (`QObject`) para emitir `finished` y `failed`; `TaskRunner` añade `busy_changed` para el indicador de actividad.
 - Un helper de presentación (`TaskRunner` o similar) envuelve la ejecución de un caso de uso en un worker, gestiona el ciclo de vida y evita que la ventana se cierre durante tareas críticas o muestra confirmación.
 - Las tareas de solo lectura rápidas también pueden ejecutarse mediante el mismo mecanismo para mantener uniformidad y fluidez.
-
 - Los gráficos se dibujan con `QPainter` en el hilo de UI (ADR-0007): reciben datos ya calculados por un worker.
 - Solo el tema Matrix RGB usa un temporizador de animación (unos 12 cuadros por segundo), que se detiene con la ventana oculta o minimizada.
 
