@@ -7,14 +7,19 @@ from decimal import Decimal
 from sqlalchemy import Select, case, delete, func, insert, or_, select
 from sqlalchemy.orm import Session
 
-from money_console.application.ports.repositories import MovementFilter, MovementTotal
-from money_console.domain.enums import MovementDirection, MovementKind
+from money_console.application.ports.repositories import (
+    MovementFilter,
+    MovementRow,
+    MovementTotal,
+)
+from money_console.domain.enums import KakeiboGroup, MovementDirection, MovementKind
 from money_console.domain.money import CurrencyUnit, Money
 from money_console.domain.movement import Movement
 from money_console.infrastructure.audit import (
     AuditAction,
     AuditEvent,
     record_audit_event,
+    record_audit_events,
 )
 from money_console.infrastructure.models import Category as DBCategory
 from money_console.infrastructure.models import Movement as DBMovement
@@ -35,38 +40,13 @@ class MovementRepository:
         now = datetime.now(UTC)
 
         if db_movement is None:
-            db_movement = DBMovement(
-                uuid=movement.uuid,
-                account_id=movement.account_id,
-                kind=movement.kind.value,
-                direction=movement.direction.value,
-                amount=movement.amount.amount,
-                currency=movement.amount.unit.value,
-                occurred_on=movement.occurred_on,
-                description=movement.description,
-                category_id=movement.category_id,
-                transfer_id=movement.transfer_id,
-                linked_transfer_id=movement.linked_transfer_id,
-                exchange_rate_id=movement.exchange_rate_id,
-                created_at=movement.created_at,
-                updated_at=now,
-                deleted_at=movement.deleted_at,
-            )
+            db_movement = DBMovement(**self._to_values(movement, now))
             self._session.add(db_movement)
             self._session.flush()
             movement = self._to_domain(db_movement)
             record_audit_event(
                 self._session,
-                AuditEvent(
-                    entity_type="Movement",
-                    entity_id=movement.id,
-                    entity_uuid=movement.uuid,
-                    action=audit_action or AuditAction.CREATE,
-                    summary=(
-                        f"Created {movement.kind.value} movement of "
-                        f"{movement.amount} on account {movement.account_id}."
-                    ),
-                ),
+                self._creation_event(movement.id, movement, audit_action or AuditAction.CREATE),
             )
         else:
             default_action = self._infer_update_action(db_movement, movement)
@@ -101,6 +81,34 @@ class MovementRepository:
             )
         return movement
 
+    def add_many(
+        self, entries: Sequence[tuple[Movement, Collection[int]]], *, audit_action: AuditAction
+    ) -> None:
+        if not entries:
+            return
+        now = datetime.now(UTC)
+        # The order matters: movements of the same day are listed by id.
+        # Inserting in the table and not in the entity keeps rows with empty columns together.
+        table = DBMovement.__table__
+        ids = self._session.scalars(
+            insert(table).returning(table.c.id, sort_by_parameter_order=True),
+            [self._to_values(movement, now) for movement, _ in entries],
+        ).all()
+        tags = [
+            {"movement_id": movement_id, "tag_id": tag_id}
+            for movement_id, (_, tag_ids) in zip(ids, entries, strict=True)
+            for tag_id in sorted(set(tag_ids))
+        ]
+        if tags:
+            self._session.execute(insert(DBMovementTag), tags)
+        record_audit_events(
+            self._session,
+            [
+                self._creation_event(movement_id, movement, audit_action)
+                for movement_id, (movement, _) in zip(ids, entries, strict=True)
+            ],
+        )
+
     def get_by_id(self, movement_id: int) -> Movement | None:
         db_movement = self._session.get(DBMovement, movement_id)
         return self._to_domain(db_movement) if db_movement else None
@@ -123,6 +131,55 @@ class MovementRepository:
     def count(self, criteria: MovementFilter) -> int:
         stmt = self._apply_filter(select(func.count(DBMovement.id)), criteria)
         return self._session.scalar(stmt) or 0
+
+    def list_rows(self, *, include_deleted: bool = False) -> Sequence[MovementRow]:
+        table = DBMovement.__table__.c
+        stmt = select(
+            table.id,
+            table.uuid,
+            table.account_id,
+            table.kind,
+            table.direction,
+            table.amount,
+            table.currency,
+            table.occurred_on,
+            table.description,
+            table.category_id,
+            table.deleted_at.is_not(None),
+        ).order_by(table.occurred_on, table.id)
+        if not include_deleted:
+            stmt = stmt.where(table.deleted_at.is_(None))
+        kinds = {kind.value: kind for kind in MovementKind}
+        directions = {direction.value: direction for direction in MovementDirection}
+        units = {unit.value: unit for unit in CurrencyUnit}
+        return [
+            MovementRow(
+                row_id,
+                uuid,
+                account_id,
+                kinds[kind],
+                directions[direction],
+                amount,
+                units[currency],
+                occurred_on,
+                description,
+                category_id,
+                is_deleted,
+            )
+            for (
+                row_id,
+                uuid,
+                account_id,
+                kind,
+                direction,
+                amount,
+                currency,
+                occurred_on,
+                description,
+                category_id,
+                is_deleted,
+            ) in self._session.execute(stmt)
+        ]
 
     def list_by_transfer(self, transfer_id: int) -> Sequence[Movement]:
         stmt = (
@@ -154,7 +211,13 @@ class MovementRepository:
         return {account_id: total for account_id, total in self._session.execute(stmt)}
 
     def period_totals(
-        self, start_date: date, end_date: date, *, account_id: int | None = None
+        self,
+        start_date: date,
+        end_date: date,
+        *,
+        account_id: int | None = None,
+        category_id: int | None = None,
+        kakeibo_group: KakeiboGroup | None = None,
     ) -> Sequence[MovementTotal]:
         key = (
             DBMovement.kind,
@@ -174,6 +237,12 @@ class MovementRepository:
         )
         if account_id is not None:
             stmt = stmt.where(DBMovement.account_id == account_id)
+        if category_id is not None:
+            stmt = stmt.where(DBMovement.category_id == category_id)
+        if kakeibo_group is not None:
+            stmt = stmt.join(DBCategory, DBMovement.category_id == DBCategory.id).where(
+                DBCategory.kakeibo_group == kakeibo_group.value
+            )
         return [
             MovementTotal(
                 kind=MovementKind(kind),
@@ -195,12 +264,14 @@ class MovementRepository:
                 [{"movement_id": movement_id, "tag_id": tag_id} for tag_id in sorted(set(tag_ids))],
             )
 
-    def tag_ids_by_movement(self, movement_ids: Collection[int]) -> dict[int, frozenset[int]]:
-        if not movement_ids:
-            return {}
-        stmt = select(DBMovementTag.movement_id, DBMovementTag.tag_id).where(
-            DBMovementTag.movement_id.in_(movement_ids)
-        )
+    def tag_ids_by_movement(
+        self, movement_ids: Collection[int] | None = None
+    ) -> dict[int, frozenset[int]]:
+        stmt = select(DBMovementTag.movement_id, DBMovementTag.tag_id)
+        if movement_ids is not None:
+            if not movement_ids:
+                return {}
+            stmt = stmt.where(DBMovementTag.movement_id.in_(movement_ids))
         grouped: dict[int, set[int]] = {}
         for movement_id, tag_id in self._session.execute(stmt):
             grouped.setdefault(movement_id, set()).add(tag_id)
@@ -235,6 +306,39 @@ class MovementRepository:
         if criteria.max_amount is not None:
             stmt = stmt.where(DBMovement.amount <= criteria.max_amount)
         return stmt
+
+    @staticmethod
+    def _to_values(movement: Movement, now: datetime) -> dict[str, object]:
+        return {
+            "uuid": movement.uuid,
+            "account_id": movement.account_id,
+            "kind": movement.kind.value,
+            "direction": movement.direction.value,
+            "amount": movement.amount.amount,
+            "currency": movement.amount.unit.value,
+            "occurred_on": movement.occurred_on,
+            "description": movement.description,
+            "category_id": movement.category_id,
+            "transfer_id": movement.transfer_id,
+            "linked_transfer_id": movement.linked_transfer_id,
+            "exchange_rate_id": movement.exchange_rate_id,
+            "created_at": movement.created_at,
+            "updated_at": now,
+            "deleted_at": movement.deleted_at,
+        }
+
+    @staticmethod
+    def _creation_event(movement_id: int, movement: Movement, action: AuditAction) -> AuditEvent:
+        return AuditEvent(
+            entity_type="Movement",
+            entity_id=movement_id,
+            entity_uuid=movement.uuid,
+            action=action,
+            summary=(
+                f"Created {movement.kind.value} movement of "
+                f"{movement.amount} on account {movement.account_id}."
+            ),
+        )
 
     @staticmethod
     def _infer_update_action(stored: DBMovement, movement: Movement) -> AuditAction:

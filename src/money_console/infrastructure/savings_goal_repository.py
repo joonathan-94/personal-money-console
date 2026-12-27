@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import Select, func, select
@@ -114,13 +114,24 @@ class SavingsGoalRepository:
         return next(iter(self._load_allocations(stmt)), None)
 
     def list_allocations(
-        self, goal_ids: Collection[int], *, include_deleted: bool = False
+        self,
+        goal_ids: Collection[int] | None = None,
+        *,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        include_deleted: bool = False,
     ) -> Sequence[GoalAllocation]:
-        if not goal_ids:
-            return []
-        stmt = self._select_allocations().where(DBAllocation.goal_id.in_(goal_ids))
+        stmt = self._select_allocations()
         if not include_deleted:
             stmt = stmt.where(DBAllocation.deleted_at.is_(None))
+        if goal_ids is not None:
+            if not goal_ids:
+                return []
+            stmt = stmt.where(DBAllocation.goal_id.in_(goal_ids))
+        if start_date is not None:
+            stmt = stmt.where(DBAllocation.occurred_on >= start_date)
+        if end_date is not None:
+            stmt = stmt.where(DBAllocation.occurred_on <= end_date)
         return self._load_allocations(
             stmt.order_by(DBAllocation.occurred_on.desc(), DBAllocation.id.desc())
         )

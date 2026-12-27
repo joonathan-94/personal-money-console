@@ -1,4 +1,5 @@
-"""Time the main queries of the application. It only reads, so it works on any database.
+"""Time what the application reads and count its queries. It never writes, so it works
+on any database.
 
 python scripts/measure_performance.py --database-url URL
 """
@@ -11,16 +12,19 @@ import time
 from collections.abc import Callable
 from decimal import Decimal
 
+from sqlalchemy import event
+
 from money_console.application import AppServices
 from money_console.application.csv_service import CsvKind
 from money_console.application.ports import MovementFilter, ReportFilter
 from money_console.config.settings import load_settings, require_database_url
-from money_console.domain.enums import KakeiboGroup
+from money_console.domain.enums import CurrencyUnit, KakeiboGroup
 from money_console.domain.period import Period
 from money_console.infrastructure.database import create_engine_from_url, create_session_factory
 from money_console.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
 
 REPETITIONS = 5
+SLOW_REPETITIONS = 3  # For what takes more than a second.
 
 
 def main() -> int:
@@ -32,9 +36,21 @@ def main() -> int:
     services = AppServices.build(lambda: SqlAlchemyUnitOfWork(session_factory), None)
     current = Period.current()
     total = services.movements.search(limit=1).total
+    movements_csv = services.csv.export(CsvKind.MOVEMENTS)
 
+    def open_report(
+        months: int, currency: CurrencyUnit = CurrencyUnit.CLP, group: KakeiboGroup | None = None
+    ) -> None:
+        services.movements.get_catalog()
+        services.reports.generate(
+            ReportFilter(current.shift(1 - months).start, current.end, kakeibo_group=group),
+            currency,
+        )
+
+    usd = CurrencyUnit.USD
     cases: dict[str, Callable[[], object]] = {
-        "Inicio": services.reports.get_overview,
+        "Inicio": services.dashboard.get,
+        "Inicio en USD": lambda: services.dashboard.get(usd),
         "Movimientos: primera página": services.movements.search,
         "Movimientos: última página": lambda: services.movements.search(offset=max(0, total - 100)),
         "Movimientos: buscar texto": lambda: services.movements.search(
@@ -45,25 +61,40 @@ def main() -> int:
         ),
         "Presupuestos del mes": lambda: services.budgets.get_period(current),
         "Revisión Kakeibo": lambda: services.reviews.get_period(current),
-        "Reporte de 12 meses": lambda: services.reports.generate(
-            ReportFilter(current.shift(-11).start, current.end)
-        ),
-        "Reporte de 36 meses": lambda: services.reports.generate(
-            ReportFilter(current.shift(-35).start, current.end)
-        ),
+        "Revisión Kakeibo en USD": lambda: services.reviews.get_period(current, usd),
+        "Reporte de 12 meses": lambda: open_report(12),
+        "Reporte de 36 meses": lambda: open_report(36),
+        "Reporte de 36 meses: un grupo": lambda: open_report(36, group=KakeiboGroup.EXTRA),
+        "Reporte de 36 meses en USD": lambda: open_report(36, usd),
         "Exportar movimientos a CSV": lambda: services.csv.export(CsvKind.MOVEMENTS),
+        "Analizar ese CSV al importar": lambda: services.csv.preview(
+            CsvKind.MOVEMENTS, movements_csv
+        ),
         "Crear respaldo": services.backups.create,
     }
+    queries = 0
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def count_query(*_: object) -> None:
+        nonlocal queries
+        queries += 1
+
     print(f"Movimientos: {total}. Mediana de {REPETITIONS} repeticiones.")
     try:
         for name, operation in cases.items():
+            start = time.perf_counter()
             operation()  # Leaves out the cost of the first connection and cold caches.
+            is_slow = time.perf_counter() - start > 1
             times = []
-            for _ in range(REPETITIONS):
+            for _ in range(SLOW_REPETITIONS if is_slow else REPETITIONS):
+                queries = 0
                 start = time.perf_counter()
                 operation()
                 times.append(time.perf_counter() - start)
-            print(f"{name:<30}{statistics.median(times) * 1000:>8.0f} ms")
+            print(
+                f"{name:<32}{statistics.median(times) * 1000:>8.0f} ms{queries:>7} consultas",
+                flush=True,
+            )
     finally:
         engine.dispose()
     return 0

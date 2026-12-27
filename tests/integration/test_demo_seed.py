@@ -46,7 +46,7 @@ def test_demo_is_loaded_once(integration_engine, services) -> None:
     assert all(budget.is_closed for budget in closed)
     assert len(services.goals.list_all()) == 3
     assert len(services.reviews.list_all()) == 2
-    overview = services.reports.get_overview()
+    overview = services.dashboard.get().overview
     assert overview.missing_rates == frozenset()
     assert all(month.expense.is_positive for month in overview.months[:-1])
 

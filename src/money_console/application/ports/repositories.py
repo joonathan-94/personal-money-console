@@ -4,7 +4,8 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import Any, NamedTuple, Protocol
+from uuid import UUID
 
 from money_console.domain.account import Account
 from money_console.domain.budget import Budget
@@ -75,6 +76,22 @@ class MovementTotal(DatedAmount):
     category_id: int | None = None
 
 
+class MovementRow(NamedTuple):
+    """A stored movement without the cost of an entity, to go through all of them."""
+
+    id: int
+    uuid: UUID
+    account_id: int
+    kind: MovementKind
+    direction: MovementDirection
+    amount: Decimal
+    currency: CurrencyUnit
+    occurred_on: date
+    description: str | None
+    category_id: int | None
+    is_deleted: bool
+
+
 class AccountRepositoryPort(Protocol):
     def save(self, account: Account, *, audit_action: AuditAction | None = None) -> Account: ...
 
@@ -112,11 +129,25 @@ class ExchangeRateRepositoryPort(Protocol):
         self, rate_type: CurrencyUnit, target_date: date
     ) -> ExchangeRate | None: ...
 
+    def get_many(self, rate_ids: Collection[int]) -> Mapping[int, ExchangeRate]: ...
+
+    def get_effective_rates(
+        self, rate_type: CurrencyUnit, target_dates: Collection[date]
+    ) -> Mapping[date, ExchangeRate]:
+        """Return get_effective_rate() for many dates, without those that have no rate."""
+        ...
+
     def list_all(self, *, rate_type: CurrencyUnit | None = None) -> Sequence[ExchangeRate]: ...
 
 
 class MovementRepositoryPort(Protocol):
     def save(self, movement: Movement, *, audit_action: AuditAction | None = None) -> Movement: ...
+
+    def add_many(
+        self, entries: Sequence[tuple[Movement, Collection[int]]], *, audit_action: AuditAction
+    ) -> None:
+        """Store new movements with their tags, as save() and set_tags() would one by one."""
+        ...
 
     def get_by_id(self, movement_id: int) -> Movement | None: ...
 
@@ -125,6 +156,10 @@ class MovementRepositoryPort(Protocol):
     ) -> Sequence[Movement]: ...
 
     def count(self, criteria: MovementFilter) -> int: ...
+
+    def list_rows(self, *, include_deleted: bool = False) -> Sequence[MovementRow]:
+        """Return every movement, the oldest first."""
+        ...
 
     def list_by_transfer(self, transfer_id: int) -> Sequence[Movement]:
         """Return the legs and every fee of a transfer, including deleted ones."""
@@ -139,9 +174,18 @@ class MovementRepositoryPort(Protocol):
         ...
 
     def period_totals(
-        self, start_date: date, end_date: date, *, account_id: int | None = None
+        self,
+        start_date: date,
+        end_date: date,
+        *,
+        account_id: int | None = None,
+        category_id: int | None = None,
+        kakeibo_group: KakeiboGroup | None = None,
     ) -> Sequence[MovementTotal]:
-        """Add up real income and expenses between the dates, both included."""
+        """Add up real income and expenses between the dates, both included.
+
+        Income has no category, so filtering by category or group leaves only expenses.
+        """
         ...
 
     def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
@@ -149,8 +193,10 @@ class MovementRepositoryPort(Protocol):
         ...
 
     def tag_ids_by_movement(
-        self, movement_ids: Collection[int]
-    ) -> Mapping[int, frozenset[int]]: ...
+        self, movement_ids: Collection[int] | None = None
+    ) -> Mapping[int, frozenset[int]]:
+        """Return the tags of the movements that have any; by default, of all of them."""
+        ...
 
 
 class TransferRepositoryPort(Protocol):
@@ -187,8 +233,15 @@ class SavingsGoalRepositoryPort(Protocol):
     def get_allocation(self, allocation_id: int) -> GoalAllocation | None: ...
 
     def list_allocations(
-        self, goal_ids: Collection[int], *, include_deleted: bool = False
-    ) -> Sequence[GoalAllocation]: ...
+        self,
+        goal_ids: Collection[int] | None = None,
+        *,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        include_deleted: bool = False,
+    ) -> Sequence[GoalAllocation]:
+        """Return the allocations of some goals, by default of all, between the dates."""
+        ...
 
     def list_allocations_by_movement(self, movement_id: int) -> Sequence[GoalAllocation]:
         """Return every allocation of a movement, including deleted ones."""

@@ -8,7 +8,7 @@ from dataclasses import replace
 from decimal import Decimal
 
 from money_console.application.errors import ImportValidationError
-from money_console.application.ports import MovementFilter, MovementTotal
+from money_console.application.ports import MovementFilter, MovementRow, MovementTotal
 from money_console.domain.enums import MovementDirection
 
 
@@ -47,11 +47,44 @@ class _FakeRates(_FakeRepository):
     def list_all(self, *, rate_type=None):
         return [r for r in self.rows.values() if rate_type in (None, r.rate_type)]
 
+    def get_many(self, rate_ids):
+        return {i: self.rows[i] for i in rate_ids}
+
+    def get_effective_rates(self, rate_type, target_dates):
+        found = {day: self.get_effective_rate(rate_type, day) for day in target_dates}
+        return {day: rate for day, rate in found.items() if rate is not None}
+
 
 class _FakeMovements(_FakeRepository):
-    def __init__(self) -> None:
+    def __init__(self, categories: _FakeRepository) -> None:
         super().__init__()
+        self.categories = categories
         self.tags: dict[int, frozenset[int]] = {}
+
+    def add_many(self, entries, *, audit_action) -> None:
+        for movement, tag_ids in entries:
+            saved = self.save(movement, audit_action=audit_action)
+            if tag_ids:
+                self.set_tags(saved.id, tag_ids)
+
+    def list_rows(self, *, include_deleted: bool = False):
+        return [
+            MovementRow(
+                r.id,
+                r.uuid,
+                r.account_id,
+                r.kind,
+                r.direction,
+                r.amount.amount,
+                r.amount.unit,
+                r.occurred_on,
+                r.description,
+                r.category_id,
+                r.is_deleted,
+            )
+            for r in sorted(self.rows.values(), key=lambda r: (r.occurred_on, r.id))
+            if include_deleted or not r.is_deleted
+        ]
 
     def search(self, criteria: MovementFilter, *, limit: int | None = None, offset: int = 0):
         rows = [
@@ -86,7 +119,10 @@ class _FakeMovements(_FakeRepository):
                 )
         return totals
 
-    def period_totals(self, start_date, end_date, *, account_id=None):
+    def period_totals(
+        self, start_date, end_date, *, account_id=None, category_id=None, kakeibo_group=None
+    ):
+        groups = {c.id: c.kakeibo_group for c in self.categories.rows.values()}
         return [
             MovementTotal(
                 kind=r.kind,
@@ -99,12 +135,16 @@ class _FakeMovements(_FakeRepository):
             if (r.counts_as_real_expense or r.counts_as_real_income)
             and start_date <= r.occurred_on <= end_date
             and account_id in (None, r.account_id)
+            and category_id in (None, r.category_id)
+            and kakeibo_group in (None, groups.get(r.category_id))
         ]
 
     def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
         self.tags[movement_id] = frozenset(tag_ids)
 
-    def tag_ids_by_movement(self, movement_ids: Collection[int]) -> dict[int, frozenset[int]]:
+    def tag_ids_by_movement(self, movement_ids: Collection[int] | None = None):
+        if movement_ids is None:
+            return dict(self.tags)
         return {i: self.tags[i] for i in movement_ids if i in self.tags}
 
 
@@ -138,11 +178,21 @@ class _FakeGoals(_FakeRepository):
     def get_allocation(self, allocation_id: int):
         return self.allocations.get_by_id(allocation_id)
 
-    def list_allocations(self, goal_ids: Collection[int], *, include_deleted: bool = False):
+    def list_allocations(
+        self,
+        goal_ids: Collection[int] | None = None,
+        *,
+        start_date=None,
+        end_date=None,
+        include_deleted: bool = False,
+    ):
         return [
             copy(r)
             for r in self.allocations.rows.values()
-            if r.goal_id in goal_ids and (include_deleted or not r.is_deleted)
+            if (goal_ids is None or r.goal_id in goal_ids)
+            and (include_deleted or not r.is_deleted)
+            and (start_date is None or r.occurred_on >= start_date)
+            and (end_date is None or r.occurred_on <= end_date)
         ]
 
     def list_allocations_by_movement(self, movement_id: int):
@@ -198,7 +248,7 @@ class FakeUnitOfWork:
         self.categories = _FakeRepository()
         self.tags = _FakeRepository()
         self.rates = _FakeRates()
-        self.movements = _FakeMovements()
+        self.movements = _FakeMovements(self.categories)
         self.transfers = _FakeTransfers()
         self.budgets = _FakeBudgets()
         self.goals = _FakeGoals()

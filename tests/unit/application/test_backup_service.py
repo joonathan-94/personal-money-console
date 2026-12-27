@@ -65,6 +65,16 @@ def test_nothing_changes_without_a_safety_copy(services, uow) -> None:
     assert (replaced, uow.commits) == ([True], 1)
 
 
+def test_the_text_is_the_usual_indented_json(services, uow) -> None:
+    uow.backups.tables["accounts"] = [
+        {"name": 'Año "1"\n{x}, [y]', "is_active": True, "note": None},
+        {"name": "", "is_active": False, "note": "\\"},
+    ]
+    text = services.backups.create()
+    assert text == json.dumps(json.loads(text), ensure_ascii=False, indent=1) + "\n"
+    assert json.loads(text)["data"] == uow.backups.tables
+
+
 def test_every_table_is_in_the_backup() -> None:
     """If this fails after a migration, also increase BACKUP_SCHEMA_VERSION."""
     assert {table.name for table in TABLES} == set(Base.metadata.tables)

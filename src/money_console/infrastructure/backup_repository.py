@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
@@ -81,21 +82,29 @@ class BackupRepository:
         result: dict[str, list[dict[str, Any]]] = {}
         for table in TABLES:
             columns = _exported_columns(table)
-            rows = []
+            names = [_field_name(column) for column in columns]
+            is_parent = "uuid" in table.columns
             # Keeping the order also keeps which of two equal rates is the latest.
-            for record in self._session.execute(
-                select(table).order_by(*table.primary_key.columns)
-            ).mappings():
-                row = {}
-                for column in columns:
-                    value = record[column.name]
-                    parent = _referred_table(column)
-                    if parent is not None and value is not None:
-                        value = uuids[parent][value]
-                    row[_field_name(column)] = _to_json(value)
-                rows.append(row)
-                if "uuid" in table.columns:
-                    uuids.setdefault(table.name, {})[record["id"]] = str(record["uuid"])
+            records = self._session.execute(
+                select(*([table.c.id] if is_parent else ()), *columns).order_by(
+                    *table.primary_key.columns
+                )
+            ).all()
+            # Going by columns finds out how to convert each one only once.
+            cells = list(zip(*records, strict=True))
+            ids = cells.pop(0) if is_parent and records else ()
+            if cells:
+                cells = [
+                    [None if value is None else convert(value) for value in values]
+                    for convert, values in zip(
+                        [_converter(column, uuids) for column in columns], cells, strict=True
+                    )
+                ]
+            rows = [dict(zip(names, values, strict=True)) for values in zip(*cells, strict=True)]
+            if is_parent:
+                uuids[table.name] = {
+                    row_id: row["uuid"] for row_id, row in zip(ids, rows, strict=True)
+                }
             result[table.name] = rows
         return result
 
@@ -157,16 +166,20 @@ class BackupRepository:
         )
 
 
-def _to_json(value: Any) -> Any:
-    if isinstance(value, UUID):
-        return str(value)
-    if isinstance(value, Decimal):
-        return f"{value:f}"
-    if isinstance(value, datetime):
-        return value.astimezone(UTC).isoformat()
-    if isinstance(value, date):
-        return value.isoformat()
-    return value
+def _converter(column: Column[Any], uuids: dict[str, dict[int, str]]) -> Callable[[Any], Any]:
+    """Return how to write the values of a column as JSON."""
+    parent = _referred_table(column)
+    if parent is not None:
+        return uuids[parent].__getitem__
+    if isinstance(column.type, PGUUID):
+        return str
+    if isinstance(column.type, Numeric):
+        return "{:f}".format
+    if isinstance(column.type, DateTime):
+        return lambda moment: moment.astimezone(UTC).isoformat()
+    if isinstance(column.type, Date):
+        return date.isoformat
+    return lambda value: value
 
 
 def _parse_tables(tables: BackupTables) -> dict[str, list[dict[str, Any]]]:

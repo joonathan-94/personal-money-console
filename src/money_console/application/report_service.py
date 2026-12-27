@@ -2,24 +2,23 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 
 from money_console.application.dto import (
-    AccountDTO,
     CategoryTotalDTO,
     GoalTotalDTO,
     GroupTotalDTO,
-    MonthTotalDTO,
-    OverviewDTO,
     ReportDTO,
 )
 from money_console.application.errors import NotFoundError, ValidationError
-from money_console.application.period_totals import PeriodConverter
+from money_console.application.period_totals import (
+    ConvertedMovements,
+    PeriodConverter,
+    convert_movements,
+    total_by_month,
+)
 from money_console.application.ports import (
-    DatedAmount,
-    MovementTotal,
     ReportFilter,
     UnitOfWork,
     UnitOfWorkFactory,
@@ -27,55 +26,16 @@ from money_console.application.ports import (
 from money_console.domain.category import Category
 from money_console.domain.enums import CurrencyUnit, GoalStatus, KakeiboGroup, MovementKind
 from money_console.domain.money import Money
-from money_console.domain.period import Period, business_today
+from money_console.domain.period import Period
 from money_console.domain.rate_snapshot import RateSnapshot
 from money_console.domain.savings_goal import GoalProgressCalculator
 
-OVERVIEW_MONTHS = 6
 MAX_REPORT_MONTHS = 120
-
-
-@dataclass(frozen=True, slots=True)
-class _Converted:
-    """Movements already expressed in the report currency."""
-
-    source: MovementTotal
-    amount: Money
 
 
 class ReportService:
     def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
         self._uow_factory = uow_factory
-
-    def get_overview(self, currency: CurrencyUnit = CurrencyUnit.CLP) -> OverviewDTO:
-        """Return balances valued with the latest rates and the evolution of recent months."""
-        today = business_today()
-        current = Period(today.year, today.month)
-        first = current.shift(1 - OVERVIEW_MONTHS)
-        with self._uow_factory() as uow:
-            converter = PeriodConverter(uow)
-            net_totals = uow.movements.net_totals_by_account()
-            accounts = [
-                AccountDTO.from_entity(account, net_totals.get(account.id, Decimal(0)))
-                for account in uow.accounts.list_all()
-            ]
-            accounts = [a for a in accounts if a.is_active or not a.balance.is_zero]
-            balances = [DatedAmount(amount=a.balance, occurred_on=today) for a in accounts]
-            assets = converter.total((b for b in balances if b.amount.is_positive), currency)
-            debts = converter.total((b for b in balances if b.amount.is_negative), currency)
-            movements, missing = self._convert_all(
-                converter, uow.movements.period_totals(first.start, current.end), currency
-            )
-        return OverviewDTO(
-            accounts=tuple(accounts),
-            total=assets.total + debts.total,
-            assets=assets.total,
-            debts=debts.total,
-            months=self._by_month(movements, first, current, currency),
-            missing_rates=frozenset(
-                money.unit for money in (*assets.unconverted, *debts.unconverted, *missing)
-            ),
-        )
 
     def generate(
         self, criteria: ReportFilter, currency: CurrencyUnit = CurrencyUnit.CLP
@@ -99,18 +59,18 @@ class ReportService:
                 if category is None:
                     raise NotFoundError(f"La categoría {criteria.category_id} no existe.")
             categories = {item.id: item for item in uow.categories.list_all()}
-            totals = [
-                total
-                for total in uow.movements.period_totals(
-                    criteria.start_date, criteria.end_date, account_id=criteria.account_id
-                )
-                if self._matches(total, criteria, categories)
-            ]
+            totals = uow.movements.period_totals(
+                criteria.start_date,
+                criteria.end_date,
+                account_id=criteria.account_id,
+                category_id=criteria.category_id,
+                kakeibo_group=criteria.kakeibo_group,
+            )
             converter = PeriodConverter(uow)
-            movements, missing = self._convert_all(converter, totals, currency)
+            movements, missing = convert_movements(converter, totals, currency)
             goals = () if criteria.is_expense_only else self._get_goals(uow, criteria)
 
-        months = self._by_month(movements, first, last, currency)
+        months = total_by_month(movements, first, last, currency)
         income = sum((month.income for month in months), Money(Decimal(0), currency))
         expense = sum((month.expense for month in months), Money(Decimal(0), currency))
         return ReportDTO(
@@ -136,56 +96,8 @@ class ReportService:
         )
 
     @staticmethod
-    def _matches(
-        total: MovementTotal, criteria: ReportFilter, categories: Mapping[int, Category]
-    ) -> bool:
-        """Income has no category, so filtering by group or category leaves only expenses."""
-        if not criteria.is_expense_only:
-            return True
-        if total.category_id is None:
-            return False
-        group = categories[total.category_id].kakeibo_group
-        return criteria.category_id in (None, total.category_id) and (
-            criteria.kakeibo_group in (None, group)
-        )
-
-    @staticmethod
-    def _convert_all(
-        converter: PeriodConverter, totals: Iterable[MovementTotal], currency: CurrencyUnit
-    ) -> tuple[list[_Converted], tuple[Money, ...]]:
-        converted: list[_Converted] = []
-        missing: dict[CurrencyUnit, Money] = {}
-        for total in totals:
-            amount = converter.convert(total, currency)
-            if amount is not None:
-                converted.append(_Converted(total, amount))
-            else:
-                unit = total.amount.unit
-                missing[unit] = missing.get(unit, Money(Decimal(0), unit)) + total.amount
-        return converted, tuple(missing.values())
-
-    @staticmethod
-    def _by_month(
-        movements: Iterable[_Converted], first: Period, last: Period, currency: CurrencyUnit
-    ) -> tuple[MonthTotalDTO, ...]:
-        """Include months without movements, so the evolution has no gaps."""
-        zero = Money(Decimal(0), currency)
-        totals: defaultdict[tuple[Period, MovementKind], Money] = defaultdict(lambda: zero)
-        for movement in movements:
-            day = movement.source.occurred_on
-            totals[Period(day.year, day.month), movement.source.kind] += movement.amount
-        result = []
-        period = first
-        while period <= last:
-            income = totals[period, MovementKind.INCOME]
-            expense = totals[period, MovementKind.EXPENSE]
-            result.append(MonthTotalDTO(period, income, expense, income - expense))
-            period = period.shift(1)
-        return tuple(result)
-
-    @staticmethod
     def _by_group(
-        movements: Iterable[_Converted], categories: Mapping[int, Category], expense: Money
+        movements: Iterable[ConvertedMovements], categories: Mapping[int, Category], expense: Money
     ) -> tuple[GroupTotalDTO, ...]:
         totals = {group: Money(Decimal(0), expense.unit) for group in KakeiboGroup}
         for movement in movements:
@@ -198,7 +110,7 @@ class ReportService:
 
     @staticmethod
     def _by_category(
-        movements: Iterable[_Converted], categories: Mapping[int, Category], expense: Money
+        movements: Iterable[ConvertedMovements], categories: Mapping[int, Category], expense: Money
     ) -> tuple[CategoryTotalDTO, ...]:
         zero = Money(Decimal(0), expense.unit)
         totals: defaultdict[int, Money] = defaultdict(lambda: zero)
@@ -228,16 +140,14 @@ class ReportService:
             if goal.status is not GoalStatus.ARCHIVED
             and criteria.account_id in (None, goal.account_id)
         ]
-        allocations = uow.goals.list_allocations([goal.id for goal in goals])
+        allocations = uow.goals.list_allocations(
+            [goal.id for goal in goals], end_date=criteria.end_date
+        )
         result = []
         for goal in goals:
             progress = GoalProgressCalculator.calculate(
                 goal.target_amount,
-                (
-                    allocation
-                    for allocation in allocations
-                    if allocation.goal_id == goal.id and allocation.occurred_on <= criteria.end_date
-                ),
+                (allocation for allocation in allocations if allocation.goal_id == goal.id),
             )
             result.append(
                 GoalTotalDTO(

@@ -9,6 +9,7 @@ from money_console.application.backup_service import BackupService
 from money_console.application.budget_service import BudgetInput, BudgetService
 from money_console.application.category_service import CategoryService
 from money_console.application.csv_service import CsvService
+from money_console.application.dashboard_service import DashboardService
 from money_console.application.goal_service import AllocationInput, GoalInput, GoalService
 from money_console.application.movement_service import MovementInput, MovementService
 from money_console.application.ports import RateProvider, UnitOfWorkFactory
@@ -32,6 +33,7 @@ class AppServices:
     budgets: BudgetService
     goals: GoalService
     reviews: ReviewService
+    dashboard: DashboardService
     reports: ReportService
     csv: CsvService
     backups: BackupService
@@ -50,6 +52,7 @@ class AppServices:
             budgets=BudgetService(uow_factory),
             goals=GoalService(uow_factory),
             reviews=ReviewService(uow_factory),
+            dashboard=DashboardService(uow_factory),
             reports=ReportService(uow_factory),
             csv=CsvService(uow_factory),
             backups=BackupService(uow_factory),
@@ -66,6 +69,7 @@ __all__ = [
     "BudgetService",
     "CategoryService",
     "CsvService",
+    "DashboardService",
     "GoalInput",
     "GoalService",
     "MovementInput",

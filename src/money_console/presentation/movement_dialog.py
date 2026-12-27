@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QLineEdit, QListWidget, QListWidgetItem, QWidget
 
 from money_console.application import AppServices, MovementInput, MovementService
-from money_console.application.dto import AccountDTO, CategoryDTO, MovementDTO, TagDTO
+from money_console.application.dto import AccountOptionDTO, CategoryDTO, MovementDTO, TagDTO
 from money_console.config.settings import AppSettings
 from money_console.domain.enums import AccountNature, MovementDirection, MovementKind
 from money_console.presentation.formatting import (
@@ -22,16 +22,17 @@ from money_console.presentation.widgets import AmountEdit, ChoiceBox, DateEdit, 
 
 @dataclass(frozen=True, slots=True)
 class MovementLookups:
-    accounts: tuple[AccountDTO, ...]
+    accounts: tuple[AccountOptionDTO, ...]
     categories: tuple[CategoryDTO, ...]
     tags: tuple[TagDTO, ...]
 
     @classmethod
     def load(cls, services: AppServices) -> MovementLookups:
+        catalog = services.movements.get_catalog()
         return cls(
-            accounts=services.accounts.list_all(),
-            categories=services.categories.list_all(),
-            tags=services.tags.list_all(),
+            accounts=catalog.accounts,
+            categories=catalog.categories,
+            tags=catalog.tags,
         )
 
     def accounts_for(self, kind: MovementKind, current_id: int | None = None) -> dict[int, str]:
