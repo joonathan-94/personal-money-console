@@ -268,16 +268,25 @@ No repite requisitos, dominio, arquitectura ni diseño de base de datos: referen
 - Checklist MVP completo.
 - CI verde en `main`; sin secretos en el repositorio.
 
-**Prueba de rendimiento** (diciembre de 2026, 50.140 movimientos, PostgreSQL 18 local, mediana de 5 ejecuciones)
+**Prueba de rendimiento** (diciembre de 2026, 50.140 movimientos, 1.500 tasas por moneda, PostgreSQL 18 local, mediana de varias ejecuciones). Compara las versiones 0.1.0 y 0.2.0, ejecutadas por turnos en el mismo equipo.
 
-| Consulta | Tiempo |
-|---|---|
-| Inicio | 27 ms |
-| Movimientos: primera / última página | 14 / 33 ms |
-| Movimientos: búsqueda de texto / grupo y monto | 29 / 20 ms |
-| Presupuestos / revisión Kakeibo | 4 / 14 ms |
-| Reporte de 12 / 36 meses | 31 / 77 ms |
-| Exportar movimientos a CSV / respaldo completo | 2,6 / 2,1 s |
+| Operación | Antes | Después | Consultas |
+|---|---|---|---|
+| Inicio | 40 ms | 27 ms | 11 → 9 |
+| Inicio en USD | 119 ms | 34 ms | 187 → 10 |
+| Movimientos: primera página | 25 ms | 11 ms | 10 → 6 |
+| Movimientos: última página | 40 ms | 27 ms | 10 → 6 |
+| Movimientos: búsqueda de texto | 39 ms | 25 ms | 10 → 6 |
+| Revisión Kakeibo | 10 ms | 7 ms | 11 → 6 |
+| Reporte de 12 meses | 38 ms | 27 ms | 8 → 7 |
+| Reporte de 36 meses | 81 ms | 71 ms | 8 → 7 |
+| Reporte de 36 meses en USD | 610 ms | 107 ms | 1.096 → 8 |
+| Exportar movimientos a CSV | 2,0 s | 0,5 s | 5 |
+| Analizar ese CSV al importar | 1,7 s | 0,9 s | 4 |
+| Importar 10.000 movimientos | 20,3 s | 2,2 s | 26.006 → 16 |
+| Crear respaldo | 1,7 s | 0,9 s | 14 |
+
+Los planes de PostgreSQL usan los índices existentes donde conviene, por lo que no se agregó ninguno.
 
 Se repite con `demo_seed --extra-movements 50000` y `scripts/measure_performance.py`.
 
@@ -285,13 +294,13 @@ Se repite con `demo_seed --extra-movements 50000` y `scripts/measure_performance
 
 **Checklist de cierre MVP**
 - [x] Fases F0–F7 cerradas y fusionadas en `main`.
-- [ ] CI verde en `main` tras fusionar F8.
+- [x] CI verde en `main` tras fusionar F8.
 - [x] `demo_seed` reproducible y seguro.
 - [x] `README.md` con capturas, guía de prueba y prerrequisitos.
 - [x] ADR vigentes y coherentes con lo implementado.
 - [x] Empaquetado Windows validado en carpeta limpia.
 - [x] Sin secretos ni credenciales en el repositorio.
-- [ ] Tag/versión inicial del MVP (`v0.1.0`) una vez cumplido lo anterior.
+- [x] Tag/versión inicial del MVP (`v0.1.0`), publicada en GitHub Releases.
 
 ---
 
