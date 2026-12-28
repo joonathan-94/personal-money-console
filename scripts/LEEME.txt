@@ -23,6 +23,9 @@ necesitarás una vez, en el primer inicio.
 3. Pulsa "Crear la base por mí" y escribe la contraseña de PostgreSQL. La
    aplicación crea la base y las tablas, y se abre. Esa contraseña no se guarda.
 
+La primera vez, crea tu usuario y contraseña y guarda el código de recuperación
+fuera de este equipo: es la única forma de entrar si olvidas la contraseña.
+
 Para empezar, crea una cuenta en "Cuentas" y pulsa "Agregar sugeridas" en
 "Categorías".
 

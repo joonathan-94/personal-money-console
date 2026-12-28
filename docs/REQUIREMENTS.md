@@ -32,7 +32,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 
 ### 3.1 Supuestos
 - Aplicación de escritorio local y *offline-first* para uso personal inicialmente en Windows.
-- Un solo usuario local; no hay autenticación multiusuario ni sincronización remota.
+- Uso local, sin sincronización remota. El MVP tenía un solo usuario; la versión 0.4.0 agrega usuarios con inicio de sesión (sección 5.14).
 - PostgreSQL local como base de datos principal.
 - CLP como moneda principal de visualización; se admiten referencias y cuentas en USD/UF.
 - Los movimientos y transferencias deben quedar trazados desde la primera versión.
@@ -176,6 +176,14 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-AYU-01 (0.5.0)**: Un botón de ayuda y la tecla `F1` deben abrir un manual de usuario dentro de la aplicación, en español, sin conexión, con índice y búsqueda.
 - **RF-AYU-02 (0.5.0)**: El manual debe explicar cómo usar cada sección, el método Kakeibo, los respaldos y los puntos importantes que el usuario debe conocer. Al abrirlo, muestra primero la sección en la que está el usuario.
 - **RF-AYU-03 (0.5.0)**: Cada función nueva debe incluir su explicación en el manual.
+
+### 5.14 Usuarios y acceso
+- **RF-USR-01 (0.4.0)**: La aplicación debe pedir usuario y contraseña cada vez que se abre. En el primer inicio se crea el administrador, que conserva los datos existentes.
+- **RF-USR-02 (0.4.0)**: Cada usuario debe tener sus finanzas separadas; la aplicación no muestra ni modifica las de otro.
+- **RF-USR-03 (0.4.0)**: Al crear un usuario se muestra una sola vez un código de recuperación para cambiar la contraseña olvidada.
+- **RF-USR-04 (0.4.0)**: Tras cinco intentos fallidos, la espera para volver a intentar debe aumentar.
+- **RF-USR-05 (0.4.0)**: La sesión debe bloquearse tras 15 minutos sin uso (ajustable o desactivable) sin perder lo que se estaba escribiendo, y poder bloquearse o cerrarse a mano.
+- **RF-USR-06 (0.4.0)**: El administrador debe poder crear, desactivar y desbloquear usuarios, cambiar su rol y restablecer contraseñas, sin ver sus finanzas.
 
 ---
 

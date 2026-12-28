@@ -31,7 +31,7 @@ No contiene código de implementación ni esquema detallado de tablas; el primer
 ## 3. Principios y restricciones arquitectónicas
 
 1. **Aplicación de escritorio local y offline-first** para uso personal en Windows.
-2. **Un solo usuario local**; sin autenticación multiusuario, nube, telemetría ni sincronización.
+2. **Uso local**; desde la versión 0.4.0, varios usuarios con finanzas separadas (ADR-0008). Sin nube, telemetría ni sincronización.
 3. **PostgreSQL local** como único motor de base de datos; sin SQLite como sustituto en integración.
 4. **Dominio puro y comprobable sin Qt, SQLAlchemy ni red**.
 5. **Precisión financiera estricta** con `Decimal`/`NUMERIC`; nunca `float`.
@@ -385,7 +385,8 @@ El esquema se crea y actualiza con Alembic.
 - No se registran secretos ni montos sensibles en logs por defecto.
 - Validación de entradas y restauración antes de aplicar cambios.
 - Confirmación explícita en operaciones destructivas (eliminar, restaurar, sobrescribir).
-- Sin autenticación local ni cifrado de BD en MVP; PIN local/cifrado de respaldos quedan Post-MVP.
+- Desde la versión 0.4.0 hay inicio de sesión y bloqueo por inactividad (ADR-0008). Las contraseñas y el código de recuperación se guardan como hash `scrypt`.
+- El inicio de sesión protege dentro de la aplicación: no cifra la base ni los respaldos.
 
 ---
 
@@ -413,7 +414,7 @@ El esquema se crea y actualiza con Alembic.
 - Sin `asyncio`/`qasync`; concurrencia con hilos Qt + SQLAlchemy síncrono.
 - Sin bus de eventos, plugins ni framework DI.
 - Sin i18n framework (UI en español fijo).
-- Sin autenticación local, roles de aplicación ni cifrado de BD.
+- Sin cifrado de BD (el inicio de sesión llegó después del MVP, ADR-0008).
 - Sin consulta automática/programada de indicadores en segundo plano.
 - Sin empaquetado portable de PostgreSQL ni instalador MSI en MVP.
 - SQLite no se usa para pruebas de integración ni como motor alternativo.
@@ -428,6 +429,8 @@ El esquema se crea y actualiza con Alembic.
 - `0004-ui-threading-and-database-access.md`
 - `0005-external-rates-provider-and-manual-fallback.md`
 - `0006-packaging-and-distribution-windows.md`
+- `0007-charts-with-qt.md`
+- `0008-local-users-and-separate-spaces.md`
 
 Cada ADR registrará contexto, decisión, consecuencias y alternativas consideradas.
 

@@ -77,6 +77,7 @@ La documentación se organiza en `docs/` para evitar duplicaciones y mantener re
   - `0005-external-rates-provider-and-manual-fallback.md`
   - `0006-packaging-and-distribution-windows.md`
   - `0007-charts-with-qt.md`
+  - `0008-local-users-and-separate-spaces.md`
 
 ---
 
@@ -149,6 +150,9 @@ Primeros pasos en la aplicación: crea una cuenta, agrega categorías y registra
 | `F5` | Actualizar |
 | `Ctrl+Shift+T` | Cambiar al tema siguiente |
 | `Ctrl+,` | Ajustes |
+| `Ctrl+L` | Bloquear |
+
+**Acceso:** en el primer inicio creas el administrador y guardas el código de recuperación. La aplicación pide la contraseña al abrir y se bloquea tras 15 minutos sin uso (ajustable). El inicio de sesión no cifra la base de datos.
 
 Los montos se escriben con punto para los miles y coma para los decimales (`1.234,56`).
 
