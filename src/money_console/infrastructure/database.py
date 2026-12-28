@@ -24,6 +24,9 @@ class MigrationError(Exception):
 
 FIRST_SCHEMA = "public"
 SYSTEM_SCHEMA = "app_system"
+# A forgotten lock or an unforeseen query must not leave the application waiting forever.
+STATEMENT_TIMEOUT = "60s"
+LOCK_TIMEOUT = "10s"
 _SPACE_NAME = re.compile(r"public|user_\d+")
 
 _NEWER_DATABASE = (
@@ -78,7 +81,10 @@ def create_engine_from_url(
         connect_args={
             "application_name": "money_console",
             "connect_timeout": 3,
-            "options": f"-csearch_path={schema}",
+            "options": (
+                f"-csearch_path={schema} -cstatement_timeout={STATEMENT_TIMEOUT} "
+                f"-clock_timeout={LOCK_TIMEOUT}"
+            ),
         },
     )
 

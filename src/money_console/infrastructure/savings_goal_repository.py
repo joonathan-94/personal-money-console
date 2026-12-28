@@ -151,7 +151,7 @@ class SavingsGoalRepository:
             .where(DBAllocation.movement_id.in_(movement_ids), DBAllocation.deleted_at.is_(None))
             .group_by(DBAllocation.movement_id)
         )
-        return {movement_id: total for movement_id, total in self._session.execute(stmt)}
+        return dict(self._session.execute(stmt).all())
 
     @staticmethod
     def _select_allocations() -> Select[tuple[DBAllocation, str]]:

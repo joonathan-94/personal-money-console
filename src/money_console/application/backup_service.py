@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping, Sequence
+import re
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from itertools import batched
 
 from money_console import __version__
 from money_console.application.errors import (
@@ -12,13 +13,18 @@ from money_console.application.errors import (
     ImportValidationError,
     ValidationError,
 )
-from money_console.application.ports import BackupTables, UnitOfWorkFactory
+from money_console.application.ports import (
+    BackupRepositoryPort,
+    BackupTables,
+    UnitOfWorkFactory,
+)
 from money_console.domain.account import Account
 from money_console.domain.category import Category
 
 # Increase it whenever a migration changes the tables: older files no longer fit.
 BACKUP_SCHEMA_VERSION = 1
-_DATA_START = ',\n "data": {'
+ROWS_PER_PIECE = 1000
+_LAST_CHANGE = re.compile(r'"last_change": "([^"]*)"')
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,29 +49,34 @@ class BackupService:
     def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
         self._uow_factory = uow_factory
 
-    def create(self) -> str:
+    def create(self) -> Iterator[str]:
+        """Yield the text of a backup in pieces, so memory does not limit its size."""
         with self._uow_factory() as uow:
-            uow.backups.lock(exclusive=False)
-            return _render(uow.backups.dump())
+            uow.backups.freeze()
+            yield from _render(uow.backups)
 
-    def create_if_changed(self, previous: str | None) -> str | None:
-        """Like create(), or None when there is no data or `previous` already has it."""
+    def create_if_changed(self, previous: str | None) -> Iterator[str] | None:
+        """Like create(), or None when there is no data or the last copy already has it.
+
+        `previous` is how that copy begins, where it says which was its last change.
+        """
         with self._uow_factory() as uow:
-            uow.backups.lock(exclusive=False)
-            tables = uow.backups.dump()
-        if not any(tables.values()):
+            last_change = uow.backups.last_change()
+        if last_change is None:
             return None
-        text = _render(tables)
-        return None if previous is not None and _data_of(previous) == _data_of(text) else text
+        saved = _LAST_CHANGE.search(previous) if previous else None
+        return None if saved and saved[1] == last_change else self.create()
 
     def inspect(self, text: str) -> BackupInfo:
         """Validate the structure, version and references of a backup."""
         info, tables = _parse(text)
         with self._uow_factory() as uow:
-            uow.backups.validate(tables)
+            uow.backups.parse(tables)
         return info
 
-    def restore(self, text: str, save_safety_copy: Callable[[str], None]) -> RestoredBackup:
+    def restore(
+        self, text: str, save_safety_copy: Callable[[Iterable[str]], None]
+    ) -> RestoredBackup:
         """Replace all the data in one transaction.
 
         The current data goes to `save_safety_copy` first; if that fails, nothing changes.
@@ -73,11 +84,11 @@ class BackupService:
         info, tables = _parse(text)
         try:
             with self._uow_factory() as uow:
-                uow.backups.validate(tables)
-                uow.backups.lock(exclusive=True)
-                save_safety_copy(_render(uow.backups.dump()))
+                parsed = uow.backups.parse(tables)
+                uow.backups.lock()
+                save_safety_copy(_render(uow.backups))
                 accounts, categories = uow.accounts.list_all(), uow.categories.list_all()
-                uow.backups.replace_all(tables)
+                uow.backups.replace_all(parsed)
                 result = RestoredBackup(
                     info,
                     account_ids=_match_ids(accounts, uow.accounts.list_all()),
@@ -92,32 +103,25 @@ class BackupService:
         return result
 
 
-def _render(tables: BackupTables) -> str:
+def _render(backups: BackupRepositoryPort) -> Iterator[str]:
+    """Write one row per line, which is compact and still easy to read."""
     content = {
         "type": "backup",
         "schema_version": BACKUP_SCHEMA_VERSION,
         "app_version": __version__,
         "exported_at": datetime.now(UTC).isoformat(),
+        "last_change": backups.last_change(),
     }
     header = json.dumps(content, ensure_ascii=False, indent=1).removesuffix("\n}")
-    data = ",\n".join(
-        f"  {json.dumps(name)}: {_render_rows(rows)}" for name, rows in tables.items()
-    )
-    return f"{header}{_DATA_START}\n{data}\n }}\n}}\n"
-
-
-def _data_of(text: str) -> str:
-    """Return a backup without its header, which changes every time."""
-    return text.partition(_DATA_START)[2]
-
-
-def _render_rows(rows: Sequence[Mapping[str, Any]]) -> str:
-    """Write flat rows as json.dumps(indent=1) would, which is several times slower."""
-    if not rows:
-        return "[]"
-    encode = json.JSONEncoder(ensure_ascii=False, separators=(",\n    ", ": ")).encode
-    items = ",\n".join(f"   {{\n    {encode(row)[1:-1]}\n   }}" for row in rows)
-    return f"[\n{items}\n  ]"
+    yield f'{header},\n "data": {{'
+    for number, (name, rows) in enumerate(backups.export_rows()):
+        yield f"{',' if number else ''}\n  {json.dumps(name)}: ["
+        separator = "\n"
+        for piece in batched(rows, ROWS_PER_PIECE):
+            yield separator + ",\n".join(piece)
+            separator = ",\n"
+        yield "\n  ]"
+    yield "\n }\n}\n"
 
 
 def _parse(text: str) -> tuple[BackupInfo, BackupTables]:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Iterable, Iterator
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
@@ -14,21 +14,26 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     Column,
+    ColumnElement,
     Date,
     DateTime,
+    FromClause,
     Numeric,
+    Select,
     String,
     Table,
+    Text,
+    cast,
     func,
     insert,
     select,
     text,
 )
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
+from sqlalchemy.types import TypeEngine
 
-from money_console.application.errors import ApplicationError, ImportValidationError
+from money_console.application.errors import ImportValidationError
 from money_console.application.ports import BackupTables
 from money_console.domain.enums import AuditAction, MovementKind
 from money_console.infrastructure.audit import AuditEvent, record_audit_event
@@ -52,7 +57,8 @@ TABLES: tuple[Table, ...] = tuple(
         "audit_events",
     )
 )
-LOCK_TIMEOUT = "10s"
+ROWS_PER_READ = 2000
+_MOMENT_FORMAT = 'YYYY-MM-DD"T"HH24:MI:SS.US"+00:00"'
 _DECIMAL = re.compile(r"-?\d+(\.\d+)?")
 
 
@@ -77,55 +83,40 @@ class BackupRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def dump(self) -> dict[str, list[dict[str, Any]]]:
-        uuids: dict[str, dict[int, str]] = {}
-        result: dict[str, list[dict[str, Any]]] = {}
-        for table in TABLES:
-            columns = _exported_columns(table)
-            names = [_field_name(column) for column in columns]
-            is_parent = "uuid" in table.columns
-            # Keeping the order also keeps which of two equal rates is the latest.
-            records = self._session.execute(
-                select(*([table.c.id] if is_parent else ()), *columns).order_by(
-                    *table.primary_key.columns
-                )
-            ).all()
-            # Going by columns finds out how to convert each one only once.
-            cells = list(zip(*records, strict=True))
-            ids = cells.pop(0) if is_parent and records else ()
-            if cells:
-                cells = [
-                    [None if value is None else convert(value) for value in values]
-                    for convert, values in zip(
-                        [_converter(column, uuids) for column in columns], cells, strict=True
-                    )
-                ]
-            rows = [dict(zip(names, values, strict=True)) for values in zip(*cells, strict=True)]
-            if is_parent:
-                uuids[table.name] = {
-                    row_id: row["uuid"] for row_id, row in zip(ids, rows, strict=True)
-                }
-            result[table.name] = rows
-        return result
+    def freeze(self) -> None:
+        # A snapshot lets the user keep saving while a long backup is being written.
+        self._session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+        self._remove_time_limit()
 
-    def validate(self, tables: BackupTables) -> None:
-        _parse_tables(tables)
-
-    def lock(self, *, exclusive: bool) -> None:
-        mode = "ACCESS EXCLUSIVE" if exclusive else "SHARE"
+    def lock(self) -> None:
+        self._remove_time_limit()
         names = ", ".join(table.name for table in TABLES)
-        try:
-            self._session.execute(text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
-            self._session.execute(text(f"LOCK TABLE {names} IN {mode} MODE"))
-        except OperationalError as exc:
-            if getattr(exc.orig, "sqlstate", None) not in ("55P03", "40P01"):
-                raise
-            raise ApplicationError(
-                "Otro programa está usando los datos. Ciérralo e inténtalo de nuevo."
-            ) from exc
+        self._session.execute(text(f"LOCK TABLE {names} IN ACCESS EXCLUSIVE MODE"))
+
+    def _remove_time_limit(self) -> None:
+        """Until the transaction ends: moving all the data takes as long as it takes."""
+        self._session.execute(text("SET LOCAL statement_timeout = 0"))
+
+    def last_change(self) -> str | None:
+        # Every write records an event, so there is no need to compare the data itself.
+        events, moment, has_accounts = self._session.execute(
+            text(
+                "SELECT count(*), max(occurred_at), EXISTS (SELECT FROM accounts) FROM audit_events"
+            )
+        ).one()
+        if not events and not has_accounts:
+            return None
+        return f"{events} {moment.astimezone(UTC).isoformat() if moment else ''}".strip()
+
+    def export_rows(self) -> Iterator[tuple[str, Iterable[str]]]:
+        for table in TABLES:
+            statement = _select_as_json(table).execution_options(yield_per=ROWS_PER_READ)
+            yield table.name, self._session.scalars(statement)
+
+    def parse(self, tables: BackupTables) -> BackupTables:
+        return _parse_tables(tables)
 
     def replace_all(self, tables: BackupTables) -> None:
-        parsed = _parse_tables(tables)
         names = ", ".join(table.name for table in TABLES)
         self._session.execute(text(f"TRUNCATE {names} RESTART IDENTITY"))
         # Entities loaded earlier would otherwise hide the new rows that reuse their ids.
@@ -133,7 +124,7 @@ class BackupRepository:
 
         ids: dict[UUID, int] = {}
         for table in TABLES:
-            rows = parsed[table.name]
+            rows = tables[table.name]
             if not rows:
                 continue
             values = []
@@ -161,25 +152,32 @@ class BackupRepository:
                 entity_type="Backup",
                 entity_uuid=uuid4(),
                 action=AuditAction.RESTORE_BACKUP,
-                summary=f"Restored a backup with {len(parsed['movements'])} movements.",
+                summary=f"Restored a backup with {len(tables['movements'])} movements.",
             ),
         )
 
 
-def _converter(column: Column[Any], uuids: dict[str, dict[int, str]]) -> Callable[[Any], Any]:
-    """Return how to write the values of a column as JSON."""
-    parent = _referred_table(column)
-    if parent is not None:
-        return uuids[parent].__getitem__
-    if isinstance(column.type, PGUUID):
-        return str
-    if isinstance(column.type, Numeric):
-        return "{:f}".format
-    if isinstance(column.type, DateTime):
-        return lambda moment: moment.astimezone(UTC).isoformat()
-    if isinstance(column.type, Date):
-        return date.isoformat
-    return lambda value: value
+def _select_as_json(table: Table) -> Select[tuple[str]]:
+    """Let PostgreSQL write the rows, which is faster and leaves the window responsive."""
+    source: FromClause = table
+    fields: list[Any] = []
+    for column in _exported_columns(table):
+        value: ColumnElement[Any] = column
+        if (parent_name := _referred_table(column)) is not None:
+            parent = Base.metadata.tables[parent_name].alias()
+            source = source.outerjoin(parent, column == parent.c.id)
+            value = parent.c.uuid
+        elif isinstance(column.type, Numeric):
+            value = cast(column, Text)  # A JSON number could lose digits when it is read.
+        elif isinstance(column.type, DateTime):
+            value = func.to_char(func.timezone("UTC", column), _MOMENT_FORMAT)
+        fields += [_field_name(column), value]
+    # The order also keeps which of two equal rates is the latest.
+    return (
+        select(cast(func.json_build_object(*fields), Text))
+        .select_from(source)
+        .order_by(*table.primary_key.columns)
+    )
 
 
 def _parse_tables(tables: BackupTables) -> dict[str, list[dict[str, Any]]]:
@@ -240,32 +238,44 @@ def _from_json(value: Any, column: Column[Any]) -> Any:
         if column.nullable:
             return None
         raise ValueError(column.name)
-    if isinstance(column.type, Boolean):
-        if not isinstance(value, bool):
-            raise TypeError(column.name)
-        return value
-    if not isinstance(value, str):
+    expected = bool if isinstance(column.type, Boolean) else str
+    if not isinstance(value, expected):
         raise TypeError(column.name)
+    if expected is bool:
+        return value
     if column.foreign_keys or isinstance(column.type, PGUUID):
         return UUID(value)
     if isinstance(column.type, Numeric):
-        if not _DECIMAL.fullmatch(value):
-            raise ValueError(column.name)
-        number = Decimal(value)
-        precision, scale = column.type.precision, column.type.scale
-        if abs(number) >= Decimal(10) ** (precision - scale) or number != round(number, scale):
-            raise ValueError(column.name)
-        return number
+        return _parse_number(value, column.type)
     if isinstance(column.type, DateTime):
-        moment = datetime.fromisoformat(value)
-        if moment.tzinfo is None:
-            raise ValueError(column.name)
-        return moment
+        return _parse_moment(value)
     if isinstance(column.type, Date):
         return date.fromisoformat(value)
+    return _parse_text(value, column.type)
+
+
+def _parse_number(value: str, kind: Numeric) -> Decimal:
+    if not _DECIMAL.fullmatch(value):
+        raise ValueError(value)
+    number = Decimal(value)
+    if abs(number) >= Decimal(10) ** (kind.precision - kind.scale) or number != round(
+        number, kind.scale
+    ):
+        raise ValueError(value)
+    return number
+
+
+def _parse_moment(value: str) -> datetime:
+    moment = datetime.fromisoformat(value)
+    if moment.tzinfo is None:
+        raise ValueError(value)
+    return moment
+
+
+def _parse_text(value: str, kind: TypeEngine[Any]) -> str:
     # String is the base of Text, which has no length.
-    if isinstance(column.type, String) and column.type.length and len(value) > column.type.length:
-        raise ValueError(column.name)
+    if isinstance(kind, String) and kind.length and len(value) > kind.length:
+        raise ValueError(kind)
     if "\0" in value:
-        raise ValueError(column.name)
+        raise ValueError(kind)
     return value

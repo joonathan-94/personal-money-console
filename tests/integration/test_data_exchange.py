@@ -102,7 +102,7 @@ def _clear(session_factory) -> None:
 
 
 def test_restoring_brings_everything_back(session_factory, services, data) -> None:
-    backup = services.backups.create()
+    backup = "".join(services.backups.create())
     original = _tables(backup)
     assert all(original.values()), "Every table must take part in this test."
     assert "account_id" not in original["movements"][0]
@@ -112,13 +112,13 @@ def test_restoring_brings_everything_back(session_factory, services, data) -> No
     new_account = AccountInput("Otra", AccountType.CASH, CurrencyUnit.CLP, Decimal(0), DAY)
     services.accounts.create(new_account)
     copies: list[str] = []
-    services.backups.restore(backup, copies.append)
+    services.backups.restore(backup, lambda pieces: copies.append("".join(pieces)))
     assert [a["name"] for a in _tables(copies[0])["accounts"]] == ["Otra"]
     assert {a.name: a.balance for a in services.accounts.list_all()} == balances
 
     # Restoring again leaves the same data, without duplicates (CA-07).
-    result = services.backups.restore(backup, copies.append)
-    restored = _tables(services.backups.create())
+    result = services.backups.restore(backup, lambda pieces: copies.append("".join(pieces)))
+    restored = _tables("".join(services.backups.create()))
     *events, last = restored.pop("audit_events")
     assert events == original.pop("audit_events")
     assert last["action"] == "RESTORE_BACKUP"
@@ -132,8 +132,19 @@ def test_restoring_brings_everything_back(session_factory, services, data) -> No
     assert transfer.destination_amount.amount == Decimal(10)
 
 
+def test_a_backup_does_not_stop_the_user(services, data) -> None:
+    """It keeps the data of when it started, although something is saved meanwhile."""
+    pieces = services.backups.create()
+    beginning = next(pieces)
+    services.tags.create("nueva")
+    content = beginning + "".join(pieces)
+    assert [tag["name"] for tag in _tables(content)["tags"]] == ["feria"]
+    assert services.backups.create_if_changed(content) is not None
+    assert services.backups.create_if_changed("".join(services.backups.create())) is None
+
+
 def test_restored_ids_can_be_matched(session_factory, services, data) -> None:
-    backup = services.backups.create()
+    backup = "".join(services.backups.create())
     account = next(a for a in _tables(backup)["accounts"] if a["name"] == "Pesos")
     reordered = json.loads(backup)
     reordered["data"]["accounts"].remove(account)
@@ -214,41 +225,41 @@ def _wrong_currency(tables) -> None:
 def test_damaged_backups_are_rejected_before_restoring(
     services, data, damage: Callable[[dict[str, list]], None]
 ) -> None:
-    content = json.loads(services.backups.create())
+    content = json.loads("".join(services.backups.create()))
     damage(content["data"])
     with pytest.raises(ImportValidationError):
         services.backups.inspect(json.dumps(content))
 
 
 def test_a_failed_restore_changes_nothing(services, data) -> None:
-    before = services.backups.create()
+    before = "".join(services.backups.create())
     content = json.loads(before)
     content["data"]["movements"][-1]["amount"] = "-1"  # Only the database rejects it.
     broken = json.dumps(content)
     services.backups.inspect(broken)
     with pytest.raises(ImportValidationError, match="No se cambió nada"):
         services.backups.restore(broken, lambda _text: None)
-    assert _tables(services.backups.create()) == _tables(before)
+    assert _tables("".join(services.backups.create())) == _tables(before)
 
 
 def test_csv_files_move_the_data_to_another_database(session_factory, services, data) -> None:
     services.accounts.reactivate(
         next(a.id for a in services.accounts.list_all() if not a.is_active)
     )
-    exported = {kind: services.csv.export(kind) for kind in CsvKind}
+    exported = {kind: "".join(services.csv.export(kind)) for kind in CsvKind}
     _clear(session_factory)
     services.tags.create("feria")
 
     for kind in (CsvKind.ACCOUNTS, CsvKind.CATEGORIES):
         assert services.csv.import_text(kind, exported[kind]).issues == ()
-        assert services.csv.export(kind) == exported[kind]
+        assert "".join(services.csv.export(kind)) == exported[kind]
     summary = services.csv.import_text(CsvKind.MOVEMENTS, exported[CsvKind.MOVEMENTS])
     # The fee, the income and the expense; the transfer itself only travels in a backup.
     assert (summary.new, summary.skipped, summary.errors) == (3, 2, 0)
     transfers_out = [
         line for line in exported[CsvKind.MOVEMENTS].splitlines() if "Transferencia" not in line
     ]
-    assert services.csv.export(CsvKind.MOVEMENTS).splitlines() == transfers_out
+    assert "".join(services.csv.export(CsvKind.MOVEMENTS)).splitlines() == transfers_out
 
     again = services.csv.import_text(CsvKind.MOVEMENTS, exported[CsvKind.MOVEMENTS])
     assert (again.new, again.skipped) == (0, 5)

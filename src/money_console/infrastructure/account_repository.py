@@ -87,11 +87,6 @@ class AccountRepository:
         db_account = self._session.get(DBAccount, account_id)
         return self._to_domain(db_account) if db_account else None
 
-    def get_by_uuid(self, uuid: str) -> Account | None:
-        stmt = select(DBAccount).where(DBAccount.uuid == uuid)
-        db_account = self._session.scalar(stmt)
-        return self._to_domain(db_account) if db_account else None
-
     def list_all(self, *, active_only: bool = False) -> Sequence[Account]:
         stmt = select(DBAccount).order_by(DBAccount.name)
         if active_only:

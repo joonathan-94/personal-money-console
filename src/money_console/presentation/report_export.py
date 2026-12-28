@@ -118,7 +118,7 @@ def to_csv(report: ReportDTO) -> str:
         )
         for section, name, field, value, unit in _csv_rows(report)
     )
-    return write_table(("seccion", "nombre", "dato", "valor", "unidad"), rows)
+    return "".join(write_table(("seccion", "nombre", "dato", "valor", "unidad"), rows))
 
 
 def _csv_rows(report: ReportDTO) -> Iterator[tuple[str, str, str, str | Decimal, str]]:

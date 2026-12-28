@@ -67,3 +67,10 @@ def test_conversion_errors(services) -> None:
 def test_rate_rejects_more_than_six_decimals(services) -> None:
     with pytest.raises(ExchangeRateValidationError):
         services.rates.register_manual(CurrencyUnit.USD, Decimal("900.1234567"), DAY)
+
+
+def test_a_long_history_can_be_cut(services) -> None:
+    for day in range(1, 6):
+        services.rates.register_manual(CurrencyUnit.USD, Decimal(900 + day), date(2026, 1, day))
+    assert len(services.rates.list_all()) == 5
+    assert len(services.rates.list_all(limit=2)) == 2

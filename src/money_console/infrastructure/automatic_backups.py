@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+import gzip
 import logging
 import re
-from collections.abc import Callable
+import zlib
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 from money_console.application.errors import FileAccessError
-from money_console.infrastructure.files import read_text_file, write_text_file
+from money_console.infrastructure.files import GZIP_SUFFIX, write_text_file
 
 logger = logging.getLogger(__name__)
 
-NAME_FORMAT = "auto_%Y-%m-%d_%H%M%S.json"
+NAME_FORMAT = "auto_%Y-%m-%d_%H%M%S.json"  # Up to version 0.5.0 they were not compressed.
+HEADER_LENGTH = 1000
+_READ_SIZE = 1 << 20
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,9 +37,9 @@ def list_automatic_backups(folder: Path) -> list[AutomaticBackup]:
     """Return the copies made by back_up_if_due(), the newest first; other files are ignored."""
     found = []
     try:
-        for path in folder.glob("auto_*.json"):
+        for path in folder.glob("auto_*.json*"):
             try:
-                created_at = datetime.strptime(path.name, NAME_FORMAT)
+                created_at = datetime.strptime(path.name.removesuffix(GZIP_SUFFIX), NAME_FORMAT)
             except ValueError:
                 continue
             found.append(AutomaticBackup(path, created_at, path.stat().st_size))
@@ -45,7 +49,7 @@ def list_automatic_backups(folder: Path) -> list[AutomaticBackup]:
 
 
 def back_up_if_due(
-    create_if_changed: Callable[[str | None], str | None],
+    create_if_changed: Callable[[str | None], Iterable[str] | None],
     folder: Path,
     *,
     every_days: int,
@@ -54,15 +58,15 @@ def back_up_if_due(
 ) -> Path | None:
     """Save a copy when the last one is old and the data changed since then.
 
-    `create_if_changed` receives the last copy and returns the new one, or None.
+    `create_if_changed` receives how the last copy begins and returns the new one, or None.
     """
     previous = list_automatic_backups(folder)
     if previous and 0 <= (now.date() - previous[0].created_at.date()).days < every_days:
         return None
-    text = create_if_changed(_read_or_none(previous[0].path) if previous else None)
+    text = create_if_changed(_header_or_none(previous[0].path) if previous else None)
     if text is None:
         return None
-    path = folder / now.strftime(NAME_FORMAT)
+    path = folder / f"{now.strftime(NAME_FORMAT)}{GZIP_SUFFIX}"
     write_text_file(path, text, create_folder=True)
     # Only now, with the new copy stored, are the old ones expendable.
     for backup in previous[keep - 1 :]:
@@ -74,9 +78,13 @@ def back_up_if_due(
     return path
 
 
-def _read_or_none(path: Path) -> str | None:
-    """A damaged copy counts as none, so a good one takes its place."""
+def _header_or_none(path: Path) -> str | None:
+    """A damaged or uncompressed copy counts as none, so a good one takes its place."""
     try:
-        return read_text_file(path)
-    except FileAccessError:
+        with gzip.open(path, "rb") as file:
+            header = file.read(HEADER_LENGTH)
+            while file.read(_READ_SIZE):
+                pass  # Reading to the end is what finds out if it is damaged.
+    except (OSError, EOFError, zlib.error):
         return None
+    return header.decode("utf-8", errors="ignore")

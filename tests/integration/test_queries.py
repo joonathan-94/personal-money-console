@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections import Counter
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -12,8 +13,8 @@ from sqlalchemy import Engine, event, text
 
 from money_console.application import AccountInput, AppServices, MovementInput
 from money_console.application.csv_service import CsvKind
-from money_console.application.errors import ConflictError
-from money_console.application.ports import ReportFilter
+from money_console.application.errors import ConflictError, OperationStoppedError
+from money_console.application.ports import MovementFilter, MovementTotal, ReportFilter
 from money_console.domain.enums import (
     AccountType,
     AuditAction,
@@ -119,10 +120,10 @@ def test_exporting_does_not_send_a_value_per_movement(
     """PostgreSQL accepts 65535 values per query: with more movements, exporting failed."""
     add_days(range(1))
     with _watch(integration_engine) as few:
-        services.csv.export(CsvKind.MOVEMENTS)
+        "".join(services.csv.export(CsvKind.MOVEMENTS))
     add_days(range(1, 5))
     with _watch(integration_engine) as many:
-        exported = services.csv.export(CsvKind.MOVEMENTS)
+        exported = "".join(services.csv.export(CsvKind.MOVEMENTS))
     assert many == few
     assert exported.count("feria") == 5
 
@@ -244,3 +245,69 @@ def test_a_failed_batch_saves_nothing(session_factory, services, account_id, cat
             audit_action=AuditAction.IMPORT,
         )
     assert services.movements.search().total == 0
+
+
+def test_the_last_pages_are_the_same_read_from_the_end(session_factory, services, add_days) -> None:
+    add_days(range(4))
+    add_days(range(3))  # Several on the same day: the order must not depend on the direction.
+    expected = [item.id for item in services.movements.search().items]
+    assert len(expected) == 7
+    criteria = MovementFilter()
+    with SqlAlchemyUnitOfWork(session_factory) as uow:
+        for limit in (1, 3, 100):
+            for offset in range(10):
+                rows = uow.movements.search(criteria, limit=limit, offset=offset, total=7)
+                assert [row.id for row in rows] == expected[offset : offset + limit]
+    page = services.movements.search(limit=3, offset=5)
+    assert ([item.id for item in page.items], page.total) == (expected[5:], 7)
+
+
+def test_a_report_by_month_adds_the_same_as_by_day(session_factory, services, add_days) -> None:
+    add_days(range(35))
+    dollars = services.accounts.create(
+        AccountInput("USD", AccountType.CASH, USD, Decimal(0), date(2026, 1, 1))
+    ).id
+    for day in (CURRENT.start, CURRENT.end):
+        services.movements.create(MovementInput(dollars, MovementKind.INCOME, Decimal("1.25"), day))
+    dates = (CURRENT.shift(-1).start, CURRENT.end)
+
+    def add_up(totals: Sequence[MovementTotal]) -> Counter:
+        added = Counter()
+        for total in totals:
+            month = total.occurred_on.replace(day=1)
+            added[total.kind, total.category_id, month, total.amount.unit] += total.amount.amount
+        return added
+
+    with SqlAlchemyUnitOfWork(session_factory) as uow:
+        by_day = uow.movements.period_totals(*dates)
+        by_month = uow.movements.period_totals(*dates, by_month=CurrencyUnit.CLP)
+    assert add_up(by_day) == add_up(by_month)
+    # Dollars keep their dates, which decide the rate.
+    assert (len(by_day), len(by_month)) == (37, 4)
+
+
+def test_what_takes_too_long_is_stopped(session_factory) -> None:
+    with pytest.raises(OperationStoppedError, match="tardó demasiado"):  # noqa: SIM117
+        with SqlAlchemyUnitOfWork(session_factory) as uow:
+            assert uow._session.scalar(text("SHOW statement_timeout")) == "1min"
+            assert uow._session.scalar(text("SHOW lock_timeout")) == "10s"
+            uow._session.execute(text("SET LOCAL statement_timeout = 20"))
+            uow._session.execute(text("SELECT pg_sleep(5)"))
+
+
+def test_a_restore_does_not_wait_forever_for_others(integration_engine, services) -> None:
+    backup = "".join(services.backups.create())
+
+    @event.listens_for(integration_engine, "before_cursor_execute", retval=True)
+    def hurry(_conn, _cursor, statement, parameters, *_: object):
+        if statement.startswith("LOCK TABLE"):
+            statement = f"SET LOCAL lock_timeout = 50; {statement}"
+        return statement, parameters
+
+    try:
+        with integration_engine.connect() as other:
+            other.execute(text("LOCK TABLE movements IN SHARE MODE"))
+            with pytest.raises(OperationStoppedError, match="Otra operación"):
+                services.backups.restore(backup, lambda _pieces: None)
+    finally:
+        event.remove(integration_engine, "before_cursor_execute", hurry)

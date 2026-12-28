@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
+from money_console.application.checks import check_date
 from money_console.application.dto import AccountDTO
 from money_console.application.errors import ConflictError, NotFoundError
 from money_console.application.ports import UnitOfWork, UnitOfWorkFactory
@@ -52,6 +53,7 @@ class AccountService:
         self._uow_factory = uow_factory
 
     def create(self, data: AccountInput) -> AccountDTO:
+        check_date(data.initial_balance_date)
         account = data.to_entity()
         with self._uow_factory() as uow:
             saved = uow.accounts.save(account)
@@ -59,6 +61,7 @@ class AccountService:
         return AccountDTO.from_entity(saved, Decimal(0))
 
     def update(self, account_id: int, data: AccountInput) -> AccountDTO:
+        check_date(data.initial_balance_date)
         with self._uow_factory() as uow:
             current = self._get(uow, account_id)
             updated = replace(

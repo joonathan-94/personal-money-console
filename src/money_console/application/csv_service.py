@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
 
+from money_console.application.checks import check_date, check_text
 from money_console.application.csv_text import (
     CellError,
     Row,
@@ -16,7 +17,7 @@ from money_console.application.csv_text import (
     read_table,
     write_table,
 )
-from money_console.application.errors import ImportValidationError
+from money_console.application.errors import ImportValidationError, ValidationError
 from money_console.application.labels import (
     ACCOUNT_TYPE_LABELS,
     KAKEIBO_GROUP_LABELS,
@@ -115,7 +116,8 @@ class CsvService:
     def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
         self._uow_factory = uow_factory
 
-    def export(self, kind: CsvKind) -> str:
+    def export(self, kind: CsvKind) -> Iterator[str]:
+        """Yield the text of the file in pieces."""
         exporters: dict[CsvKind, Callable[[UnitOfWork], Iterable[dict[str, str]]]] = {
             CsvKind.ACCOUNTS: _export_accounts,
             CsvKind.CATEGORIES: _export_categories,
@@ -124,7 +126,7 @@ class CsvService:
         required, optional = COLUMNS[kind]
         header = (*required, *optional)
         with self._uow_factory() as uow:
-            return write_table(
+            yield from write_table(
                 header, ([row[column] for column in header] for row in exporters[kind](uow))
             )
 
@@ -188,7 +190,7 @@ def _export_movements(uow: UnitOfWork) -> Iterable[dict[str, str]]:
         movement_id: escape_text(join_list(sorted(tags[tag_id] for tag_id in tag_ids)))
         for movement_id, tag_ids in uow.movements.tag_ids_by_movement().items()
     }
-    for movement in uow.movements.list_rows():
+    for movement in uow.movements.iter_rows():
         account_name, account_uuid = accounts[movement.account_id]
         category_name, category_uuid = categories.get(movement.category_id, ("", ""))
         yield {
@@ -226,7 +228,7 @@ def _plan(uow: UnitOfWork, kind: CsvKind, rows: Sequence[Row]) -> _Plan:
             plan.entities.append(build(row, uuid))
         except _SkippedRow as exc:
             plan.issues.append(RowIssue(row.number, str(exc), is_error=False))
-        except (CellError, DomainError) as exc:
+        except (CellError, DomainError, ValidationError) as exc:
             plan.issues.append(RowIssue(row.number, str(exc), is_error=True))
     return plan
 
@@ -274,6 +276,7 @@ def _plan_accounts(uow: UnitOfWork) -> Callable[[Row, UUID | None], Account]:
             is_active=row.flag("activa"),
             uuid=uuid or uuid4(),
         )
+        check_date(account.initial_balance_date)
         check_name(row, account.name)
         return account
 
@@ -324,7 +327,7 @@ def _plan_movements(
 ) -> Callable[[Row, UUID | None], tuple[Movement, frozenset[int]]]:
     accounts, categories = uow.accounts.list_all(), uow.categories.list_all()
     tags = {tag.name.casefold(): tag for tag in uow.tags.list_all()}
-    stored = {row.uuid: row for row in uow.movements.list_rows(include_deleted=True)}
+    stored = {row.uuid: row for row in uow.movements.iter_rows(include_deleted=True)}
     # Two equal purchases on the same day are legitimate, so each stored movement
     # accounts for a single row of the file.
     pending = Counter(_content(row, row.amount) for row in stored.values() if not row.is_deleted)
@@ -362,6 +365,8 @@ def _plan_movements(
             category_id=category.id if category else None,
             uuid=uuid or uuid4(),
         )
+        check_date(movement.occurred_on)
+        check_text(movement.description)
         tag_ids = frozenset(_find_tag(tags, name).id for name in row.list("etiquetas"))
         content = _content(movement, movement.amount.amount)
         if uuid is None and pending[content] > 0:

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 
 import pytest
 
+from money_console.application import backup_service
 from money_console.application.backup_service import BACKUP_SCHEMA_VERSION
 from money_console.application.errors import FileAccessError, ImportValidationError
+from money_console.infrastructure.automatic_backups import HEADER_LENGTH
 from money_console.infrastructure.backup_repository import TABLES
 from money_console.infrastructure.models import Base
 
@@ -15,7 +18,7 @@ def _changed(text: str, **changes) -> str:
 
 
 def test_backup_identifies_itself(services) -> None:
-    text = services.backups.create()
+    text = "".join(services.backups.create())
     content = json.loads(text)
     assert (content["type"], content["schema_version"]) == ("backup", BACKUP_SCHEMA_VERSION)
     info = services.backups.inspect(text)
@@ -39,7 +42,7 @@ def test_backup_identifies_itself(services) -> None:
     ],
 )
 def test_incompatible_backups(services, changes, expected) -> None:
-    text = services.backups.create()
+    text = "".join(services.backups.create())
     with pytest.raises(ImportValidationError, match=expected):
         services.backups.inspect(_changed(text, **changes))
     for broken in ("", text[:-20], "[" * 100_000):
@@ -48,9 +51,9 @@ def test_incompatible_backups(services, changes, expected) -> None:
 
 
 def test_nothing_changes_without_a_safety_copy(services, uow) -> None:
-    text = services.backups.create()
+    text = "".join(services.backups.create())
 
-    def fail(_current: str) -> None:
+    def fail(_current: Iterable[str]) -> None:
         raise FileAccessError("Disco lleno")
 
     replaced = []
@@ -60,7 +63,7 @@ def test_nothing_changes_without_a_safety_copy(services, uow) -> None:
     assert (replaced, uow.commits) == ([], 0)
 
     copies = []
-    services.backups.restore(text, copies.append)
+    services.backups.restore(text, lambda pieces: copies.append("".join(pieces)))
     assert json.loads(copies[0])["type"] == "backup"
     assert (replaced, uow.commits) == ([True], 1)
 
@@ -68,25 +71,25 @@ def test_nothing_changes_without_a_safety_copy(services, uow) -> None:
 def test_a_new_backup_is_made_only_when_the_data_changed(services, uow) -> None:
     assert services.backups.create_if_changed(None) is None, "There is nothing to keep yet."
     uow.backups.tables["accounts"] = [{"name": "Caja"}]
-    first = services.backups.create_if_changed(None)
-    assert first is not None
-    assert services.backups.create_if_changed(_changed(first, exported_at="otra")) is not None
+    first = "".join(services.backups.create_if_changed(None))
     assert services.backups.create_if_changed(first) is None
-    assert services.backups.create_if_changed(first.replace("20", "19", 1)) is None
-    assert services.backups.create_if_changed("dañado") is not None
+    assert services.backups.create_if_changed(first[:HEADER_LENGTH]) is None
+    for without_mark in ("dañado", _changed(first, last_change=None)):
+        assert services.backups.create_if_changed(without_mark) is not None
     uow.backups.tables["accounts"] = [{"name": "Banco"}]
-    second = services.backups.create_if_changed(first)
-    assert second is not None and json.loads(second)["data"]["accounts"] == [{"name": "Banco"}]
+    second = "".join(services.backups.create_if_changed(first))
+    assert json.loads(second)["data"]["accounts"] == [{"name": "Banco"}]
 
 
-def test_the_text_is_the_usual_indented_json(services, uow) -> None:
+def test_a_backup_is_json_with_a_row_per_line(services, uow, monkeypatch) -> None:
+    monkeypatch.setattr(backup_service, "ROWS_PER_PIECE", 1)
     uow.backups.tables["accounts"] = [
         {"name": 'Año "1"\n{x}, [y]', "is_active": True, "note": None},
         {"name": "", "is_active": False, "note": "\\"},
     ]
-    text = services.backups.create()
-    assert text == json.dumps(json.loads(text), ensure_ascii=False, indent=1) + "\n"
+    text = "".join(services.backups.create())
     assert json.loads(text)["data"] == uow.backups.tables
+    assert sum('"is_active"' in line for line in text.splitlines()) == 2
 
 
 def test_every_table_is_in_the_backup() -> None:

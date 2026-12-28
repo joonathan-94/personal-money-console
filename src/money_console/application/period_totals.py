@@ -61,16 +61,15 @@ class PeriodConverter:
     def total(self, amounts: Iterable[DatedAmount], unit: CurrencyUnit) -> ConvertedTotal:
         amounts = list(amounts)
         self.load_rates(amounts, unit)
-        total = Money(Decimal(0), unit)
-        missing: dict[CurrencyUnit, Money] = {}
+        total = Decimal(0)
+        missing = _Missing()
         for item in amounts:
             converted = self._convert(item, unit)
             if converted is not None:
-                total += converted
+                total += converted.amount
             else:
-                pending = missing.get(item.amount.unit)
-                missing[item.amount.unit] = pending + item.amount if pending else item.amount
-        return ConvertedTotal(total, tuple(missing.values()))
+                missing.add(item.amount)
+        return ConvertedTotal(Money(total, unit), missing.totals())
 
     def convert_each(
         self, amounts: Iterable[MovementTotal], unit: CurrencyUnit
@@ -97,8 +96,21 @@ class PeriodConverter:
                 return None
             amount = CurrencyConversionService.convert(amount, target, rate)
             rates.append(rate)
-        self._used |= {rate.id: rate for rate in rates}
+        self._used.update((rate.id, rate) for rate in rates)
         return amount
+
+
+class _Missing:
+    """Adds, per currency, what could not be converted."""
+
+    def __init__(self) -> None:
+        self._amounts: defaultdict[CurrencyUnit, Decimal] = defaultdict(Decimal)
+
+    def add(self, money: Money) -> None:
+        self._amounts[money.unit] += money.amount
+
+    def totals(self) -> tuple[Money, ...]:
+        return tuple(Money(amount, unit) for unit, amount in self._amounts.items())
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,30 +126,31 @@ def convert_movements(
 ) -> tuple[list[ConvertedMovements], tuple[Money, ...]]:
     """Return the converted movements and, per currency, what was left without a rate."""
     converted: list[ConvertedMovements] = []
-    missing: dict[CurrencyUnit, Money] = {}
+    missing = _Missing()
     for total, amount in converter.convert_each(totals, currency):
         if amount is not None:
             converted.append(ConvertedMovements(total, amount))
         else:
-            unit = total.amount.unit
-            missing[unit] = missing.get(unit, Money(Decimal(0), unit)) + total.amount
-    return converted, tuple(missing.values())
+            missing.add(total.amount)
+    return converted, missing.totals()
 
 
 def total_by_month(
     movements: Iterable[ConvertedMovements], first: Period, last: Period, currency: CurrencyUnit
 ) -> tuple[MonthTotalDTO, ...]:
     """Include months without movements, so the evolution has no gaps."""
-    zero = Money(Decimal(0), currency)
-    totals: defaultdict[tuple[Period, MovementKind], Money] = defaultdict(lambda: zero)
+    # Thousands of movements: adding plain numbers avoids checking the money each time.
+    totals: defaultdict[tuple[int, int, MovementKind], Decimal] = defaultdict(Decimal)
     for movement in movements:
         day = movement.source.occurred_on
-        totals[Period(day.year, day.month), movement.source.kind] += movement.amount
+        totals[day.year, day.month, movement.source.kind] += movement.amount.amount
     result = []
     period = first
     while period <= last:
-        income = totals[period, MovementKind.INCOME]
-        expense = totals[period, MovementKind.EXPENSE]
+        income, expense = (
+            Money(totals[period.year, period.month, kind], currency)
+            for kind in (MovementKind.INCOME, MovementKind.EXPENSE)
+        )
         result.append(MonthTotalDTO(period, income, expense, income - expense))
         period = period.shift(1)
     return tuple(result)
@@ -168,35 +181,39 @@ def calculate_budget_actuals(
 def total_by_group(
     movements: Iterable[ConvertedMovements], categories: Mapping[int, Category], expense: Money
 ) -> tuple[GroupTotalDTO, ...]:
-    totals = {group: Money(Decimal(0), expense.unit) for group in KakeiboGroup}
-    for movement in movements:
-        if movement.source.kind is MovementKind.EXPENSE:
-            totals[categories[movement.source.category_id].kakeibo_group] += movement.amount
+    totals = dict.fromkeys(KakeiboGroup, Decimal(0))
+    for category_id, amount in _spent_by_category(movements).items():
+        totals[categories[category_id].kakeibo_group] += amount
     return tuple(
-        GroupTotalDTO(group, amount, share(amount, expense)) for group, amount in totals.items()
+        GroupTotalDTO(group, Money(amount, expense.unit), _share(amount, expense))
+        for group, amount in totals.items()
     )
 
 
 def total_by_category(
     movements: Iterable[ConvertedMovements], categories: Mapping[int, Category], expense: Money
 ) -> tuple[CategoryTotalDTO, ...]:
-    zero = Money(Decimal(0), expense.unit)
-    totals: defaultdict[int, Money] = defaultdict(lambda: zero)
-    for movement in movements:
-        if movement.source.kind is MovementKind.EXPENSE:
-            totals[movement.source.category_id] += movement.amount
-    ordered = sorted(totals.items(), key=lambda item: (-item[1].amount, categories[item[0]].name))
+    totals = _spent_by_category(movements)
+    ordered = sorted(totals.items(), key=lambda item: (-item[1], categories[item[0]].name))
     return tuple(
         CategoryTotalDTO(
             id=category_id,
             name=categories[category_id].name,
             kakeibo_group=categories[category_id].kakeibo_group,
-            amount=amount,
-            percent=share(amount, expense),
+            amount=Money(amount, expense.unit),
+            percent=_share(amount, expense),
         )
         for category_id, amount in ordered
     )
 
 
-def share(amount: Money, total: Money) -> Decimal:
-    return amount.amount * 100 / total.amount if not total.is_zero else Decimal(0)
+def _spent_by_category(movements: Iterable[ConvertedMovements]) -> dict[int, Decimal]:
+    totals: defaultdict[int, Decimal] = defaultdict(Decimal)
+    for movement in movements:
+        if movement.source.kind is MovementKind.EXPENSE:
+            totals[movement.source.category_id] += movement.amount.amount
+    return totals
+
+
+def _share(amount: Decimal, total: Money) -> Decimal:
+    return amount * 100 / total.amount if not total.is_zero else Decimal(0)

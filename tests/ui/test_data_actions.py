@@ -10,6 +10,7 @@ from money_console.application import AccountInput, MovementInput
 from money_console.application.csv_service import CsvKind
 from money_console.config.settings import load_settings
 from money_console.domain.enums import AccountType, CurrencyUnit, KakeiboGroup, MovementKind
+from money_console.infrastructure.files import read_text_file
 from money_console.presentation import data_actions
 from money_console.presentation.data_actions import BusyDialog, ImportDialog, RestoreDialog
 from money_console.presentation.pages import CategoriesPage
@@ -176,7 +177,7 @@ def test_restore_backup(
     assert "Cuentas: 0" in questions[0]
     assert "TODOS los datos" in questions[0]
 
-    (copy,) = context.paths.backup_dir.glob("seguridad_*.json")
+    (copy,) = context.paths.backup_dir.glob("seguridad_*.json.gz")
     assert str(copy) in messages[0]
     assert window.findChildren(BusyDialog) == [] or not any(
         dialog.isVisible() for dialog in window.findChildren(BusyDialog)
@@ -203,12 +204,12 @@ def stored(context) -> list[dict]:
 
 
 def _copies(context) -> list:
-    return sorted(context.paths.automatic_backup_dir.rglob("auto_*.json"))
+    return sorted(context.paths.automatic_backup_dir.rglob("auto_*.json.gz"))
 
 
 def test_automatic_backup_at_start(stored, context, window) -> None:
     assert len(_copies(context)) == 1
-    assert "Caja" in _copies(context)[0].read_text(encoding="utf-8")
+    assert "Caja" in read_text_file(_copies(context)[0])
     assert not window.backup_label.isVisible()
 
 
@@ -242,7 +243,7 @@ def test_a_failed_automatic_backup_does_not_interrupt(
     dialog.submit()
     settle()
     assert not window.backup_label.isVisible()
-    assert len(list(good.rglob("auto_*.json"))) == 1
+    assert len(list(good.rglob("auto_*.json.gz"))) == 1
     saved = load_settings(context.paths, env_files=(), environ={}).backups
     assert (saved.folder, saved.keep, saved.frequency) == (str(good), 3, "daily")
 
@@ -262,7 +263,8 @@ def test_restore_an_automatic_backup(
     (recent,) = _copies(context)
     before = datetime.now() - timedelta(days=3)
     old = recent.with_name(before.strftime("auto_%Y-%m-%d_%H%M%S.json"))
-    old.write_text(recent.read_text(encoding="utf-8").replace("Caja", "Antigua"), encoding="utf-8")
+    # As version 0.5.0 left them.
+    old.write_text(read_text_file(recent).replace("Caja", "Antigua"), encoding="utf-8")
     questions = []
     monkeypatch.setattr(
         data_actions, "confirm", lambda _parent, _title, text, _accept: questions.append(text) or 1
@@ -274,6 +276,7 @@ def test_restore_an_automatic_backup(
     assert [backup.path for backup in dialog.table.records] == [recent, old]
     dialog.table.selectRow(1)
     dialog.submit()
+    qtbot.waitUntil(lambda: len(questions) == 1)  # It is asked once the dialog is closed.
     settle()
     with context.services.accounts._uow_factory() as uow:
         assert uow.backups.tables["accounts"] == [{"name": "Antigua"}]

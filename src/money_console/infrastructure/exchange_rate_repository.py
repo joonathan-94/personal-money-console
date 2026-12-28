@@ -124,11 +124,17 @@ class ExchangeRateRepository:
         stmt = select(dates.c.target, rate).join(rate, true())
         return {target: self._to_domain(db) for target, db in self._session.execute(stmt)}
 
-    def list_all(self, *, rate_type: CurrencyUnit | None = None) -> Sequence[ExchangeRate]:
-        stmt = select(DBExchangeRate).order_by(
-            DBExchangeRate.effective_date.desc(),
-            DBExchangeRate.fetched_at.desc(),
-            DBExchangeRate.id.desc(),
+    def list_all(
+        self, *, rate_type: CurrencyUnit | None = None, limit: int | None = None
+    ) -> Sequence[ExchangeRate]:
+        stmt = (
+            select(DBExchangeRate)
+            .order_by(
+                DBExchangeRate.effective_date.desc(),
+                DBExchangeRate.fetched_at.desc(),
+                DBExchangeRate.id.desc(),
+            )
+            .limit(limit)
         )
         if rate_type is not None:
             stmt = stmt.where(DBExchangeRate.rate_type == rate_type.value)

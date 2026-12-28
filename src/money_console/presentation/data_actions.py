@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -34,7 +34,7 @@ from money_console.infrastructure.automatic_backups import (
     database_folder,
     list_automatic_backups,
 )
-from money_console.infrastructure.files import read_text_file, write_text_file
+from money_console.infrastructure.files import GZIP_SUFFIX, read_text_file, write_text_file
 from money_console.presentation.errors import error_message
 from money_console.presentation.file_dialogs import (
     Folder,
@@ -276,6 +276,7 @@ class DataActions(QObject):
             finish,
             fail,
             owner=self,
+            quiet=True,
         )
 
     def _automatic_folder(self) -> Path:
@@ -358,7 +359,7 @@ class DataActions(QObject):
         path = choose_open_path(
             self._window,
             "Restaurar respaldo",
-            "Respaldo JSON (*.json)",
+            "Respaldo (*.json *.json.gz)",
             self._context.settings,
             Folder.BACKUPS,
         )
@@ -394,7 +395,7 @@ class DataActions(QObject):
     def _restoring(self, text: str) -> Callable[[], _RestoreOutcome]:
         services, settings = self._context.services, self._context.settings
         paths = self._context.paths
-        name = f"seguridad_{datetime.now():%Y-%m-%d_%H%M%S}.json"
+        name = f"seguridad_{datetime.now():%Y-%m-%d_%H%M%S}.json{GZIP_SUFFIX}"
         safety_copy = paths.backup_dir / self._own_folder() / name
 
         def restore() -> _RestoreOutcome:
@@ -437,7 +438,7 @@ class DataActions(QObject):
         name: str,
         formats: dict[str, str],
         folder: Folder,
-        render: Callable[[], str],
+        render: Callable[[], Iterable[str]],
         message: str,
         encoding: str = "utf-8",
     ) -> None:

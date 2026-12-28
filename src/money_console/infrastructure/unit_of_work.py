@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from money_console.application.errors import (
     ConflictError,
     DatabaseUnavailableError,
+    OperationStoppedError,
     ValidationError,
 )
 from money_console.infrastructure.account_repository import AccountRepository
@@ -21,6 +22,17 @@ from money_console.infrastructure.movement_repository import MovementRepository
 from money_console.infrastructure.savings_goal_repository import SavingsGoalRepository
 from money_console.infrastructure.tag_repository import TagRepository
 from money_console.infrastructure.transfer_repository import TransferRepository
+
+_IN_USE = "Otra operación está usando los datos. Espera un momento e inténtalo de nuevo."
+# PostgreSQL reports these with the same exception as a lost connection.
+_REASONS_TO_STOP = {
+    "57014": (
+        "La operación tardó demasiado y se detuvo. Prueba con menos meses o con más filtros."
+    ),
+    "55P03": _IN_USE,
+    "40P01": _IN_USE,
+    "53100": "No queda espacio en el disco donde PostgreSQL guarda los datos.",
+}
 
 
 class SqlAlchemyUnitOfWork:
@@ -56,6 +68,9 @@ class SqlAlchemyUnitOfWork:
         if isinstance(exc, DataError):
             raise ValidationError("Un valor es demasiado grande para guardarlo.") from exc
         if isinstance(exc, OperationalError | InterfaceError):
+            reason = _REASONS_TO_STOP.get(getattr(exc.orig, "sqlstate", None))
+            if reason is not None:
+                raise OperationStoppedError(reason) from exc
             raise DatabaseUnavailableError(
                 "No hay conexión con PostgreSQL. Comprueba que el servicio esté iniciado "
                 "e inténtalo de nuevo."

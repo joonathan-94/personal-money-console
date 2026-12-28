@@ -21,6 +21,10 @@ class DatabaseUnavailableError(ApplicationError):
     """Raised when the local PostgreSQL instance cannot be reached."""
 
 
+class OperationStoppedError(ApplicationError):
+    """Raised when PostgreSQL is reachable but gave up on an operation; nothing changed."""
+
+
 class ExternalRatesDisabledError(ApplicationError):
     """Raised when an external rate is requested but the feature is turned off."""
 

@@ -5,7 +5,12 @@ from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
-from money_console.application.checks import require_account, require_category
+from money_console.application.checks import (
+    check_date,
+    check_text,
+    require_account,
+    require_category,
+)
 from money_console.application.dto import (
     AccountOptionDTO,
     CatalogDTO,
@@ -137,12 +142,15 @@ class MovementService:
         criteria = criteria or MovementFilter()
         with self._uow_factory() as uow:
             catalog = self._load_catalog(uow)
-            movements = uow.movements.search(criteria, limit=limit, offset=offset)
-            return MovementPage(
-                items=self._to_dtos(uow, movements, catalog),
-                total=uow.movements.count(criteria),
-                catalog=catalog,
-            )
+            if offset:
+                total = uow.movements.count(criteria)
+                movements = uow.movements.search(criteria, limit=limit, offset=offset, total=total)
+            else:
+                movements = uow.movements.search(criteria, limit=limit)
+                # Everything fits in one page: there is nothing else to count.
+                is_complete = len(movements) < limit
+                total = len(movements) if is_complete else uow.movements.count(criteria)
+            return MovementPage(self._to_dtos(uow, movements, catalog), total, catalog)
 
     def get_catalog(self) -> CatalogDTO:
         with self._uow_factory() as uow:
@@ -174,6 +182,8 @@ class MovementService:
     def _check_references(
         uow: UnitOfWork, data: MovementInput, current: Movement | None = None
     ) -> Account:
+        check_date(data.occurred_on)
+        check_text(data.description)
         account = require_account(
             uow, data.account_id, current_id=current.account_id if current else None
         )

@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+from money_console.application.checks import check_date
 from money_console.application.dto import ConversionDTO, ExchangeRateDTO
 from money_console.application.errors import (
     ExternalRatesDisabledError,
@@ -72,12 +73,13 @@ class RateService:
             rate = uow.rates.get_effective_rate(rate_type, on_date)
         return ExchangeRateDTO.from_entity(rate) if rate else None
 
-    def list_all(self, *, rate_type: CurrencyUnit | None = None) -> tuple[ExchangeRateDTO, ...]:
+    def list_all(
+        self, *, rate_type: CurrencyUnit | None = None, limit: int | None = None
+    ) -> tuple[ExchangeRateDTO, ...]:
+        """Return the rates, or only the latest ones when there is a limit."""
         with self._uow_factory() as uow:
-            return tuple(
-                ExchangeRateDTO.from_entity(rate)
-                for rate in uow.rates.list_all(rate_type=rate_type)
-            )
+            rates = uow.rates.list_all(rate_type=rate_type, limit=limit)
+            return tuple(map(ExchangeRateDTO.from_entity, rates))
 
     def convert(self, amount: Money, target: CurrencyUnit, on_date: date) -> ConversionDTO:
         """Convert between CLP and USD/UF with the rate in force on the given date."""
@@ -98,6 +100,7 @@ class RateService:
         )
 
     def _register(self, rate: ExchangeRate) -> ExchangeRateDTO:
+        check_date(rate.effective_date)
         with self._uow_factory() as uow:
             saved = uow.rates.save(rate)
             uow.commit()
