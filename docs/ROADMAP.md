@@ -354,23 +354,32 @@ Demostrables en GitHub, sin esperar al final:
 
 ---
 
-## 9. Post-MVP (evolución posterior, sin planificación detallada)
+## 9. Post-MVP
 
-Listado breve, no exhaustivo, sin compromiso de orden:
+### 9.1 Versiones planificadas
 
-- Ciclos de facturación de tarjetas de crédito (fechas de corte, pago mínimo/máximo).
+| Versión | Contenido | Estado |
+|---|---|---|
+| 0.2.0 | Temas, gráficos con Qt y optimización de consultas | Publicada |
+| 0.3.0 | Respaldos automáticos e instalador para Windows | En desarrollo |
+| 0.4.0 | Usuarios con finanzas separadas, roles e inicio de sesión | Pendiente |
+| 0.5.0 | Nuevo diseño, animaciones y primeros pasos guiados | Pendiente |
+| 0.6.0 | Movimientos recurrentes, plan del mes, tarjetas con corte y pago, sugerencias | Pendiente |
+| 1.0.0 | Prueba con 500.000 movimientos y ajustes finales | Pendiente |
+
+Cada versión es utilizable por sí sola, por lo que el orden puede cambiar al terminar cualquiera.
+
+### 9.2 Ideas sin planificación
+
 - Importación asistida de cartolas bancarias en TXT/CSV con mapeo.
 - Consulta externa programada de tasas con opt-in explícito y múltiples fuentes.
-- Movimientos recurrentes y plantillas.
-- Reglas automáticas de categorización.
-- Respaldos automáticos locales programados con retención configurable.
-- Cifrado opcional de respaldos y bloqueo por PIN local.
+- Cifrado opcional de respaldos.
 - Uso de `keyring` u otro gestor local para credenciales.
 - `pg_trgm` y vistas materializadas si el rendimiento lo requiere.
 - Benchmarks automatizados y cobertura bloqueante con `pytest-cov`.
 - `pyside6-deploy`/Nuitka y empaquetado portable de PostgreSQL.
-- Instalador formal (MSI/Inno Setup) y compatibilidad con otros sistemas operativos.
-- Multiusuario, sincronización cloud y conexión bancaria (explícitamente fuera del enfoque actual).
+- Compatibilidad con otros sistemas operativos.
+- Sincronización cloud y conexión bancaria (explícitamente fuera del enfoque actual).
 
 ---
 

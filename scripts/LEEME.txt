@@ -32,7 +32,10 @@ Para empezar, crea una cuenta en "Cuentas" y pulsa "Agregar sugeridas" en
 
 3. TUS DATOS
 
-- Haz respaldos con Archivo > Crear respaldo y guárdalos en un lugar seguro.
+- La aplicación crea un respaldo al día si hubo cambios y conserva los últimos 10.
+  Puedes cambiarlo en Archivo > Ajustes > Respaldos.
+- Haz también respaldos con Archivo > Crear respaldo y guárdalos fuera de este
+  equipo.
 - La configuración, el registro y las copias de seguridad están en
   %LOCALAPPDATA%\money_console. La contraseña de la base se guarda allí, en el
   archivo .env, sin cifrar.

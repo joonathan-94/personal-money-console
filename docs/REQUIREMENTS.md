@@ -168,7 +168,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 ### 5.12 Respaldos y mantenimiento
 - **RF-MAN-01 (MVP)**: Guía o acción para respaldar la base PostgreSQL local y restaurar desde respaldo validado.
 - **RF-MAN-02 (MVP)**: Diagnóstico básico de estado de base de datos, migraciones y versión.
-- **RF-MAN-03 (Post-MVP)**: Respaldos automáticos locales programados con retención configurable.
+- **RF-MAN-03 (0.3.0)**: Crear respaldos automáticos al abrir la aplicación, cada día o cada semana y solo si hubo cambios. La cantidad de copias que se conservan y la carpeta son configurables, y se pueden desactivar.
 
 ---
 
@@ -236,7 +236,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - Consulta externa automática/programada de indicadores y múltiples fuentes.
 - Movimientos recurrentes y plantillas.
 - Reglas automáticas de categorización.
-- Respaldos automáticos programados y cifrado opcional.
+- Cifrado opcional de respaldos.
 - Multiusuario, nube o conexión bancaria.
 
 ---
