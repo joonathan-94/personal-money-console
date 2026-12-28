@@ -183,7 +183,9 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-USR-03 (0.4.0)**: Al crear un usuario se muestra una sola vez un código de recuperación para cambiar la contraseña olvidada.
 - **RF-USR-04 (0.4.0)**: Tras cinco intentos fallidos, la espera para volver a intentar debe aumentar.
 - **RF-USR-05 (0.4.0)**: La sesión debe bloquearse tras 15 minutos sin uso (ajustable o desactivable) sin perder lo que se estaba escribiendo, y poder bloquearse o cerrarse a mano.
-- **RF-USR-06 (0.4.0)**: El administrador debe poder crear, desactivar y desbloquear usuarios, cambiar su rol y restablecer contraseñas, sin ver sus finanzas.
+- **RF-USR-06 (0.4.0)**: El administrador debe poder crear, desactivar y desbloquear usuarios, cambiar su rol y restablecer contraseñas, sin ver sus finanzas. Nadie puede desactivar ni cambiar el rol de su propio usuario, y los usuarios no se borran.
+- **RF-USR-07 (0.4.0)**: Las contraseñas que pone el administrador son temporales y deben cambiarse al entrar. Cada usuario puede cambiar la suya.
+- **RF-USR-08 (0.4.0)**: Tema, moneda base, cuenta y categoría por defecto, avisos y respaldos son de cada usuario. El bloqueo por inactividad y el servicio de tasas solo los cambia un administrador.
 
 ---
 

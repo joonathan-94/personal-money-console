@@ -26,6 +26,9 @@ necesitarás una vez, en el primer inicio.
 La primera vez, crea tu usuario y contraseña y guarda el código de recuperación
 fuera de este equipo: es la única forma de entrar si olvidas la contraseña.
 
+Si más personas usan este equipo, crea sus usuarios en la sección "Usuarios". Cada
+una tiene sus propias finanzas.
+
 Para empezar, crea una cuenta en "Cuentas" y pulsa "Agregar sugeridas" en
 "Categorías".
 

@@ -422,8 +422,8 @@ Las tablas anteriores existen una vez por usuario, cada vez en su propio esquema
 
 | Tabla | Contenido |
 |---|---|
-| `users` | Nombre (único sin distinguir mayúsculas), rol `ADMIN`/`USER`, esquema, hash de contraseña y de recuperación, estado, intentos fallidos y espera |
-| `access_events` | Usuario, evento (ingreso, fallo, recuperación, creación) y fecha |
+| `users` | Nombre (único sin distinguir mayúsculas), rol `ADMIN`/`USER`, esquema, hash de contraseña y de recuperación, estado, intentos fallidos, espera y si la contraseña es temporal |
+| `access_events` | Usuario, evento (ingreso, fallo, recuperación y cambios de administración) y fecha |
 
 ---
 
