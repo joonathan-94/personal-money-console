@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import suppress
 from pathlib import Path
 
 from money_console.application.errors import FileAccessError
@@ -33,7 +34,8 @@ def write_text_file(
         temporary.write_text(text, encoding=encoding, newline="")
         temporary.replace(path)
     except OSError as exc:
-        temporary.unlink(missing_ok=True)
+        with suppress(OSError):  # It may fail for the same reason as the write.
+            temporary.unlink(missing_ok=True)
         raise FileAccessError(
             f"No se pudo guardar «{path.name}». Comprueba que la carpeta exista, que tengas "
             "permiso y que el archivo no esté abierto en otro programa."
