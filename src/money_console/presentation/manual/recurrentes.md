@@ -28,6 +28,10 @@ Cada fecha se responde una sola vez, así que no se puede registrar dos veces po
 
 En **Historial** ves las fechas ya respondidas. Con **Volver a proponer** recuperas una fecha omitida. Si la habías confirmado, elimina primero su movimiento en [Movimientos](tema:movimientos).
 
+## En el plan del mes
+
+Tus recurrentes de tipo gasto son los gastos fijos del [Plan del mes](tema:plan), estén pagados o no.
+
 ## Cambiar o detener
 
 - **Editar** cambia lo que se propone desde ahora. Lo que ya registraste queda igual.

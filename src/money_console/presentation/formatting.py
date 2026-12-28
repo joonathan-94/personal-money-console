@@ -107,6 +107,14 @@ def format_percent(value: Decimal) -> str:
     return f"{format_decimal(value.quantize(Decimal('0.1'), rounding=ROUND_DOWN))} %"
 
 
+def format_months(value: Decimal) -> str:
+    """Round down, so a cushion never looks longer than it is."""
+    if value >= 100:
+        return "Más de 99 meses"
+    months = value.quantize(Decimal("0.1"), rounding=ROUND_DOWN)
+    return f"{format_decimal(months)} {'mes' if months == 1 else 'meses'}"
+
+
 def format_compact(value: float) -> str:
     """Short form for chart axes: 1.500, 20 mil, 1,5 M."""
     for size, suffix in ((1_000_000_000, " mil M"), (1_000_000, " M"), (10_000, " mil")):

@@ -26,6 +26,6 @@ No hay respuestas correctas. Si un gasto te hace dudar entre dos grupos, elige u
 
 ## Un mes con Kakeibo
 
-- *Al empezar:* mira cuánto tienes, decide cuánto ahorrar y reparte el resto en [Presupuestos](tema:presupuestos).
-- *Durante el mes:* anota cada gasto el mismo día.
+- *Al empezar:* mira cuánto tienes, decide cuánto ahorrar en el [Plan del mes](tema:plan) y reparte el resto en [Presupuestos](tema:presupuestos).
+- *Durante el mes:* anota cada gasto el mismo día y mira cuánto te queda por gastar.
 - *Al terminar:* compara con el mes anterior y escribe qué aprendiste.

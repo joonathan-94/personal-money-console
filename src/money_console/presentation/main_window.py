@@ -39,6 +39,7 @@ from money_console.presentation.motion import BusyLine, motion
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.movements_page import MovementsPage
 from money_console.presentation.pages import AccountsPage, CategoriesPage, Page, TagsPage
+from money_console.presentation.plan_page import PlanPage
 from money_console.presentation.rates_page import RatesPage
 from money_console.presentation.recurring_page import RecurringPage
 from money_console.presentation.reports_page import ReportsPage
@@ -70,7 +71,7 @@ MIN_CONSOLE_CONTENT = QSize(894, 566)  # Its letters are wider.
 SECTIONS: tuple[tuple[str, tuple[type[Page], ...]], ...] = (
     ("", (DashboardPage,)),
     ("Día a día", (MovementsPage, AccountsPage)),
-    ("Planificación", (BudgetsPage, GoalsPage, ReviewPage, RecurringPage)),
+    ("Planificación", (BudgetsPage, GoalsPage, ReviewPage, RecurringPage, PlanPage)),
     ("Análisis", (ReportsPage,)),
     ("Configuración", (CategoriesPage, TagsPage, RatesPage, UsersPage)),
 )
