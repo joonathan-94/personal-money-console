@@ -2,7 +2,7 @@
 
 **Personal Money Console** es una aplicación de escritorio local y *offline-first* para la gestión consciente de finanzas personales, inspirada en el método japonés **Kakeibo**. Permite registrar y trazar cada movimiento de dinero, administrar cuentas y transferencias, planificar presupuestos y metas de ahorro, analizar reportes y reflexionar sobre hábitos financieros, manteniendo los datos bajo control local.
 
-> **Estado del proyecto:** MVP completo (F0 a F8), versión 0.4.0  
+> **Estado del proyecto:** MVP completo (F0 a F8), versión 0.5.0  
 > **Plataforma objetivo inicial:** Windows  
 > **Lenguaje principal:** Python  
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
@@ -43,6 +43,7 @@ Todas estas áreas están disponibles en el MVP:
 - **Presupuestos y metas de ahorro:** planificación mensual, seguimiento de límites y aportes/retiros hacia metas.
 - **Reportes, importación y exportación:** gráficos, comparativas e intercambio de datos en CSV, TXT y JSON.
 - **Revisión Kakeibo:** instancia periódica de reflexión sobre hábitos, decisiones y resultados del período.
+- **Manual de ayuda:** dentro de la aplicación, sin conexión, con índice y búsqueda.
 - **Temas:** automático (sigue a Windows), claro, oscuro y Matrix RGB, de estilo consola.
 - **Conversiones CLP / USD / UF:** conversiones y referencias en ambos sentidos con registro de valores y fechas, sin alterar cálculos históricos.
 
@@ -142,6 +143,8 @@ También puedes agregarlas desde la aplicación, en **Categorías > Agregar suge
 
 La primera vez, **Inicio** ofrece los primeros pasos: elegir la moneda, crear la primera cuenta y agregar las categorías sugeridas. Las secciones sin datos explican para qué sirven y tienen un botón para empezar.
 
+El botón **Ayuda** de cada sección, o `F1`, abre el manual en el tema de la pantalla actual. Tiene índice y búsqueda, y funciona sin conexión.
+
 El menú agrupa las secciones en **Día a día**, **Planificación**, **Análisis** y **Configuración**. Atajos principales:
 
 | Atajo | Acción |
@@ -149,6 +152,7 @@ El menú agrupa las secciones en **Día a día**, **Planificación**, **Análisi
 | `Ctrl+G` / `Ctrl+I` / `Ctrl+J` | Nuevo gasto / ingreso / ajuste |
 | `Ctrl+T` / `Ctrl+R` | Nueva transferencia / retiro de efectivo |
 | `Ctrl+0` a `Ctrl+9` | Cambiar de sección, en el orden del menú (`Ctrl+0` abre Inicio) |
+| `F1` | Manual de ayuda |
 | `F5` | Actualizar |
 | `Ctrl+Shift+T` | Cambiar al tema siguiente |
 | `Ctrl+,` | Ajustes |
