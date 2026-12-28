@@ -20,6 +20,10 @@ class MigrationError(Exception):
     """Raised when Alembic migrations fail to apply."""
 
 
+_BAD_LOGIN = "El usuario o la contraseña no son correctos."
+_MISSING_DATABASE = "La base de datos no existe en ese servidor. Créala o revisa el nombre."
+
+
 @dataclass(frozen=True, slots=True)
 class DatabaseDiagnostics:
     available: bool
@@ -28,6 +32,7 @@ class DatabaseDiagnostics:
     alembic_head: str | None = None
     pending_migrations: bool = False
     details: str | None = None
+    can_create: bool = False  # Creating the database may solve the failure.
 
 
 def validate_database_url(database_url: str) -> str:
@@ -79,10 +84,10 @@ def explain_connection_error(detail: str) -> str | None:
     """
     text_lower = detail.lower()
     if "password authentication" in text_lower or "autentifica" in text_lower:
-        return "El usuario o la contraseña no son correctos."
+        return _BAD_LOGIN
     missing = "does not exist" in text_lower or "no existe" in text_lower
     if missing and ('database "' in text_lower or "base de datos" in text_lower):
-        return "La base de datos no existe en ese servidor. Créala o revisa el nombre."
+        return _MISSING_DATABASE
     if any(
         clue in text_lower
         for clue in ("connection refused", "timeout expired", "connection timeout", "10061")
@@ -109,6 +114,7 @@ def check_database_diagnostics(
             available=False,
             message=f"No se pudo conectar a PostgreSQL. {cause or ''}".strip(),
             details=None if cause else detail,
+            can_create=cause in (_BAD_LOGIN, _MISSING_DATABASE),
         )
 
     resolved_script_location = _resolve_script_location(script_location)
