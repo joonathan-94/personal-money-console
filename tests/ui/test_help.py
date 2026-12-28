@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QWidget
 import money_console.presentation as presentation
 from money_console.domain.user import Role, User
 from money_console.presentation import help as manual
+from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.help import HelpWindow, fold, open_help, search, topics
 from money_console.presentation.login_dialogs import LoginDialog
 from money_console.presentation.main_window import MainWindow
@@ -83,9 +84,9 @@ def test_the_manual_lists_every_shortcut(qtbot, context) -> None:
 def test_every_section_and_form_has_help(qtbot, context) -> None:
     window = MainWindow(context, admin=object())
     qtbot.addWidget(window)
-    assert window.pages[-1].title == "Usuarios"
-    assert all(page.help_topic in topics() for page in window.pages)
-    assert len({page.help_topic for page in window.pages}) == len(window.pages)
+    assert window.sections[-1].title == "Usuarios"
+    assert all(section.help_topic in topics() for section in window.sections)
+    assert len({section.help_topic for section in window.sections}) == len(window.sections)
     forms = [form for form in _subclasses(FormDialog) if form.__module__.startswith("money_")]
     assert len(forms) > 15
     assert all(form.help_topic in topics() for form in forms)
@@ -94,7 +95,7 @@ def test_every_section_and_form_has_help(qtbot, context) -> None:
 def test_help_opens_on_the_current_section(window, qtbot, settle) -> None:
     window.open_section("Metas")
     settle()
-    window.pages[window.stack.currentIndex()].help_button.click()
+    window.stack.currentWidget().help_button.click()
     opened = _visible_help(window)
     assert opened.slug == "metas" and not opened.isModal()
     window.open_section("Reportes")
@@ -107,7 +108,7 @@ def test_help_opens_on_the_current_section(window, qtbot, settle) -> None:
 
 
 def test_home_explains_the_first_steps_until_there_is_an_account(window) -> None:
-    window.dashboard_page.help_button.click()
+    window.page(DashboardPage).help_button.click()
     assert _visible_help(window).slug == "primeros-pasos"
 
 

@@ -56,7 +56,7 @@ def test_list_fades_in_completely(window, qtbot) -> None:
 @pytest.mark.ui
 def test_button_and_section_animations_remove_themselves(window, qtbot) -> None:
     qtbot.mouseClick(window.button, Qt.MouseButton.LeftButton)
-    motion().show_page(window.stack, 1)
+    motion().show_page(window.stack, window.stack.widget(1))
     assert window.stack.currentIndex() == 1
     assert window.button.findChildren(Ripple)
     assert window.stack.findChildren(PageFade)
@@ -68,7 +68,7 @@ def test_button_and_section_animations_remove_themselves(window, qtbot) -> None:
 def test_nothing_moves_when_turned_off(window, qtbot) -> None:
     motion().set_enabled(False)
     qtbot.mouseClick(window.button, Qt.MouseButton.LeftButton)
-    motion().show_page(window.stack, 1)
+    motion().show_page(window.stack, window.stack.widget(1))
     assert window.stack.currentIndex() == 1
     assert not window.button.findChildren(Ripple)
     assert not window.stack.findChildren(PageFade)

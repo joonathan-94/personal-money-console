@@ -9,7 +9,9 @@ from PySide6.QtCore import Qt
 from money_console.application import AccountInput, MovementInput
 from money_console.config.settings import load_settings
 from money_console.domain.enums import AccountType, CurrencyUnit, KakeiboGroup, MovementKind
+from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.matrix_effects import CAPTION_ROLE
+from money_console.presentation.movements_page import MovementsPage
 
 pytestmark = pytest.mark.ui
 
@@ -24,9 +26,9 @@ def _account(context) -> int:
 
 def test_menu_is_grouped_and_each_row_is_a_section(window) -> None:
     menu = window.navigation
-    rows = [(menu.item(row).text(), menu.item(row).data(CAPTION_ROLE)) for row in range(10)]
-    assert menu.count() == len(window.pages) == 10
-    assert [title for title, _ in rows] == [page.title for page in window.pages]
+    rows = [(menu.item(row).text(), menu.item(row).data(CAPTION_ROLE)) for row in range(11)]
+    assert menu.count() == len(window.sections) == 11
+    assert [title for title, _ in rows] == [section.title for section in window.sections]
     assert [(title, caption) for title, caption in rows if caption] == [
         ("Movimientos", "Día a día"),
         ("Presupuestos", "Planificación"),
@@ -38,7 +40,7 @@ def test_menu_is_grouped_and_each_row_is_a_section(window) -> None:
 
 
 def test_first_steps(window, context, open_form, settle) -> None:
-    home = window.dashboard_page
+    home = window.page(DashboardPage)
     assert home.welcome.isVisible() and home.content.isHidden()
     home.welcome.buttons[0].click()
     form = open_form()
@@ -99,7 +101,7 @@ def test_filters_without_results_can_be_cleared(window, context, settle) -> None
     )
     window.open_section("Movimientos")
     settle()
-    page = window.movements_page
+    page = window.page(MovementsPage)
     assert page.table.isVisible()
     assert page.more_filters.isHidden() and not page.clear_button.isEnabled()
     page.more_button.click()
@@ -138,8 +140,8 @@ def test_save_and_add_another(window, context, open_form, settle) -> None:
     assert form.category_box.value() is None
     assert form.selected_tag_ids() == frozenset()
     assert (form.account_box.value(), form.date_edit.value()) == (account, date(2026, 2, 3))
-    assert len(window.movements_page.table.records) == 1
-    assert window.movements_page.table.records[0].tags == (tag,)
+    assert len(window.page(MovementsPage).table.records) == 1
+    assert window.page(MovementsPage).table.records[0].tags == (tag,)
 
     form.amount_edit.setText("500")
     form.category_box.set_value(food)
@@ -155,6 +157,6 @@ def test_editing_does_not_offer_another(window, context, open_form, settle) -> N
     )
     window.open_section("Movimientos")
     settle()
-    window.movements_page.table.selectRow(0)
-    window.movements_page.edit_button.click()
+    window.page(MovementsPage).table.selectRow(0)
+    window.page(MovementsPage).edit_button.click()
     assert not hasattr(open_form(), "another_button")

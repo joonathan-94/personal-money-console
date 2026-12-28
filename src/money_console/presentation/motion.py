@@ -221,20 +221,15 @@ class Motion(QObject):
         change()
         ThemeReveal(window, picture, center)
 
-    def show_page(self, stack: QStackedWidget, index: int) -> None:
+    def show_page(self, stack: QStackedWidget, page: QWidget) -> None:
         old = stack.currentWidget()
-        if (
-            not self.enabled
-            or old is None
-            or not stack.isVisible()
-            or index == stack.currentIndex()
-        ):
-            stack.setCurrentIndex(index)
+        if not self.enabled or old in (None, page) or not stack.isVisible():
+            stack.setCurrentWidget(page)
             return
         for previous in stack.findChildren(PageFade):
             previous.hide()
         picture = old.grab()
-        stack.setCurrentIndex(index)
+        stack.setCurrentWidget(page)
         PageFade(stack, picture)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802

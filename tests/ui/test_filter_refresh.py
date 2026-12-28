@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from money_console.application import AccountInput
 from money_console.domain.enums import AccountType, CurrencyUnit
+from money_console.presentation.movements_page import MovementsPage
 from money_console.presentation.widgets import ChoiceBox
 
 
@@ -25,8 +26,8 @@ def test_filtering_by_account_queries_once(window, context, settle, qtbot, monke
     account = context.services.accounts.create(
         AccountInput("Caja", AccountType.CASH, CurrencyUnit.CLP, Decimal(0), date(2026, 1, 1))
     )
-    page = window.movements_page
-    window.navigation.setCurrentRow(window.pages.index(page))
+    page = window.page(MovementsPage)
+    window.open_section(page.title)
     settle()
     service = type(context.services.movements)
     original, searches = service.search, []

@@ -8,6 +8,10 @@ Resume cómo estás hoy. Arriba tienes accesos para registrar un gasto, un ingre
 - **Ingresos del mes** y **Gastos del mes**: se comparan con los mismos días del mes anterior. Si hoy es 10, se compara del 1 al 10 de cada mes. Los gastos muestran además el promedio por día.
 - **Ahorro del mes**: ingresos menos gastos. La tasa de ahorro dice qué parte de tus ingresos no gastaste.
 
+## Próximos pagos
+
+Si tienes [recurrentes](tema:recurrentes), aquí ves los tres más cercanos. Pulsa uno para registrarlo o **Ver todos** para abrir la lista completa. Sin recurrentes, esta franja no aparece.
+
 ## El resto
 
 - Tus cuentas y su saldo.

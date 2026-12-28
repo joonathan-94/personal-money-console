@@ -83,12 +83,12 @@ DARK_COLORS = ThemeColors(
 )
 MATRIX_COLORS = ThemeColors(
     tones={
-        Tone.NEGATIVE: "#ff5f9e",
+        Tone.NEGATIVE: "#ff5f5f",
         Tone.POSITIVE: "#00e5ff",
         Tone.WARNING: "#ffd54a",
         Tone.MUTED: "#5fa67d",
     },
-    chart=ChartColors("#4dff91", "#5fa67d", "#14402a", "#00b35c", "#f03fd0", "#00a5bd"),
+    chart=ChartColors("#4dff91", "#5fa67d", "#14402a", "#00b35c", "#a366ff", "#00a5bd"),
 )
 
 MATRIX_FONTS = ("Cascadia Mono", "Consolas", "Courier New")
@@ -147,14 +147,14 @@ LOOKS: Mapping[ThemeName, Look] = {
         faint="#767e96",
         placeholder="#959db8",
         accent="#8aa4ff",
-        accent_alt="#c792ea",
+        accent_alt="#b18cff",
         hover="#232a3b",
         selected="#2d3862",
         selected_text="#f2f4ff",
         heading="#b9c6ff",
         radius=10,
     ),
-    # Neon console: square corners, cyan and magenta.
+    # Neon console: square corners, cyan and violet.
     ThemeName.MATRIX: Look(
         window="#050a07",
         surface="#0b1610",
@@ -165,7 +165,7 @@ LOOKS: Mapping[ThemeName, Look] = {
         faint="#3f7a57",
         placeholder="#5fa67d",
         accent="#00e5ff",
-        accent_alt="#ff4fe0",
+        accent_alt="#b57bff",
         hover="#062027",
         selected="#0b4552",
         selected_text="#d8fbff",

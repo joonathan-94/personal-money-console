@@ -24,6 +24,7 @@ Pulsa `Ctrl+G` para un gasto o `Ctrl+I` para un ingreso. Si tienes varios, usa *
 ## 4. Planifica y revisa
 
 - Al empezar el mes, decide cuánto gastar en [Presupuestos](tema:presupuestos) y cuánto ahorrar en [Metas](tema:metas).
+- Guarda lo que se repite, como el sueldo o el arriendo, en [Recurrentes](tema:recurrentes): te lo propondrá en su fecha.
 - Al terminar, escribe tu [Revisión Kakeibo](tema:revision).
 
 Si no conoces el método, lee [El método Kakeibo](tema:kakeibo).

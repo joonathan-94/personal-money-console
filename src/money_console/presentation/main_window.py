@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-from PySide6.QtCore import QByteArray, Qt, QTimer
+from PySide6.QtCore import QByteArray, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence, QPalette
 from PySide6.QtWidgets import (
     QApplication,
@@ -33,12 +33,14 @@ from money_console.presentation.help import HelpWindow
 from money_console.presentation.icons import section_icon
 from money_console.presentation.idle_monitor import IdleMonitor
 from money_console.presentation.login_dialogs import ChangePasswordDialog, LockDialog
-from money_console.presentation.matrix_effects import Navigation, RgbLine
+from money_console.presentation.matrix_effects import Animation, Navigation, RgbLine
+from money_console.presentation.month_shadows import MonthShadows
 from money_console.presentation.motion import BusyLine, motion
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.movements_page import MovementsPage
 from money_console.presentation.pages import AccountsPage, CategoriesPage, Page, TagsPage
 from money_console.presentation.rates_page import RatesPage
+from money_console.presentation.recurring_page import RecurringPage
 from money_console.presentation.reports_page import ReportsPage
 from money_console.presentation.review_page import ReviewPage
 from money_console.presentation.settings_dialog import SettingsDialog
@@ -51,6 +53,7 @@ from money_console.presentation.theme import (
     ToneLabel,
     active_theme,
     apply_theme,
+    is_matrix,
 )
 from money_console.presentation.users_page import UsersPage
 from money_console.presentation.widgets import show_failure
@@ -60,6 +63,25 @@ logger = logging.getLogger(__name__)
 NOTICE_MS = 4000
 BACKUP_CHECK_MS = 60 * 60 * 1000  # For those who leave the application open for days.
 SIDEBAR_WIDTH = 190
+# What the widest and the tallest section need, so opening them never resizes the window.
+MIN_CONTENT = QSize(772, 577)
+MIN_CONSOLE_CONTENT = QSize(894, 566)  # Its letters are wider.
+
+SECTIONS: tuple[tuple[str, tuple[type[Page], ...]], ...] = (
+    ("", (DashboardPage,)),
+    ("Día a día", (MovementsPage, AccountsPage)),
+    ("Planificación", (BudgetsPage, GoalsPage, ReviewPage, RecurringPage)),
+    ("Análisis", (ReportsPage,)),
+    ("Configuración", (CategoriesPage, TagsPage, RatesPage, UsersPage)),
+)
+
+
+class _SectionStack(QStackedWidget):
+    """Sections created so far, with room for those that are not there yet."""
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        room = MIN_CONSOLE_CONTENT if is_matrix() else MIN_CONTENT
+        return super().minimumSizeHint().expandedTo(room)
 
 
 class MainWindow(QMainWindow):
@@ -85,12 +107,18 @@ class MainWindow(QMainWindow):
 
         self.navigation = Navigation(self)
         self.navigation.setSpacing(2)
-        self.stack = QStackedWidget(self)
-        self.pages: tuple[Page, ...] = ()
-        self._create_pages()
-        for page in self.pages:
-            self.navigation.add_section(page.title, self._captions.get(page, ""))
-        self.navigation.currentRowChanged.connect(lambda row: motion().show_page(self.stack, row))
+        self.stack = _SectionStack(self)
+        self.sections = tuple(
+            section
+            for _caption, sections in SECTIONS
+            for section in sections
+            if section is not UsersPage or admin is not None
+        )
+        self._captions = {sections[0]: caption for caption, sections in SECTIONS if caption}
+        self._pages: dict[type[Page], Page] = {}
+        for section in self.sections:
+            self.navigation.add_section(section.title, self._captions.get(section, ""))
+        self.navigation.currentRowChanged.connect(self._show_section)
         self.navigation.setCurrentRow(0)
 
         self.theme_button = QPushButton(self)
@@ -192,56 +220,39 @@ class MainWindow(QMainWindow):
         if self._auth is not None:
             self.idle_monitor.set_minutes(self._context.settings.security.lock_minutes)
 
-    def _create_pages(self) -> None:
-        context, runner = self._context, self.runner
-        self.dashboard_page = DashboardPage(context, runner, self)
-        self.movements_page = MovementsPage(context, runner, self)
-        self.review_page = ReviewPage(context, runner, self)
-        settings_pages: tuple[Page, ...] = (
-            CategoriesPage(context, runner, self),
-            TagsPage(context, runner, self),
-            RatesPage(context, runner, self),
-        )
-        if self._admin is not None:
-            settings_pages += (UsersPage(context, runner, self, self._admin),)
-        groups: tuple[tuple[str, tuple[Page, ...]], ...] = (
-            ("", (self.dashboard_page,)),
-            ("Día a día", (self.movements_page, AccountsPage(context, runner, self))),
-            (
-                "Planificación",
-                (
-                    BudgetsPage(context, runner, self),
-                    GoalsPage(context, runner, self),
-                    self.review_page,
-                ),
-            ),
-            ("Análisis", (ReportsPage(context, runner, self),)),
-            ("Configuración", settings_pages),
-        )
-        self.pages = tuple(page for _caption, pages in groups for page in pages)
-        self._captions = {pages[0]: caption for caption, pages in groups if caption}
-        for page in self.pages:
-            self.stack.addWidget(page)
+    def page[P: Page](self, kind: type[P]) -> P:
+        """Return a section, created the first time it is needed so the window opens sooner."""
+        page = self._pages.get(kind)
+        if page is None:
+            extra = (self._admin,) if kind is UsersPage else ()
+            page = self._pages[kind] = kind(self._context, self.runner, self, *extra)
             page.notified.connect(self._notify)
             page.section_requested.connect(self.open_section)
-        dashboard = self.dashboard_page
-        dashboard.expense_button.clicked.connect(lambda: self.register(MovementKind.EXPENSE))
-        dashboard.income_button.clicked.connect(lambda: self.register(MovementKind.INCOME))
-        dashboard.transfer_button.clicked.connect(lambda: self.register_transfer())
-        dashboard.review_button.clicked.connect(lambda: self.open_section(self.review_page.title))
-        dashboard.start_requested.connect(self.open_start_form)
-        dashboard.restore_requested.connect(lambda: self.data_actions.restore_backup())
+            if isinstance(page, DashboardPage):
+                self._connect_dashboard(page)
+            self.stack.addWidget(page)
+        return page
+
+    def _connect_dashboard(self, page: DashboardPage) -> None:
+        page.expense_button.clicked.connect(lambda: self.register(MovementKind.EXPENSE))
+        page.income_button.clicked.connect(lambda: self.register(MovementKind.INCOME))
+        page.transfer_button.clicked.connect(lambda: self.register_transfer())
+        page.review_button.clicked.connect(lambda: self.open_section(ReviewPage.title))
+        page.start_requested.connect(self.open_start_form)
+        page.restore_requested.connect(lambda: self.data_actions.restore_backup())
+
+    def _show_section(self, row: int) -> None:
+        motion().show_page(self.stack, self.page(self.sections[row]))
 
     def open_section(self, title: str) -> None:
-        titles = [page.title for page in self.pages]
+        titles = [section.title for section in self.sections]
         self.navigation.setCurrentRow(titles.index(title))
 
     def _replace_pages(self) -> None:
         """Start again after restoring a backup: filters and selections hold old ids."""
-        old_pages = self.pages
-        self._create_pages()
-        self.stack.setCurrentWidget(self.dashboard_page)
-        for page in old_pages:
+        old_pages, self._pages = self._pages, {}
+        self.stack.setCurrentWidget(self.page(DashboardPage))
+        for page in old_pages.values():
             self.stack.removeWidget(page)
             page.deleteLater()
         self.navigation.setCurrentRow(0)
@@ -294,12 +305,12 @@ class MainWindow(QMainWindow):
             )
 
         view_menu = self.menuBar().addMenu("Ver")
-        for row, page in enumerate(self.pages):
-            if page in self._captions:
+        for row, section in enumerate(self.sections):
+            if section in self._captions:
                 view_menu.addSeparator()
             self._add_action(
                 view_menu,
-                page.title,
+                section.title,
                 f"Ctrl+{row}" if row < 10 else None,  # There are ten digits.
                 lambda _checked=False, r=row: self.navigation.setCurrentRow(r),
             )
@@ -345,7 +356,8 @@ class MainWindow(QMainWindow):
         name = active_theme()
         self.theme_actions[name].setChecked(True)
         self.theme_button.setText(f"Tema: {THEME_LABELS[name]}")
-        self.rgb_line.sync_theme()
+        for decoration in (self.rgb_line, *self.findChildren(MonthShadows)):
+            decoration.sync_theme()
         palette = QApplication.palette()
         normal = palette.color(QPalette.ColorRole.Text)
         selected = palette.color(QPalette.ColorRole.HighlightedText)
@@ -354,11 +366,10 @@ class MainWindow(QMainWindow):
             item.setIcon(section_icon(item.text(), normal, selected))
 
     def _sync_animations(self) -> None:
-        enabled = self._context.settings.ui.animations
-        motion().set_enabled(enabled)
-        for widget in (self.navigation, self.rgb_line):
-            widget.animation.set_enabled(enabled)
-            widget.update()
+        motion().set_enabled(self._context.settings.ui.animations)
+        for animation in self.findChildren(Animation):
+            animation.sync()
+        self.navigation.viewport().update()  # The rain is not even drawn without motion.
 
     def _save_ui(self, **values: object) -> None:
         """Store preferences whose loss is not worth interrupting the user."""
@@ -386,18 +397,18 @@ class MainWindow(QMainWindow):
         menu.addAction(action)
 
     def _open_help(self) -> None:
-        self.pages[self.stack.currentIndex()].open_help()
+        self.stack.currentWidget().open_help()
 
     def _reload_page(self) -> None:
-        self.pages[self.stack.currentIndex()].reload()
+        self.stack.currentWidget().reload()
 
     def register(self, kind: MovementKind) -> None:
-        self.open_section(self.movements_page.title)
-        self.movements_page.register(kind)
+        self.open_section(MovementsPage.title)
+        self.page(MovementsPage).register(kind)
 
     def register_transfer(self, *, withdrawal: bool = False) -> None:
-        self.open_section(self.movements_page.title)
-        self.movements_page.register_transfer(withdrawal=withdrawal)
+        self.open_section(MovementsPage.title)
+        self.page(MovementsPage).register_transfer(withdrawal=withdrawal)
 
     def open_start_form(self) -> None:
         """Ask in one step for what is needed before the first movement."""

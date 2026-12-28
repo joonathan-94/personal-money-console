@@ -14,8 +14,8 @@ pytestmark = pytest.mark.ui
 
 @pytest.fixture
 def page(window, settle) -> ReviewPage:
-    page = next(page for page in window.pages if isinstance(page, ReviewPage))
-    window.navigation.setCurrentRow(window.pages.index(page))
+    page = window.page(ReviewPage)
+    window.open_section(page.title)
     settle()
     return page
 

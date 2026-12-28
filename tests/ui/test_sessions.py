@@ -23,6 +23,7 @@ from money_console.presentation.main_window import MainWindow
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.settings_dialog import SettingsDialog
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.users_page import UsersPage
 from tests.unit.application.test_auth_service import FakeUserStore
 
 
@@ -159,11 +160,10 @@ def test_only_an_administrator_has_the_users_section(qtbot, context, auth, admin
     window = MainWindow(replace(context, user=admin), auth=auth, admin=users)
     qtbot.addWidget(window)
     window.show()
-    assert window.pages[-1].title == "Usuarios"
     users.create("beto", "temporal-1", Role.USER)
 
-    window.navigation.setCurrentRow(len(window.pages) - 1)
-    page = window.pages[-1]
+    window.open_section("Usuarios")
+    page = window.page(UsersPage)
     qtbot.waitUntil(lambda: len(page.table.records) == 2)
     page.table.select(admin.id)
     assert not page.toggle_button.isEnabled()  # Not on oneself.
@@ -172,7 +172,7 @@ def test_only_an_administrator_has_the_users_section(qtbot, context, auth, admin
 
     normal = MainWindow(replace(context, user=replace(admin, role=Role.USER)), auth=auth)
     qtbot.addWidget(normal)
-    assert "Usuarios" not in [page.title for page in normal.pages]
+    assert UsersPage not in normal.sections
 
 
 @pytest.mark.ui
