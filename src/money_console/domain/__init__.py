@@ -21,6 +21,11 @@ from money_console.domain.money import CurrencyUnit, Money, MoneyError
 from money_console.domain.movement import Movement, MovementValidationError
 from money_console.domain.period import Period, PeriodError
 from money_console.domain.rate_snapshot import RateSnapshot
+from money_console.domain.recurring import (
+    RecurringItem,
+    RecurringValidationError,
+    ResolvedDate,
+)
 from money_console.domain.savings_goal import (
     GoalAllocation,
     GoalProgressCalculator,
@@ -60,6 +65,9 @@ __all__ = [
     "Period",
     "PeriodError",
     "RateSnapshot",
+    "RecurringItem",
+    "RecurringValidationError",
+    "ResolvedDate",
     "SavingsGoal",
     "SavingsGoalValidationError",
     "Tag",

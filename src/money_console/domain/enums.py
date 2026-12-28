@@ -79,6 +79,25 @@ class AllocationDirection(StrEnum):
         return MovementDirection.OUTFLOW
 
 
+class RecurringKind(StrEnum):
+    INCOME = "INCOME"
+    EXPENSE = "EXPENSE"
+    TRANSFER = "TRANSFER"
+
+
+class Frequency(StrEnum):
+    WEEKLY = "WEEKLY"
+    MONTHLY = "MONTHLY"
+    YEARLY = "YEARLY"
+
+
+class ResolutionStatus(StrEnum):
+    """What the user decided about a date of a recurring item."""
+
+    CONFIRMED = "CONFIRMED"
+    SKIPPED = "SKIPPED"
+
+
 class AuditAction(StrEnum):
     CREATE = "CREATE"
     UPDATE = "UPDATE"
