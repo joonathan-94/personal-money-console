@@ -102,6 +102,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-MOV-03 (MVP)**: Validar monto distinto de cero, precisión decimal permitida y fecha válida.
 - **RF-MOV-04 (MVP)**: Permitir filtrar y buscar movimientos por rango de fechas, cuenta, tipo, categoría, grupo Kakeibo, texto y rango de monto.
 - **RF-MOV-05 (MVP)**: Soportar registro rápido de gasto/ingreso con atajos de teclado y valores por defecto configurables.
+- **RF-MOV-08 (0.5.0)**: Al registrar un movimiento se puede guardar y agregar otro sin cerrar el formulario; se conservan la cuenta y la fecha.
 - **RF-MOV-06 (Post-MVP)**: Movimientos recurrentes programados y plantillas.
 - **RF-MOV-07 (Post-MVP)**: Adjuntar comprobantes o notas extendidas.
 
@@ -214,6 +215,10 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RNF-UX-02 (MVP)**: Formato CLP legible y consistente en toda la aplicación.
 - **RNF-UX-03 (MVP)**: Errores de validación deben explicar causa y acción correctiva.
 - **RNF-UX-04 (MVP)**: Flujos destructivos (eliminar, restaurar, sobrescribir) requieren confirmación explícita.
+- **RNF-UX-05 (0.5.0)**: Sin cuentas, Inicio ofrece los primeros pasos (moneda, primera cuenta y categorías sugeridas) en un solo formulario. La cuenta y las categorías se crean juntas o no se crea ninguna.
+- **RNF-UX-06 (0.5.0)**: Las secciones sin datos explican para qué sirven y ofrecen la acción para empezar.
+- **RNF-UX-07 (0.5.0)**: El menú agrupa las secciones, los filtros menos usados se abren a pedido indicando cuántos están activos, y los grupos Kakeibo se explican donde se eligen.
+- **RNF-UX-08 (0.5.0)**: Los textos evitan la jerga técnica y contable.
 
 ### 6.5 Mantenibilidad y calidad
 - **RNF-CAL-01 (MVP)**: Arquitectura modular por capas con límites claros.
