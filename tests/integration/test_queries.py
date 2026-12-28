@@ -20,7 +20,12 @@ from money_console.application import (
 )
 from money_console.application.csv_service import CsvKind
 from money_console.application.errors import ConflictError, OperationStoppedError
-from money_console.application.ports import MovementFilter, MovementTotal, ReportFilter
+from money_console.application.ports import (
+    ActivityFilter,
+    MovementFilter,
+    MovementTotal,
+    ReportFilter,
+)
 from money_console.domain.enums import (
     AccountType,
     AuditAction,
@@ -112,7 +117,15 @@ def _watch(engine: Engine) -> Iterator[list[int]]:
 
 @pytest.mark.parametrize(
     ("name", "limit"),
-    [("home", 13), ("movements", 6), ("recurring", 4), ("plan", 8), ("review", 8), ("report", 5)],
+    [
+        ("home", 13),
+        ("movements", 6),
+        ("recurring", 4),
+        ("plan", 8),
+        ("review", 8),
+        ("report", 5),
+        ("history", 2),
+    ],
 )
 def test_opening_a_section_takes_a_fixed_number_of_queries(
     integration_engine, services, add_days, name, limit
@@ -121,6 +134,7 @@ def test_opening_a_section_takes_a_fixed_number_of_queries(
     open_section = {
         "home": lambda: services.dashboard.get(USD),
         "movements": services.movements.search,
+        "history": lambda: services.activity.list_page(ActivityFilter()),
         "recurring": services.recurring.get_page,
         "plan": lambda: services.plans.get_period(CURRENT, USD),
         "review": lambda: services.reviews.get_period(CURRENT, USD),

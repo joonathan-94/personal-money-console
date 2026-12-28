@@ -31,7 +31,7 @@ from money_console.application.errors import (
     ConflictError,
     DatabaseUnavailableError,
 )
-from money_console.application.ports.user_store import UserRecord
+from money_console.application.ports.user_store import AccessEvent, UserRecord
 from money_console.domain.user import Role, User
 from money_console.infrastructure.database import (
     FIRST_SCHEMA,
@@ -61,6 +61,7 @@ _events = Table(
     Column("id", Integer, primary_key=True),
     Column("username", String(30)),
     Column("event", String(30)),
+    Column("occurred_at", DateTime(timezone=True)),
 )
 
 
@@ -188,6 +189,19 @@ class SqlUserStore:
     def record_event(self, username: str, event: str) -> None:
         with _database_errors(), self._engine.begin() as connection:
             connection.execute(insert(_events).values(username=username, event=event))
+
+    def list_events(self, limit: int, *, username: str | None = None) -> list[AccessEvent]:
+        same_name = func.lower(_users.c.username) == func.lower(_events.c.username)
+        query = (
+            select(_events.c.id, _events.c.occurred_at, _users.c.username, _events.c.event)
+            .outerjoin(_users, same_name)
+            .order_by(_events.c.id.desc())
+            .limit(limit)
+        )
+        if username is not None:
+            query = query.where(func.lower(_users.c.username) == username.lower())
+        with _database_errors(), self._engine.connect() as connection:
+            return [AccessEvent(*row) for row in connection.execute(query)]
 
     def _update(self, user_id: int, **values: object) -> None:
         with _database_errors(), self._engine.begin() as connection:

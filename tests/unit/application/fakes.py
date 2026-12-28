@@ -11,6 +11,7 @@ from decimal import Decimal
 
 from money_console.application.errors import ImportValidationError
 from money_console.application.ports import (
+    ActivityRecord,
     MovementFilter,
     MovementRow,
     MovementTotal,
@@ -349,6 +350,20 @@ class _FakeBackups:
         self.on_replace()
 
 
+class _FakeActivity:
+    def __init__(self) -> None:
+        self.records: list[ActivityRecord] = []
+
+    def search(self, criteria, *, limit, offset=0):
+        found = [
+            r
+            for r in self.records
+            if (not criteria.entity_types or r.entity_type in criteria.entity_types)
+            and (not criteria.actions or r.action in criteria.actions)
+        ]
+        return found[offset : offset + limit]
+
+
 class FakeUnitOfWork:
     def __init__(self) -> None:
         self.accounts = _FakeRepository()
@@ -363,6 +378,7 @@ class FakeUnitOfWork:
         self.recurring = _FakeRecurring(self.movements, self.transfers)
         self.plans = _FakePlans()
         self.backups = _FakeBackups()
+        self.activity = _FakeActivity()
         self.commits = 0
 
     def __enter__(self) -> FakeUnitOfWork:

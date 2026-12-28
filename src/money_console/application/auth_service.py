@@ -14,7 +14,7 @@ from money_console.application.passwords import (
     normalize_recovery_code,
     verify_secret,
 )
-from money_console.application.ports.user_store import UserRecord, UserStore
+from money_console.application.ports.user_store import AccessEvent, UserRecord, UserStore
 from money_console.domain.user import Role, User
 
 USERNAME = re.compile(r"[\w.-]{3,30}")
@@ -22,6 +22,7 @@ MIN_PASSWORD = 8
 FREE_ATTEMPTS = 5
 FIRST_WAIT = 30
 MAX_WAIT = 15 * 60
+ACCESS_EVENTS_SHOWN = 200
 
 
 class AuthenticationError(ApplicationError):
@@ -101,6 +102,10 @@ class AuthService:
         self._store.set_secrets(record.user.id, hash_secret(new_password), hash_secret(replacement))
         self._succeed(record, "RECOVERY")
         return replacement
+
+    def recent_access(self, username: str) -> list[AccessEvent]:
+        """Return when someone signed in with this user, or tried to."""
+        return self._store.list_events(ACCESS_EVENTS_SHOWN, username=username)
 
     def _allowed_record(self, username: str) -> UserRecord | None:
         record = self._store.find(username.strip())

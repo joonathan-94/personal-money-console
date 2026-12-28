@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from money_console.application.account_service import AccountInput, AccountService
+from money_console.application.activity_service import ActivityService
 from money_console.application.backup_service import BackupService
 from money_console.application.budget_service import BudgetInput, BudgetService
 from money_console.application.category_service import CategoryService
@@ -46,6 +47,7 @@ class AppServices:
     reports: ReportService
     csv: CsvService
     backups: BackupService
+    activity: ActivityService
     start: StartService
 
     @classmethod
@@ -68,6 +70,7 @@ class AppServices:
             reports=ReportService(uow_factory),
             csv=CsvService(uow_factory),
             backups=BackupService(uow_factory),
+            activity=ActivityService(uow_factory),
             start=StartService(uow_factory),
         )
 
@@ -75,6 +78,7 @@ class AppServices:
 __all__ = [
     "AccountInput",
     "AccountService",
+    "ActivityService",
     "AllocationInput",
     "AppServices",
     "BackupService",

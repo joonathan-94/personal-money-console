@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, NamedTuple, Protocol
 from uuid import UUID
@@ -99,6 +99,49 @@ class MovementRow(NamedTuple):
     description: str | None
     category_id: int | None
     is_deleted: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ActivityFilter:
+    """Which events of the history to read. Empty fields do not filter."""
+
+    entity_types: tuple[str, ...] = ()
+    actions: tuple[AuditAction, ...] = ()
+    entity_id: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ActivitySubject:
+    """How a record looks now. Each type of record fills only what it has."""
+
+    name: str | None = None
+    kind: str | None = None
+    amount: Money | None = None
+    day: str | None = None  # A date or a month.
+
+
+@dataclass(frozen=True, slots=True)
+class FieldChange:
+    field: str
+    before: str | None
+    after: str | None
+    is_private: bool = False  # It changed, but what it said is not kept.
+
+
+@dataclass(frozen=True, slots=True)
+class ActivityRecord:
+    id: int
+    occurred_at: datetime
+    entity_type: str
+    action: AuditAction
+    subject: ActivitySubject | None  # None when the record does not exist any more.
+    changes: tuple[FieldChange, ...] = ()
+
+
+class ActivityRepositoryPort(Protocol):
+    def search(
+        self, criteria: ActivityFilter, *, limit: int, offset: int = 0
+    ) -> Sequence[ActivityRecord]: ...
 
 
 class AccountRepositoryPort(Protocol):

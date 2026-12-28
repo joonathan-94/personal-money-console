@@ -6,6 +6,7 @@ from typing import Protocol, Self
 
 from money_console.application.ports.repositories import (
     AccountRepositoryPort,
+    ActivityRepositoryPort,
     BackupRepositoryPort,
     BudgetRepositoryPort,
     CategoryRepositoryPort,
@@ -35,6 +36,7 @@ class UnitOfWork(Protocol):
     recurring: RecurringRepositoryPort
     plans: MonthlyPlanRepositoryPort
     backups: BackupRepositoryPort
+    activity: ActivityRepositoryPort
 
     def __enter__(self) -> Self: ...
 
