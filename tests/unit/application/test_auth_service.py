@@ -23,16 +23,42 @@ class FakeUserStore:
     def find(self, username: str) -> UserRecord | None:
         return self.records.get(username.lower())
 
-    def add(self, username: str, password_hash: str, recovery_hash: str, role: Role) -> User:
+    def list_all(self) -> list[UserRecord]:
+        return [self.records[name] for name in sorted(self.records)]
+
+    def add(
+        self,
+        username: str,
+        password_hash: str,
+        recovery_hash: str,
+        role: Role,
+        *,
+        must_change: bool = False,
+    ) -> User:
         number = len(self.records) + 1
-        user = User(number, username, role, "public" if number == 1 else f"user_{number}")
+        schema = "public" if number == 1 else f"user_{number}"
+        user = User(number, username, role, schema, must_change)
         self.records[username.lower()] = UserRecord(
             user, password_hash, recovery_hash, True, 0, None
         )
         return user
 
-    def set_secrets(self, user_id: int, password_hash: str, recovery_hash: str) -> None:
+    def set_secrets(
+        self, user_id: int, password_hash: str, recovery_hash: str, *, must_change: bool = False
+    ) -> None:
         self._change(user_id, password_hash=password_hash, recovery_hash=recovery_hash)
+        self._change_user(user_id, must_change_password=must_change)
+
+    def set_role(self, user_id: int, role: Role) -> None:
+        self._change_user(user_id, role=role)
+
+    def set_active(self, user_id: int, active: bool) -> None:
+        self._change(user_id, is_active=active)
+
+    def _change_user(self, user_id: int, **values: object) -> None:
+        for record in list(self.records.values()):
+            if record.user.id == user_id:
+                self._change(user_id, user=replace(record.user, **values))
 
     def set_failures(self, user_id: int, attempts: int, locked_until: datetime | None) -> None:
         self._change(user_id, failed_attempts=attempts, locked_until=locked_until)

@@ -42,17 +42,21 @@ class AuthService:
             raise ConflictError("El administrador ya fue creado.")
         return self.create_user(username, password, Role.ADMIN)
 
-    def create_user(self, username: str, password: str, role: Role) -> tuple[User, str]:
+    def create_user(
+        self, username: str, password: str, role: Role, *, must_change: bool = False
+    ) -> tuple[User, str]:
         username = username.strip()
         if not USERNAME.fullmatch(username):
             raise ValidationError(
                 "El usuario debe tener entre 3 y 30 letras, números, puntos o guiones."
             )
-        _check_password(password)
+        check_password(password)
         if self._store.find(username) is not None:
             raise ConflictError("Ya existe un usuario con ese nombre.")
         code = new_recovery_code()
-        user = self._store.add(username, hash_secret(password), hash_secret(code), role)
+        user = self._store.add(
+            username, hash_secret(password), hash_secret(code), role, must_change=must_change
+        )
         self._store.record_event(user.username, "USER_CREATED")
         return user, code
 
@@ -64,9 +68,31 @@ class AuthService:
         self._succeed(record, "LOGIN")
         return record.user
 
+    def change_password(self, username: str, current: str, new_password: str) -> str | None:
+        """Change one's own password.
+
+        Leaving a temporary password also returns a new recovery code, which only the owner
+        of the account gets to see.
+        """
+        check_password(new_password)
+        if new_password == current:
+            raise ValidationError("La contraseña nueva debe ser distinta de la actual.")
+        record = self._allowed_record(username)
+        if record is None or not verify_secret(current, record.password_hash):
+            self._fail(username, record, "PASSWORD_CHANGE_FAILED")
+            raise AuthenticationError("La contraseña actual no es correcta.")
+        code = new_recovery_code() if record.user.must_change_password else None
+        self._store.set_secrets(
+            record.user.id,
+            hash_secret(new_password),
+            hash_secret(code) if code else record.recovery_hash,
+        )
+        self._succeed(record, "PASSWORD_CHANGED")
+        return code
+
     def recover(self, username: str, code: str, new_password: str) -> str:
         """Set a new password with the recovery code, and return the code that replaces it."""
-        _check_password(new_password)
+        check_password(new_password)
         record = self._allowed_record(username)
         if record is None or not verify_secret(normalize_recovery_code(code), record.recovery_hash):
             self._fail(username, record, "RECOVERY_FAILED")
@@ -104,6 +130,6 @@ class AuthService:
         self._store.record_event(record.user.username, event)
 
 
-def _check_password(password: str) -> None:
+def check_password(password: str) -> None:
     if len(password) < MIN_PASSWORD:
         raise ValidationError(f"La contraseña debe tener al menos {MIN_PASSWORD} caracteres.")

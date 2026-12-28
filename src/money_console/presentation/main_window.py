@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from money_console import __version__
 from money_console.application.auth_service import AuthService
+from money_console.application.user_admin_service import UserAdminService
 from money_console.bootstrap import AppContext, apply_settings
 from money_console.config.settings import AppSettings, SettingsError, save_preferences
 from money_console.domain.enums import MovementKind
@@ -29,7 +30,7 @@ from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.data_actions import CSV_LABELS, DataActions
 from money_console.presentation.goals_page import GoalsPage
 from money_console.presentation.idle_monitor import IdleMonitor
-from money_console.presentation.login_dialogs import LockDialog
+from money_console.presentation.login_dialogs import ChangePasswordDialog, LockDialog
 from money_console.presentation.matrix_effects import Navigation, RgbLine
 from money_console.presentation.motion import motion
 from money_console.presentation.movement_dialog import MovementLookups
@@ -48,6 +49,7 @@ from money_console.presentation.theme import (
     active_theme,
     apply_theme,
 )
+from money_console.presentation.users_page import UsersPage
 from money_console.presentation.widgets import show_failure
 
 logger = logging.getLogger(__name__)
@@ -64,10 +66,12 @@ class MainWindow(QMainWindow):
         parent: QWidget | None = None,
         *,
         auth: AuthService | None = None,
+        admin: UserAdminService | None = None,
     ) -> None:
         super().__init__(parent)
         self._context = context
         self._auth = auth
+        self._admin = admin
         self._locked = False
         self.signed_out = False
         self.runner = TaskRunner(self)
@@ -155,6 +159,11 @@ class MainWindow(QMainWindow):
             widget.setWindowOpacity(1.0)
         self.idle_monitor.restart()
 
+    def change_password(self) -> None:
+        dialog = ChangePasswordDialog(self._auth, self.runner, self._context.user.username, self)
+        dialog.completed.connect(lambda _code: self._notify("Contraseña cambiada"))
+        dialog.open()
+
     def sign_out(self) -> None:
         self.signed_out = True
         self.idle_monitor.set_minutes(0)
@@ -185,6 +194,8 @@ class MainWindow(QMainWindow):
             self.review_page,
             ReportsPage(context, runner, self),
         )
+        if self._admin is not None:
+            self.pages += (UsersPage(context, runner, self, self._admin),)
         for page in self.pages:
             self.stack.addWidget(page)
             page.notified.connect(self._notify)
@@ -227,6 +238,7 @@ class MainWindow(QMainWindow):
         self._add_action(file_menu, "Ajustes…", "Ctrl+,", self.open_settings)
         file_menu.addSeparator()
         if self._auth is not None:
+            self._add_action(file_menu, "Cambiar contraseña…", None, self.change_password)
             self._add_action(file_menu, "Bloquear", "Ctrl+L", self.lock)
             self._add_action(file_menu, "Cerrar sesión", None, self.sign_out)
         self._add_action(file_menu, "Salir", "Ctrl+Q", self.close)
@@ -257,7 +269,7 @@ class MainWindow(QMainWindow):
             self._add_action(
                 view_menu,
                 page.title,
-                f"Ctrl+{row}",
+                f"Ctrl+{row}" if row < 10 else None,  # There are ten digits.
                 lambda _checked=False, r=row: self.navigation.setCurrentRow(r),
             )
         view_menu.addSeparator()

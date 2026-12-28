@@ -18,3 +18,5 @@ class User:
     role: Role
     schema: str
     """PostgreSQL schema that holds the finances of this user."""
+    must_change_password: bool = False
+    """The password was set by an administrator and is only good to choose another."""
