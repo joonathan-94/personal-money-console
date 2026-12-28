@@ -18,6 +18,7 @@ from money_console.domain.enums import (
 from money_console.domain.exchange_rate import ExchangeRate, ExchangeRateValidationError
 from money_console.domain.kakeibo_review import KakeiboReview, KakeiboReviewValidationError
 from money_console.domain.money import CurrencyUnit, Money, MoneyError
+from money_console.domain.monthly_plan import MonthlyPlan, MonthlyPlanValidationError
 from money_console.domain.movement import Movement, MovementValidationError
 from money_console.domain.period import Period, PeriodError
 from money_console.domain.rate_snapshot import RateSnapshot
@@ -58,6 +59,8 @@ __all__ = [
     "KakeiboReviewValidationError",
     "Money",
     "MoneyError",
+    "MonthlyPlan",
+    "MonthlyPlanValidationError",
     "Movement",
     "MovementDirection",
     "MovementKind",

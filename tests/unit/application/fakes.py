@@ -14,9 +14,10 @@ from money_console.application.ports import (
     MovementFilter,
     MovementRow,
     MovementTotal,
+    PaidExpense,
     ResolvedRecord,
 )
-from money_console.domain.enums import MovementDirection
+from money_console.domain.enums import MovementDirection, MovementKind
 
 
 class _FakeRepository:
@@ -270,6 +271,25 @@ class _FakeRecurring(_FakeRepository):
             for item_id in item_ids
         }
 
+    def paid_expenses(self, start_date, end_date):
+        movements = [
+            (self.rows[a.item_id].name, self.movements.rows[a.movement_id])
+            for a in self.answers.rows.values()
+            if a.movement_id is not None
+        ]
+        return [
+            PaidExpense(
+                name=name,
+                amount=m.amount,
+                occurred_on=m.occurred_on,
+                exchange_rate_id=m.exchange_rate_id,
+            )
+            for name, m in movements
+            if m.kind is MovementKind.EXPENSE
+            and not m.is_deleted
+            and start_date <= m.occurred_on <= end_date
+        ]
+
     def list_records(self, item_id: int):
         records = []
         for answer in self.answers.rows.values():
@@ -284,12 +304,24 @@ class _FakeRecurring(_FakeRepository):
         return sorted(records, key=lambda r: r.resolved.due_on, reverse=True)
 
 
+class _FakePlans(_FakeRepository):
+    def delete(self, plan) -> None:
+        del self.rows[plan.id]
+
+    def find(self, periods):
+        return {r.period: copy(r) for r in self.rows.values() if r.period in periods}
+
+    def get_last_before(self, period):
+        found = [r for r in self.rows.values() if r.period < period]
+        return copy(max(found, key=lambda r: r.period, default=None))
+
+
 class _FakeBackups:
     """Stands for the whole database: keeps the last tables it was given."""
 
     def __init__(self) -> None:
         names = ("accounts", "categories", "movements", "budgets", "savings_goals")
-        added = ("kakeibo_reviews", "recurring_items", "recurring_dates")
+        added = ("kakeibo_reviews", "recurring_items", "recurring_dates", "monthly_plans")
         self.tables = {name: [] for name in (*names, *added)}
         self.on_replace = lambda: None
 
@@ -329,6 +361,7 @@ class FakeUnitOfWork:
         self.goals = _FakeGoals()
         self.reviews = _FakeReviews()
         self.recurring = _FakeRecurring(self.movements, self.transfers)
+        self.plans = _FakePlans()
         self.backups = _FakeBackups()
         self.commits = 0
 

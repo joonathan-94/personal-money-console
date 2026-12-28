@@ -15,6 +15,7 @@ from money_console.application import (
     AccountInput,
     AppServices,
     MovementInput,
+    PlanInput,
     RecurringInput,
 )
 from money_console.application.csv_service import CsvKind
@@ -111,15 +112,17 @@ def _watch(engine: Engine) -> Iterator[list[int]]:
 
 @pytest.mark.parametrize(
     ("name", "limit"),
-    [("home", 11), ("movements", 6), ("recurring", 4), ("review", 7), ("report", 5)],
+    [("home", 13), ("movements", 6), ("recurring", 4), ("plan", 8), ("review", 8), ("report", 5)],
 )
 def test_opening_a_section_takes_a_fixed_number_of_queries(
     integration_engine, services, add_days, name, limit
 ) -> None:
+    services.plans.save(CURRENT, PlanInput(Decimal(1000), Decimal(100)))
     open_section = {
         "home": lambda: services.dashboard.get(USD),
         "movements": services.movements.search,
         "recurring": services.recurring.get_page,
+        "plan": lambda: services.plans.get_period(CURRENT, USD),
         "review": lambda: services.reviews.get_period(CURRENT, USD),
         "report": lambda: services.reports.generate(
             ReportFilter(CURRENT.shift(-1).start, CURRENT.end), USD

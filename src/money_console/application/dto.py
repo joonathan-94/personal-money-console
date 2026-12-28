@@ -27,6 +27,7 @@ from money_console.domain.enums import (
 from money_console.domain.exchange_rate import ExchangeRate
 from money_console.domain.kakeibo_review import KakeiboReview
 from money_console.domain.money import Money
+from money_console.domain.monthly_plan import SpendingGuide
 from money_console.domain.period import Period
 from money_console.domain.rate_snapshot import RateSnapshot
 from money_console.domain.savings_goal import GoalAllocation
@@ -321,6 +322,8 @@ class ReviewPeriodDTO:
     review: ReviewDTO | None
     current: PeriodSummaryDTO
     previous: PeriodSummaryDTO
+    planned_savings: Money | None
+    """In the currency of the plan of the month, or None without a plan."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -470,9 +473,89 @@ class RecurringRecordDTO:
 
 
 @dataclass(frozen=True, slots=True)
+class PlanProgressDTO:
+    """The plan of a month and how it goes, in the currency of the plan.
+
+    `available` is what the income leaves after the savings and the fixed expenses, paid or
+    not. `spent` are the other expenses and `remaining` the difference.
+    """
+
+    period: Period
+    expected_income: Money
+    savings_target: Money
+    fixed: Money
+    available: Money
+    spent: Money
+    remaining: Money
+    guide: SpendingGuide | None
+    """What can be spent now. Only the current month has one."""
+    missing_rates: frozenset[CurrencyUnit]
+
+
+@dataclass(frozen=True, slots=True)
+class PlanSuggestionDTO:
+    currency: CurrencyUnit
+    expected_income: Money | None
+    savings_target: Money | None
+
+
+@dataclass(frozen=True, slots=True)
+class FixedExpenseDTO:
+    """`day` is when it was paid or, while it waits, when it is due."""
+
+    name: str
+    day: date
+    amount: Money
+    is_paid: bool
+
+    @property
+    def id(self) -> tuple[str, date, bool]:
+        return self.name, self.day, self.is_paid
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectionDTO:
+    """Estimate of what the month will cost, or None while it is too early to tell."""
+
+    expense: Money | None
+    average: Money | None
+
+
+@dataclass(frozen=True, slots=True)
+class CushionDTO:
+    """How long the money would last at the average expense of the last complete `months`."""
+
+    funds: Money
+    months: int
+    monthly_essential: Money
+    monthly_expense: Money
+    essential_months: Decimal | None
+    total_months: Decimal | None
+    missing_rates: frozenset[CurrencyUnit]
+
+
+@dataclass(frozen=True, slots=True)
+class PlanPageDTO:
+    """`suggestion` is there without a plan, and `projection` only in the current month."""
+
+    period: Period
+    currency: CurrencyUnit
+    plan: PlanProgressDTO | None
+    suggestion: PlanSuggestionDTO | None
+    fixed: tuple[FixedExpenseDTO, ...]
+    fixed_total: Money
+    projection: ProjectionDTO | None
+    cushion: CushionDTO
+    missing_rates: frozenset[CurrencyUnit]
+
+
+@dataclass(frozen=True, slots=True)
 class DashboardDTO:
     overview: OverviewDTO
     budgets: tuple[BudgetDTO, ...]
     goals: tuple[GoalDTO, ...]
     insights: InsightsDTO
     upcoming: tuple[UpcomingDTO, ...]
+    plan: PlanProgressDTO | None
+    lacks_plan: bool
+    """The previous month had a plan and this one does not have it yet."""

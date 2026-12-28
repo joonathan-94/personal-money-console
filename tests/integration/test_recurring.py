@@ -118,7 +118,9 @@ def test_life_cycle(services, accounts, rent, db_session) -> None:
 def test_the_database_rejects_a_second_answer(session_factory, services, rent, monkeypatch) -> None:
     """Two windows may confirm the same date at the same time."""
     services.recurring.confirm(rent, TODAY, ConfirmInput(Decimal(1), TODAY))
-    monkeypatch.setattr("money_console.application.recurring_service._resolved", lambda *_args: {})
+    monkeypatch.setattr(
+        "money_console.application.recurring_service.read_answers", lambda *_args: {}
+    )
     with pytest.raises(ConflictError):
         services.recurring.confirm(rent, TODAY, ConfirmInput(Decimal(1), TODAY))
     assert services.movements.search().total == 1, "The second movement must not stay either."
@@ -153,13 +155,11 @@ def test_answers_of_past_years_are_not_read(session_factory, services, rent) -> 
         assert uow.recurring.resolved_dates([], old) == {}
 
 
-def test_updating_from_the_previous_version_keeps_the_data(
-    integration_engine, services, accounts
-) -> None:
+def test_updating_from_version_0_5_keeps_the_data(integration_engine, services, accounts) -> None:
     services.transfers.create(TransferInput(*accounts, Decimal(500), TODAY))
     before = services.dashboard.get().overview
     with integration_engine.begin() as connection:
-        connection.execute(text("DROP TABLE recurring_dates, recurring_items"))
+        connection.execute(text("DROP TABLE recurring_dates, recurring_items, monthly_plans"))
         connection.execute(
             text("UPDATE alembic_version SET version_num = '0002_closed_budget_amount'")
         )
@@ -168,4 +168,4 @@ def test_updating_from_the_previous_version_keeps_the_data(
     apply_migrations(url, script_location=resolve_alembic_script_location())
     after = services.dashboard.get()
     assert after.overview == before
-    assert after.upcoming == ()
+    assert (after.upcoming, after.plan, after.lacks_plan) == ((), None, False)

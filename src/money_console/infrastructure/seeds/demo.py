@@ -24,6 +24,7 @@ from money_console.application import (
     BudgetInput,
     GoalInput,
     MovementInput,
+    PlanInput,
     RecurringInput,
     ReviewInput,
     TransferInput,
@@ -202,6 +203,7 @@ class _Demo:
         self._load_budgets()
         self._load_reviews()
         self._load_recurring()
+        self._load_plans()
 
     def _load_catalogs(self) -> None:
         services = self._services
@@ -415,6 +417,10 @@ class _Demo:
                     category_id=self._categories[category] if category else None,
                 )
             )
+
+    def _load_plans(self) -> None:
+        for period in (self._current.shift(-1), self._current):
+            self._services.plans.save(period, PlanInput(Decimal(1_180_000), Decimal(90_000)))
 
     def _load_reviews(self) -> None:
         for offset, summary, worked, improve, savings in (

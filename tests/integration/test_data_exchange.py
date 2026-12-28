@@ -16,6 +16,7 @@ from money_console.application import (
     ConfirmInput,
     GoalInput,
     MovementInput,
+    PlanInput,
     RecurringInput,
     ReviewInput,
     TransferInput,
@@ -86,6 +87,7 @@ def data(services) -> dict[str, int]:
         AllocationInput(AllocationDirection.CONTRIBUTION, Decimal(20_000), DAY, movement_id=income),
     )
     services.reviews.save(period, ReviewInput(date(2026, 3, 1), summary="Bien"))
+    services.plans.save(period, PlanInput(Decimal(900_000), Decimal(50_000)))
     first, monthly = business_today() - timedelta(days=40), Frequency.MONTHLY
     rent = services.recurring.create(
         RecurringInput(
@@ -121,7 +123,9 @@ def _clear(session_factory) -> None:
         assert str(session.scalar(text("SELECT current_database()"))).endswith("_test")
         session.execute(text("TRUNCATE accounts, categories, tags, audit_events CASCADE"))
         session.execute(text("TRUNCATE exchange_rates CASCADE"))
-        session.execute(text("TRUNCATE budgets, savings_goals, kakeibo_reviews CASCADE"))
+        session.execute(
+            text("TRUNCATE budgets, savings_goals, kakeibo_reviews, monthly_plans CASCADE")
+        )
         session.commit()
 
 
@@ -162,18 +166,22 @@ def test_restoring_brings_everything_back(session_factory, services, data) -> No
 def test_a_backup_of_the_first_versions_can_still_be_restored(
     session_factory, services, data
 ) -> None:
-    """Up to 0.5.0 there was nothing recurring; everything else is the same."""
+    """Up to 0.5.0 nothing repeated and there were no plans; everything else is the same."""
+    added = ("recurring_items", "recurring_dates", "monthly_plans")
     content = json.loads("".join(services.backups.create()))
-    del content["data"]["recurring_items"], content["data"]["recurring_dates"]
+    for table in added:
+        del content["data"][table]
     content |= {"schema_version": 1, "app_version": "0.5.0"}
     balances = {a.name: a.balance for a in services.accounts.list_all()}
 
     result = services.backups.restore(json.dumps(content), "".join)
-    assert result.info.counts["recurring_items"] == 0
+    assert all(result.info.counts[table] == 0 for table in added)
     assert services.recurring.get_page().items == ()
     assert {a.name: a.balance for a in services.accounts.list_all()} == balances
     restored = _tables("".join(services.backups.create()), with_audit=False)
-    del restored["recurring_items"], restored["recurring_dates"], content["data"]["audit_events"]
+    del content["data"]["audit_events"]
+    for table in added:
+        del restored[table]
     assert restored == content["data"]
 
 
