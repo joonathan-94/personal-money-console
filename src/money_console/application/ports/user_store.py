@@ -23,10 +23,26 @@ class UserStore(Protocol):
     def find(self, username: str) -> UserRecord | None:
         """Look up a user, ignoring upper and lower case."""
 
-    def add(self, username: str, password_hash: str, recovery_hash: str, role: Role) -> User:
+    def list_all(self) -> list[UserRecord]: ...
+
+    def add(
+        self,
+        username: str,
+        password_hash: str,
+        recovery_hash: str,
+        role: Role,
+        *,
+        must_change: bool = False,
+    ) -> User:
         """Create the user and its space; the first one keeps the existing data."""
 
-    def set_secrets(self, user_id: int, password_hash: str, recovery_hash: str) -> None: ...
+    def set_secrets(
+        self, user_id: int, password_hash: str, recovery_hash: str, *, must_change: bool = False
+    ) -> None: ...
+
+    def set_role(self, user_id: int, role: Role) -> None: ...
+
+    def set_active(self, user_id: int, active: bool) -> None: ...
 
     def set_failures(self, user_id: int, attempts: int, locked_until: datetime | None) -> None: ...
 

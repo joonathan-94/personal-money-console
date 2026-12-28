@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from types import TracebackType
 
@@ -12,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from money_console.application.auth_service import AuthService
 from money_console.application.errors import ApplicationError
+from money_console.application.user_admin_service import UserAdminService
 from money_console.bootstrap import (
     AppContext,
     bootstrap,
@@ -19,11 +21,16 @@ from money_console.bootstrap import (
     resolve_alembic_script_location,
 )
 from money_console.config.settings import SettingsError
-from money_console.domain.user import User
+from money_console.domain.user import Role, User
 from money_console.infrastructure.user_store import SqlUserStore
 from money_console.presentation.diagnostic_dialog import DiagnosticDialog
 from money_console.presentation.errors import error_message
-from money_console.presentation.login_dialogs import LoginDialog, RecoveryCodeDialog, SetupDialog
+from money_console.presentation.login_dialogs import (
+    ChangePasswordDialog,
+    LoginDialog,
+    RecoveryCodeDialog,
+    SetupDialog,
+)
 from money_console.presentation.main_window import MainWindow
 from money_console.presentation.motion import motion
 from money_console.presentation.task_runner import TaskRunner
@@ -80,7 +87,25 @@ def _sign_in(auth: AuthService) -> User | None:
         RecoveryCodeDialog(code).exec()
         return user
     login = LoginDialog(auth, runner)
-    return login.outcome if login.exec() == QDialog.DialogCode.Accepted else None
+    if login.exec() != QDialog.DialogCode.Accepted:
+        return None
+    user = login.outcome
+    if not user.must_change_password:
+        return user
+    change = ChangePasswordDialog(auth, runner, user.username, temporary=True)
+    if change.exec() != QDialog.DialogCode.Accepted:
+        return None
+    RecoveryCodeDialog(change.outcome).exec()
+    return replace(user, must_change_password=False)
+
+
+def _keep_saved_settings(current: AppContext, session: AppContext) -> None:
+    """Carry over what was saved during a session, without the preferences of its user."""
+    if session.paths.system_config_file is None:
+        current.settings = session.settings
+    else:
+        system = {name: getattr(session.settings, name) for name in ("network", "security")}
+        current.settings = current.settings.model_copy(update=system)
 
 
 def _run_sessions(app: QApplication, current: AppContext) -> int:
@@ -89,9 +114,8 @@ def _run_sessions(app: QApplication, current: AppContext) -> int:
         window = MainWindow(current)
         window.show()
         return app.exec()
-    auth = AuthService(
-        SqlUserStore(current.engine, script_location=resolve_alembic_script_location())
-    )
+    store = SqlUserStore(current.engine, script_location=resolve_alembic_script_location())
+    auth = AuthService(store)
     while True:
         try:
             user = _sign_in(auth)
@@ -102,10 +126,13 @@ def _run_sessions(app: QApplication, current: AppContext) -> int:
             return 0
         session = open_session(current, user)
         try:
-            window = MainWindow(session, auth=auth)
+            apply_theme(app, ThemeName(session.settings.ui.theme))
+            admin = UserAdminService(store, user) if user.role is Role.ADMIN else None
+            window = MainWindow(session, auth=auth, admin=admin)
             window.show()
             code = app.exec()
-            current.settings = session.settings  # What was saved while it was open.
+            _keep_saved_settings(current, session)
+            apply_theme(app, ThemeName(current.settings.ui.theme))
             signed_out = window.signed_out
             window.deleteLater()
         finally:

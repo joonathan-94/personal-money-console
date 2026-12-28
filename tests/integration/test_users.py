@@ -10,6 +10,7 @@ from sqlalchemy import Engine, text
 from money_console.application import passwords
 from money_console.application.auth_service import AuthService
 from money_console.application.errors import ConflictError
+from money_console.application.user_admin_service import UserAdminService
 from money_console.bootstrap import resolve_alembic_script_location
 from money_console.domain.account import Account
 from money_console.domain.enums import AccountNature, AccountType, CurrencyUnit
@@ -127,3 +128,35 @@ def test_failed_space_leaves_no_user_behind(store, monkeypatch, integration_engi
     with integration_engine.connect() as connection:
         query = "SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'user\\_%'"
         assert connection.execute(text(query)).scalar_one() == 0
+
+
+def test_administration_is_stored_and_old_databases_are_updated(store, integration_engine) -> None:
+    url = integration_engine.url.render_as_string(hide_password=False)
+    location = resolve_alembic_script_location()
+    auth = AuthService(store)
+    admin, _ = auth.create_first_admin("ana", "clave-segura")
+    users = UserAdminService(store, admin)
+    users.create("beto", "temporal-1", Role.USER)
+    beto = store.find("beto").user
+    users.set_role(beto.id, Role.ADMIN)
+    users.set_active(beto.id, False)
+
+    assert [(a.username, a.role, a.is_active) for a in users.list_all()] == [
+        ("ana", Role.ADMIN, True),
+        ("beto", Role.ADMIN, False),
+    ]
+    assert store.find("beto").user.must_change_password
+
+    # A database from before temporary passwords.
+    with integration_engine.begin() as connection:
+        connection.execute(text("ALTER TABLE app_system.users DROP COLUMN must_change_password"))
+        connection.execute(
+            text("UPDATE app_system.alembic_version SET version_num = 'system_0001_users'")
+        )
+    assert check_database_diagnostics(
+        integration_engine, script_location=location
+    ).pending_migrations
+
+    apply_migrations(url, script_location=location)
+
+    assert not store.find("ana").user.must_change_password

@@ -9,14 +9,19 @@ from PySide6.QtWidgets import QApplication, QDialog
 
 from money_console.application import passwords
 from money_console.application.auth_service import AuthService
+from money_console.application.user_admin_service import UserAdminService
+from money_console.domain.user import Role
 from money_console.presentation.idle_monitor import IdleMonitor
 from money_console.presentation.login_dialogs import (
+    ChangePasswordDialog,
     LockDialog,
     LoginDialog,
     RecoveryCodeDialog,
     SetupDialog,
 )
 from money_console.presentation.main_window import MainWindow
+from money_console.presentation.movement_dialog import MovementLookups
+from money_console.presentation.settings_dialog import SettingsDialog
 from money_console.presentation.task_runner import TaskRunner
 from tests.unit.application.test_auth_service import FakeUserStore
 
@@ -142,3 +147,54 @@ def test_application_locks_only_after_the_time_without_use(qtbot, qapp) -> None:
     monitor.check()
     assert len(signals) == 1
     qapp.removeEventFilter(monitor)
+
+
+@pytest.fixture
+def users(auth, admin) -> UserAdminService:
+    return UserAdminService(auth._store, admin)
+
+
+@pytest.mark.ui
+def test_only_an_administrator_has_the_users_section(qtbot, context, auth, admin, users) -> None:
+    window = MainWindow(replace(context, user=admin), auth=auth, admin=users)
+    qtbot.addWidget(window)
+    window.show()
+    assert window.pages[-1].title == "Usuarios"
+    users.create("beto", "temporal-1", Role.USER)
+
+    window.navigation.setCurrentRow(len(window.pages) - 1)
+    page = window.pages[-1]
+    qtbot.waitUntil(lambda: len(page.table.records) == 2)
+    page.table.select(admin.id)
+    assert not page.toggle_button.isEnabled()  # Not on oneself.
+    page.table.select(2)
+    assert page.toggle_button.isEnabled()
+
+    normal = MainWindow(replace(context, user=replace(admin, role=Role.USER)), auth=auth)
+    qtbot.addWidget(normal)
+    assert "Usuarios" not in [page.title for page in normal.pages]
+
+
+@pytest.mark.ui
+def test_temporary_password_has_to_be_changed(qtbot, auth, users) -> None:
+    users.create("beto", "temporal-1", Role.USER)
+    dialog = ChangePasswordDialog(auth, TaskRunner(), "beto", temporary=True)
+    qtbot.addWidget(dialog)
+    dialog.current_edit.setText("temporal-1")
+    dialog.password_edit.setText("solo-mia-123")
+    dialog.repeat_edit.setText("solo-mia-123")
+    dialog.submit()
+    qtbot.waitUntil(lambda: dialog.result() == QDialog.DialogCode.Accepted)
+    assert len(dialog.outcome) == 19
+
+
+@pytest.mark.ui
+@pytest.mark.parametrize("role", [Role.ADMIN, Role.USER])
+def test_settings_of_the_system_are_only_for_administrators(qtbot, context, admin, role) -> None:
+    own = replace(context, user=replace(admin, role=role))
+    dialog = SettingsDialog(own, TaskRunner(), None, MovementLookups((), (), ()))
+    qtbot.addWidget(dialog)
+    dialog.show()
+    is_admin = role is Role.ADMIN
+    assert dialog.lock_spin.isVisible() is is_admin
+    assert dialog.tabs.isTabVisible(dialog.tabs.count() - 1) is is_admin

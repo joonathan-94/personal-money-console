@@ -152,6 +152,40 @@ class RecoverDialog(_AuthForm):
         return lambda: self._auth.recover(username, code, password)
 
 
+class ChangePasswordDialog(_AuthForm):
+    """Change one's own password; with `temporary`, it cannot be put off."""
+
+    def __init__(
+        self,
+        auth: AuthService,
+        runner: TaskRunner,
+        username: str,
+        parent: QWidget | None = None,
+        *,
+        temporary: bool = False,
+    ) -> None:
+        super().__init__(
+            f"Cambiar contraseña · {APP_NAME}",
+            runner,
+            parent,
+            accept_text="Cambiar contraseña",
+            cancel_text="Salir" if temporary else "Cancelar",
+            intro="Tu contraseña es temporal: elige una tuya para continuar." if temporary else "",
+        )
+        self._auth = auth
+        self._username = username
+        self.current_edit = self._line(
+            "Contraseña temporal:" if temporary else "Contraseña actual:", secret=True
+        )
+        self.password_edit = self._line("Contraseña nueva:", secret=True)
+        self.repeat_edit = self._line("Repetir contraseña:", secret=True)
+
+    def build_operation(self) -> Callable[[], Any]:
+        current = self.current_edit.text()
+        password = _repeated(self.password_edit, self.repeat_edit)
+        return lambda: self._auth.change_password(self._username, current, password)
+
+
 class LockDialog(_AuthForm):
     """Accepted to unlock; rejected (the button or closing the window) to sign out."""
 
