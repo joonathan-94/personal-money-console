@@ -6,7 +6,7 @@ from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
 from money_console.presentation.motion import PageFade, Ripple, motion
-from money_console.presentation.theme import MATRIX_TEXT, ThemeName, apply_theme
+from money_console.presentation.theme import LOOKS, ThemeName, apply_theme
 from money_console.presentation.widgets import ChoiceBox
 
 
@@ -42,7 +42,7 @@ def test_open_list_does_not_keep_the_colors_of_the_console_theme(window, qapp, q
     apply_theme(qapp, ThemeName.DARK)
     qtbot.wait(100)
     color = window.combo.view().palette().color(QPalette.ColorRole.Text)
-    assert color.name() != MATRIX_TEXT
+    assert color.name() != LOOKS[ThemeName.MATRIX].text
 
 
 @pytest.mark.ui

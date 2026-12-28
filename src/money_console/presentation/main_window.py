@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable
 
 from PySide6.QtCore import QByteArray, Qt, QTimer
-from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
+from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -29,6 +29,7 @@ from money_console.presentation.budgets_page import BudgetsPage
 from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.data_actions import CSV_LABELS, DataActions
 from money_console.presentation.goals_page import GoalsPage
+from money_console.presentation.icons import section_icon
 from money_console.presentation.idle_monitor import IdleMonitor
 from money_console.presentation.login_dialogs import ChangePasswordDialog, LockDialog
 from money_console.presentation.matrix_effects import Navigation, RgbLine
@@ -56,7 +57,7 @@ logger = logging.getLogger(__name__)
 
 NOTICE_MS = 4000
 BACKUP_CHECK_MS = 60 * 60 * 1000  # For those who leave the application open for days.
-SIDEBAR_WIDTH = 170
+SIDEBAR_WIDTH = 190
 
 
 class MainWindow(QMainWindow):
@@ -295,8 +296,13 @@ class MainWindow(QMainWindow):
 
     def set_theme(self, name: ThemeName) -> None:
         """Change the look at once and remember it for the next start."""
-        apply_theme(QApplication.instance(), name)
-        self._sync_theme()
+        origin = self.theme_button.mapTo(self, self.theme_button.rect().center())
+
+        def change() -> None:
+            apply_theme(QApplication.instance(), name)
+            self._sync_theme()
+
+        motion().reveal(self, origin, change)
         self._save_ui(theme=name.value)
 
     def _next_theme(self) -> None:
@@ -308,6 +314,12 @@ class MainWindow(QMainWindow):
         self.theme_actions[name].setChecked(True)
         self.theme_button.setText(f"Tema: {THEME_LABELS[name]}")
         self.rgb_line.sync_theme()
+        palette = QApplication.palette()
+        normal = palette.color(QPalette.ColorRole.Text)
+        selected = palette.color(QPalette.ColorRole.HighlightedText)
+        for row in range(self.navigation.count()):
+            item = self.navigation.item(row)
+            item.setIcon(section_icon(item.text(), normal, selected))
 
     def _sync_animations(self) -> None:
         enabled = self._context.settings.ui.animations
