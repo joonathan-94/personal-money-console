@@ -140,13 +140,15 @@ python -m money_console.infrastructure.seeds.base
 
 También puedes agregarlas desde la aplicación, en **Categorías > Agregar sugeridas**.
 
-Primeros pasos en la aplicación: crea una cuenta, agrega categorías y registra movimientos. Atajos principales:
+La primera vez, **Inicio** ofrece los primeros pasos: elegir la moneda, crear la primera cuenta y agregar las categorías sugeridas. Las secciones sin datos explican para qué sirven y tienen un botón para empezar.
+
+El menú agrupa las secciones en **Día a día**, **Planificación**, **Análisis** y **Configuración**. Atajos principales:
 
 | Atajo | Acción |
 |---|---|
 | `Ctrl+G` / `Ctrl+I` / `Ctrl+J` | Nuevo gasto / ingreso / ajuste |
 | `Ctrl+T` / `Ctrl+R` | Nueva transferencia / retiro de efectivo |
-| `Ctrl+0` a `Ctrl+9` | Cambiar de sección (`Ctrl+0` abre Inicio) |
+| `Ctrl+0` a `Ctrl+9` | Cambiar de sección, en el orden del menú (`Ctrl+0` abre Inicio) |
 | `F5` | Actualizar |
 | `Ctrl+Shift+T` | Cambiar al tema siguiente |
 | `Ctrl+,` | Ajustes |
@@ -215,7 +217,7 @@ En **Archivo > Exportar a CSV** e **Importar desde CSV** se intercambian movimie
 
 ### 6.7 Actualizaciones
 
-Al actualizar a una versión nueva puede haber migraciones pendientes: aplícalas con `alembic upgrade head` o con el botón **Aplicar migraciones** del diálogo de diagnóstico.
+Al actualizar a una versión nueva puede haber migraciones pendientes: aplícalas con `alembic upgrade head` o con el botón **Preparar tablas** del diálogo de diagnóstico.
 
 Si PostgreSQL no está disponible o faltan migraciones, se abrirá el diálogo de diagnóstico de conexión.
 
