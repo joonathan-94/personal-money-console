@@ -4,8 +4,9 @@ import os
 from collections.abc import Generator
 from typing import NoReturn
 
+import psycopg
 import pytest
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, event, func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -16,6 +17,7 @@ from money_console.infrastructure.database import (
     create_engine_from_url,
     create_session_factory,
 )
+from money_console.infrastructure.models import Base
 
 
 def _database_unavailable(reason: str) -> NoReturn:
@@ -23,6 +25,12 @@ def _database_unavailable(reason: str) -> NoReturn:
     if os.environ.get("CI"):
         pytest.fail(reason)
     pytest.skip(reason)
+
+
+def _do_not_wait_for_the_disk(connection: psycopg.Connection, _record: object) -> None:
+    """Only a power cut could lose something, and nobody keeps the data of a test."""
+    connection.execute("SET synchronous_commit = off")
+    connection.commit()
 
 
 @pytest.fixture(scope="session")
@@ -40,6 +48,7 @@ def integration_engine() -> Generator[Engine, None, None]:
         pytest.fail(f"Integration tests require a database ending in '_test', got '{db_name}'.")
 
     engine = create_engine_from_url(url)
+    event.listen(engine, "connect", _do_not_wait_for_the_disk)
     try:
         with engine.connect() as conn:
             current_db = conn.execute(text("SELECT current_database()")).scalar_one()
@@ -61,28 +70,27 @@ def integration_engine() -> Generator[Engine, None, None]:
         engine.dispose()
 
 
-def _truncate(session_factory: sessionmaker[Session]) -> None:
-    with session_factory() as session:
-        current_db = session.execute(text("SELECT current_database()")).scalar_one()
+def _empty(engine: Engine) -> None:
+    """Delete every row and start the ids again.
+
+    With the few rows of a test, this takes a small part of what TRUNCATE needs.
+    """
+    with engine.begin() as connection:
+        current_db = connection.scalar(text("SELECT current_database()"))
         assert str(current_db).endswith("_test")
-        session.execute(
-            text(
-                "TRUNCATE accounts, categories, tags, exchange_rates, "
-                "transfers, movements, movement_tags, budgets, savings_goals, "
-                "goal_allocations, kakeibo_reviews, audit_events "
-                "RESTART IDENTITY CASCADE"
-            )
-        )
-        session.commit()
+        for table in reversed(Base.metadata.sorted_tables):
+            connection.execute(table.delete())
+            if "id" in table.columns:
+                sequence = func.pg_get_serial_sequence(table.name, "id")
+                connection.execute(select(func.setval(sequence, 1, False)))
 
 
 @pytest.fixture
 def session_factory(integration_engine: Engine) -> Generator[sessionmaker[Session], None, None]:
     """Session factory over an empty test database."""
-    factory = create_session_factory(integration_engine)
-    _truncate(factory)
-    yield factory
-    _truncate(factory)
+    _empty(integration_engine)
+    yield create_session_factory(integration_engine)
+    _empty(integration_engine)
 
 
 @pytest.fixture

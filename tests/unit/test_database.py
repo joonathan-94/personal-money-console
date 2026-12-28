@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import socketserver
+from threading import Thread
+
 import pytest
 
 from money_console.infrastructure.database import (
@@ -41,12 +44,20 @@ def test_apply_migrations_accepts_url_encoded_password(monkeypatch, tmp_path) ->
     assert received == [url]
 
 
+class _HangUp(socketserver.BaseRequestHandler):
+    """Closes at once: Windows takes seconds to say that nobody listens on a port."""
+
+
 def test_lost_connection_becomes_an_application_error() -> None:
-    engine = create_engine_from_url("postgresql+psycopg://u:p@localhost:1/db")
-    factory = create_session_factory(engine)
-    with pytest.raises(DatabaseUnavailableError), SqlAlchemyUnitOfWork(factory) as uow:
-        uow.accounts.list_all()
-    engine.dispose()
+    with socketserver.TCPServer(("127.0.0.1", 0), _HangUp) as server:
+        Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        port = server.server_address[1]
+        engine = create_engine_from_url(f"postgresql+psycopg://u:p@127.0.0.1:{port}/db")
+        factory = create_session_factory(engine)
+        with pytest.raises(DatabaseUnavailableError), SqlAlchemyUnitOfWork(factory) as uow:
+            uow.accounts.list_all()
+        engine.dispose()
+        server.shutdown()
 
 
 @pytest.mark.parametrize(
