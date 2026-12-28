@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -137,7 +137,11 @@ class ExchangeRateRepositoryPort(Protocol):
         """Return get_effective_rate() for many dates, without those that have no rate."""
         ...
 
-    def list_all(self, *, rate_type: CurrencyUnit | None = None) -> Sequence[ExchangeRate]: ...
+    def list_all(
+        self, *, rate_type: CurrencyUnit | None = None, limit: int | None = None
+    ) -> Sequence[ExchangeRate]:
+        """Return the rates, the latest first."""
+        ...
 
 
 class MovementRepositoryPort(Protocol):
@@ -152,13 +156,20 @@ class MovementRepositoryPort(Protocol):
     def get_by_id(self, movement_id: int) -> Movement | None: ...
 
     def search(
-        self, criteria: MovementFilter, *, limit: int | None = None, offset: int = 0
-    ) -> Sequence[Movement]: ...
+        self,
+        criteria: MovementFilter,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+        total: int | None = None,
+    ) -> Sequence[Movement]:
+        """Return a page, the newest first; knowing the total makes the last ones faster."""
+        ...
 
     def count(self, criteria: MovementFilter) -> int: ...
 
-    def list_rows(self, *, include_deleted: bool = False) -> Sequence[MovementRow]:
-        """Return every movement, the oldest first."""
+    def iter_rows(self, *, include_deleted: bool = False) -> Iterator[MovementRow]:
+        """Yield every movement, the oldest first, without holding all of them."""
         ...
 
     def list_by_transfer(self, transfer_id: int) -> Sequence[Movement]:
@@ -181,10 +192,12 @@ class MovementRepositoryPort(Protocol):
         account_id: int | None = None,
         category_id: int | None = None,
         kakeibo_group: KakeiboGroup | None = None,
+        by_month: CurrencyUnit | None = None,
     ) -> Sequence[MovementTotal]:
         """Add up real income and expenses between the dates, both included.
 
         Income has no category, so filtering by category or group leaves only expenses.
+        The movements in the `by_month` currency come added by month, with its first day.
         """
         ...
 
@@ -270,16 +283,26 @@ type BackupTables = Mapping[str, Sequence[Mapping[str, Any]]]
 class BackupRepositoryPort(Protocol):
     """Access to all the data at once, as JSON values that refer to each other by UUID."""
 
-    def dump(self) -> BackupTables: ...
-
-    def validate(self, tables: BackupTables) -> None:
-        """Raise ImportValidationError when the data is incomplete or inconsistent."""
+    def freeze(self) -> None:
+        """Read from now on the data as it is at this moment, without stopping anyone."""
         ...
 
-    def lock(self, *, exclusive: bool) -> None:
-        """Keep others from writing until the transaction ends or, if exclusive, reading."""
+    def lock(self) -> None:
+        """Keep others from reading or writing until the transaction ends."""
+        ...
+
+    def last_change(self) -> str | None:
+        """Identify the last change of the data, or None when there is no data."""
+        ...
+
+    def export_rows(self) -> Iterator[tuple[str, Iterable[str]]]:
+        """Yield each table with its rows as JSON; use them before asking for the next one."""
+        ...
+
+    def parse(self, tables: BackupTables) -> BackupTables:
+        """Convert the values, or raise ImportValidationError if any is wrong or missing."""
         ...
 
     def replace_all(self, tables: BackupTables) -> None:
-        """Delete everything and store the given data."""
+        """Delete everything and store what parse() returned."""
         ...

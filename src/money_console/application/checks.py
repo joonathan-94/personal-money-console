@@ -1,10 +1,34 @@
-"""Reference checks shared by the use cases that write movements."""
+"""Checks shared by the use cases that write data.
+
+They apply to what the user enters now. What is already stored, or comes in a backup, may
+break them and must still be readable, so they do not belong to the entities.
+"""
 
 from __future__ import annotations
+
+from datetime import date, timedelta
 
 from money_console.application.errors import NotFoundError, ValidationError
 from money_console.application.ports import UnitOfWork
 from money_console.domain.account import Account
+from money_console.domain.period import business_today
+
+FIRST_DATE = date(1970, 1, 1)
+MAX_DAYS_AHEAD = 366
+MAX_TEXT_LENGTH = 500
+
+
+def check_date(day: date) -> None:
+    """Reject the years that can only be a typing mistake, such as 0026 or 2206."""
+    if not FIRST_DATE <= day <= business_today() + timedelta(days=MAX_DAYS_AHEAD):
+        raise ValidationError(
+            f"La fecha {day.day:02}-{day.month:02}-{day.year} no parece correcta. Revisa el año."
+        )
+
+
+def check_text(text: str | None) -> None:
+    if text is not None and len(text) > MAX_TEXT_LENGTH:
+        raise ValidationError(f"El texto admite hasta {MAX_TEXT_LENGTH} caracteres.")
 
 
 def require_account(uow: UnitOfWork, account_id: int, *, current_id: int | None = None) -> Account:

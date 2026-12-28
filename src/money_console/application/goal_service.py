@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from money_console.application.checks import require_account
+from money_console.application.checks import check_date, check_text, require_account
 from money_console.application.dto import AllocationDTO, GoalDTO, LinkableMovementDTO
 from money_console.application.errors import ConflictError, NotFoundError, ValidationError
 from money_console.application.goal_allocations import refresh_achievement
@@ -136,6 +136,8 @@ class GoalService:
             occurred_on = movement.occurred_on if movement else data.occurred_on
             if occurred_on is None:
                 raise ValidationError("Indica la fecha del aporte o retiro.")
+            check_date(occurred_on)
+            check_text(data.note)
             allocation = GoalAllocation(
                 goal_id=goal_id,
                 direction=data.direction,

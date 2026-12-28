@@ -61,6 +61,7 @@ class ReportService:
                 account_id=criteria.account_id,
                 category_id=criteria.category_id,
                 kakeibo_group=criteria.kakeibo_group,
+                by_month=currency,  # Only what needs a rate needs its exact date.
             )
             converter = PeriodConverter(uow)
             movements, missing = convert_movements(converter, totals, currency)

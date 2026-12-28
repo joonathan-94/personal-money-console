@@ -4,7 +4,12 @@ from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
-from money_console.application.checks import require_account, require_category
+from money_console.application.checks import (
+    check_date,
+    check_text,
+    require_account,
+    require_category,
+)
 from money_console.application.dto import TransferDTO, TransferQuote
 from money_console.application.errors import ConflictError, NotFoundError, ValidationError
 from money_console.application.goal_allocations import save_movement
@@ -37,6 +42,10 @@ class TransferInput:
     fee_amount: Decimal | None = None
     fee_category_id: int | None = None
 
+    def check(self) -> None:
+        check_date(self.occurred_on)
+        check_text(self.description)
+
 
 @dataclass(slots=True)
 class _TransferMovements:
@@ -63,6 +72,7 @@ class TransferService:
         self._uow_factory = uow_factory
 
     def create(self, data: TransferInput) -> TransferDTO:
+        data.check()
         with self._uow_factory() as uow:
             source = require_account(uow, data.from_account_id)
             destination = require_account(uow, data.to_account_id)
@@ -85,6 +95,7 @@ class TransferService:
             return self._commit(uow, transfer)
 
     def update(self, transfer_id: int, data: TransferInput) -> TransferDTO:
+        data.check()
         with self._uow_factory() as uow:
             current = self._get(uow, transfer_id)
             if current.is_deleted:

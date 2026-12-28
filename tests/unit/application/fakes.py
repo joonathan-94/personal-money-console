@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import zlib
 from collections.abc import Collection
 from copy import copy
 from dataclasses import replace
@@ -44,8 +46,8 @@ class _FakeRates(_FakeRepository):
         ]
         return max(valid, key=lambda r: (r.effective_date, r.fetched_at, r.id), default=None)
 
-    def list_all(self, *, rate_type=None):
-        return [r for r in self.rows.values() if rate_type in (None, r.rate_type)]
+    def list_all(self, *, rate_type=None, limit=None):
+        return [r for r in self.rows.values() if rate_type in (None, r.rate_type)][:limit]
 
     def get_many(self, rate_ids):
         return {i: self.rows[i] for i in rate_ids}
@@ -67,26 +69,28 @@ class _FakeMovements(_FakeRepository):
             if tag_ids:
                 self.set_tags(saved.id, tag_ids)
 
-    def list_rows(self, *, include_deleted: bool = False):
-        return [
-            MovementRow(
-                r.id,
-                r.uuid,
-                r.account_id,
-                r.kind,
-                r.direction,
-                r.amount.amount,
-                r.amount.unit,
-                r.occurred_on,
-                r.description,
-                r.category_id,
-                r.is_deleted,
-            )
-            for r in sorted(self.rows.values(), key=lambda r: (r.occurred_on, r.id))
-            if include_deleted or not r.is_deleted
-        ]
+    def iter_rows(self, *, include_deleted: bool = False):
+        return iter(
+            [
+                MovementRow(
+                    r.id,
+                    r.uuid,
+                    r.account_id,
+                    r.kind,
+                    r.direction,
+                    r.amount.amount,
+                    r.amount.unit,
+                    r.occurred_on,
+                    r.description,
+                    r.category_id,
+                    r.is_deleted,
+                )
+                for r in sorted(self.rows.values(), key=lambda r: (r.occurred_on, r.id))
+                if include_deleted or not r.is_deleted
+            ]
+        )
 
-    def search(self, criteria: MovementFilter, *, limit: int | None = None, offset: int = 0):
+    def search(self, criteria: MovementFilter, *, limit=None, offset=0, total=None):
         rows = [
             r
             for r in self.rows.values()
@@ -121,14 +125,23 @@ class _FakeMovements(_FakeRepository):
         return totals
 
     def period_totals(
-        self, start_date, end_date, *, account_id=None, category_id=None, kakeibo_group=None
+        self,
+        start_date,
+        end_date,
+        *,
+        account_id=None,
+        category_id=None,
+        kakeibo_group=None,
+        by_month=None,
     ):
         groups = {c.id: c.kakeibo_group for c in self.categories.rows.values()}
         return [
             MovementTotal(
                 kind=r.kind,
                 category_id=r.category_id,
-                occurred_on=r.occurred_on,
+                occurred_on=(
+                    r.occurred_on.replace(day=1) if r.amount.unit is by_month else r.occurred_on
+                ),
                 amount=r.amount,
                 exchange_rate_id=r.exchange_rate_id,
             )
@@ -228,15 +241,24 @@ class _FakeBackups:
         self.tables = {name: [] for name in (*names, "kakeibo_reviews")}
         self.on_replace = lambda: None
 
-    def dump(self):
-        return self.tables
+    def freeze(self) -> None:
+        return None
 
-    def validate(self, tables) -> None:
+    def lock(self) -> None:
+        return None
+
+    def last_change(self) -> str | None:
+        rows = json.dumps(self.tables, ensure_ascii=False)
+        return str(zlib.crc32(rows.encode())) if any(self.tables.values()) else None
+
+    def export_rows(self):
+        for name, rows in self.tables.items():
+            yield name, (json.dumps(row, ensure_ascii=False) for row in rows)
+
+    def parse(self, tables):
         if set(tables) != set(self.tables):
             raise ImportValidationError("Respaldo incompleto.")
-
-    def lock(self, *, exclusive: bool) -> None:
-        return None
+        return tables
 
     def replace_all(self, tables) -> None:
         self.tables = tables

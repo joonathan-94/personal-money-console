@@ -1,10 +1,24 @@
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from operator import eq, ge, le
 
-from sqlalchemy import Select, case, delete, func, insert, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Date,
+    DateTime,
+    Select,
+    case,
+    cast,
+    delete,
+    func,
+    insert,
+    null,
+    or_,
+    select,
+)
 from sqlalchemy.orm import Session
 
 from money_console.application.ports.repositories import (
@@ -24,6 +38,8 @@ from money_console.infrastructure.audit import (
 from money_console.infrastructure.models import Category as DBCategory
 from money_console.infrastructure.models import Movement as DBMovement
 from money_console.infrastructure.models import MovementTag as DBMovementTag
+
+ROWS_PER_READ = 2000
 
 
 class MovementRepository:
@@ -119,20 +135,25 @@ class MovementRepository:
         *,
         limit: int | None = None,
         offset: int = 0,
+        total: int | None = None,
     ) -> Sequence[Movement]:
-        stmt = (
-            self._apply_filter(select(DBMovement), criteria)
-            .order_by(DBMovement.occurred_on.desc(), DBMovement.id.desc())
-            .limit(limit)
-            .offset(offset)
-        )
-        return [self._to_domain(db) for db in self._session.scalars(stmt)]
+        order = (DBMovement.occurred_on.desc(), DBMovement.id.desc())
+        # Skipping a row costs as much as reading it, so start from the closest end.
+        from_the_end = limit is not None and total is not None and offset > total // 2
+        if from_the_end:
+            limit, offset = min(limit, total - offset), max(0, total - offset - limit)
+            if limit <= 0:
+                return []
+            order = (DBMovement.occurred_on.asc(), DBMovement.id.asc())
+        stmt = self._apply_filter(select(DBMovement), criteria)
+        rows = self._session.scalars(stmt.order_by(*order).limit(limit).offset(offset)).all()
+        return [self._to_domain(db) for db in (reversed(rows) if from_the_end else rows)]
 
     def count(self, criteria: MovementFilter) -> int:
         stmt = self._apply_filter(select(func.count(DBMovement.id)), criteria)
         return self._session.scalar(stmt) or 0
 
-    def list_rows(self, *, include_deleted: bool = False) -> Sequence[MovementRow]:
+    def iter_rows(self, *, include_deleted: bool = False) -> Iterator[MovementRow]:
         table = DBMovement.__table__.c
         stmt = select(
             table.id,
@@ -152,8 +173,20 @@ class MovementRepository:
         kinds = {kind.value: kind for kind in MovementKind}
         directions = {direction.value: direction for direction in MovementDirection}
         units = {unit.value: unit for unit in CurrencyUnit}
-        return [
-            MovementRow(
+        for (
+            row_id,
+            uuid,
+            account_id,
+            kind,
+            direction,
+            amount,
+            currency,
+            occurred_on,
+            description,
+            category_id,
+            is_deleted,
+        ) in self._session.execute(stmt.execution_options(yield_per=ROWS_PER_READ)):
+            yield MovementRow(
                 row_id,
                 uuid,
                 account_id,
@@ -166,20 +199,6 @@ class MovementRepository:
                 category_id,
                 is_deleted,
             )
-            for (
-                row_id,
-                uuid,
-                account_id,
-                kind,
-                direction,
-                amount,
-                currency,
-                occurred_on,
-                description,
-                category_id,
-                is_deleted,
-            ) in self._session.execute(stmt)
-        ]
 
     def list_by_transfer(self, transfer_id: int) -> Sequence[Movement]:
         stmt = (
@@ -208,7 +227,7 @@ class MovementRepository:
             .where(DBMovement.deleted_at.is_(None))
             .group_by(DBMovement.account_id)
         )
-        return {account_id: total for account_id, total in self._session.execute(stmt)}
+        return dict(self._session.execute(stmt).all())
 
     def period_totals(
         self,
@@ -218,22 +237,36 @@ class MovementRepository:
         account_id: int | None = None,
         category_id: int | None = None,
         kakeibo_group: KakeiboGroup | None = None,
+        by_month: CurrencyUnit | None = None,
     ) -> Sequence[MovementTotal]:
-        key = (
-            DBMovement.kind,
-            DBMovement.category_id,
-            DBMovement.occurred_on,
-            DBMovement.currency,
-            DBMovement.exchange_rate_id,
-        )
+        day: ColumnElement[date] = DBMovement.occurred_on
+        rate_id: ColumnElement[int | None] = DBMovement.exchange_rate_id
+        if by_month is not None:
+            is_whole = DBMovement.currency == by_month.value
+            month = func.date_trunc("month", cast(DBMovement.occurred_on, DateTime))
+            day = case((is_whole, cast(month, Date)), else_=day)
+            rate_id = case((is_whole, null()), else_=rate_id)
         stmt = (
-            select(*key, func.sum(DBMovement.amount))
+            select(
+                DBMovement.kind,
+                DBMovement.category_id,
+                day.label("total_day"),
+                DBMovement.currency,
+                rate_id.label("total_rate"),
+                func.sum(DBMovement.amount),
+            )
             .where(
                 DBMovement.kind.in_((MovementKind.INCOME.value, MovementKind.EXPENSE.value)),
                 DBMovement.deleted_at.is_(None),
                 DBMovement.occurred_on.between(start_date, end_date),
             )
-            .group_by(*key)
+            .group_by(
+                DBMovement.kind,
+                DBMovement.category_id,
+                "total_day",
+                DBMovement.currency,
+                "total_rate",
+            )
         )
         if account_id is not None:
             stmt = stmt.where(DBMovement.account_id == account_id)
@@ -249,11 +282,16 @@ class MovementRepository:
                 category_id=category_id,
                 occurred_on=occurred_on,
                 amount=Money(total, CurrencyUnit(currency)),
-                exchange_rate_id=rate_id,
+                exchange_rate_id=recorded_rate,
             )
-            for kind, category_id, occurred_on, currency, rate_id, total in self._session.execute(
-                stmt
-            )
+            for (
+                kind,
+                category_id,
+                occurred_on,
+                currency,
+                recorded_rate,
+                total,
+            ) in self._session.execute(stmt)
         ]
 
     def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
@@ -279,32 +317,29 @@ class MovementRepository:
 
     @staticmethod
     def _apply_filter[T: tuple](stmt: Select[T], criteria: MovementFilter) -> Select[T]:
-        if criteria.kakeibo_group is not None:
+        """Add only the conditions in use, so PostgreSQL can choose an index for them."""
+        kind, direction, group = criteria.kind, criteria.direction, criteria.kakeibo_group
+        comparisons = (
+            (DBMovement.account_id, eq, criteria.account_id),
+            (DBMovement.kind, eq, kind and kind.value),
+            (DBMovement.direction, eq, direction and direction.value),
+            (DBMovement.category_id, eq, criteria.category_id),
+            (DBMovement.occurred_on, ge, criteria.start_date),
+            (DBMovement.occurred_on, le, criteria.end_date),
+            (DBMovement.amount, ge, criteria.min_amount),
+            (DBMovement.amount, le, criteria.max_amount),
+        )
+        stmt = stmt.where(
+            *(compare(column, value) for column, compare, value in comparisons if value is not None)
+        )
+        if text := (criteria.search_text or "").strip():
+            stmt = stmt.where(DBMovement.description.icontains(text, autoescape=True))
+        if group is not None:
             stmt = stmt.join(DBCategory, DBMovement.category_id == DBCategory.id).where(
-                DBCategory.kakeibo_group == criteria.kakeibo_group.value
+                DBCategory.kakeibo_group == group.value
             )
         if not criteria.include_deleted:
             stmt = stmt.where(DBMovement.deleted_at.is_(None))
-        if criteria.account_id is not None:
-            stmt = stmt.where(DBMovement.account_id == criteria.account_id)
-        if criteria.kind is not None:
-            stmt = stmt.where(DBMovement.kind == criteria.kind.value)
-        if criteria.direction is not None:
-            stmt = stmt.where(DBMovement.direction == criteria.direction.value)
-        if criteria.category_id is not None:
-            stmt = stmt.where(DBMovement.category_id == criteria.category_id)
-        if criteria.start_date is not None:
-            stmt = stmt.where(DBMovement.occurred_on >= criteria.start_date)
-        if criteria.end_date is not None:
-            stmt = stmt.where(DBMovement.occurred_on <= criteria.end_date)
-        if criteria.search_text is not None and criteria.search_text.strip():
-            stmt = stmt.where(
-                DBMovement.description.icontains(criteria.search_text.strip(), autoescape=True)
-            )
-        if criteria.min_amount is not None:
-            stmt = stmt.where(DBMovement.amount >= criteria.min_amount)
-        if criteria.max_amount is not None:
-            stmt = stmt.where(DBMovement.amount <= criteria.max_amount)
         return stmt
 
     @staticmethod

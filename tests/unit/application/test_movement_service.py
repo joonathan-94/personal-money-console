@@ -172,3 +172,17 @@ def test_search_pages_and_validates_limits(services, expense) -> None:
     assert (len(page.items), page.total) == (1, 3)
     with pytest.raises(ValidationError):
         services.movements.search(limit=0)
+
+
+def test_everything_in_one_page_is_not_counted_apart(services, uow, expense, monkeypatch) -> None:
+    for _ in range(3):
+        services.movements.create(expense)
+    counted = []
+    original = uow.movements.count
+    monkeypatch.setattr(
+        uow.movements, "count", lambda criteria: counted.append(1) or original(criteria)
+    )
+    assert (services.movements.search(limit=4).total, counted) == (3, [])
+    # A full page may have more after it.
+    assert (services.movements.search(limit=3).total, counted) == (3, [1])
+    assert (services.movements.search(limit=2, offset=2).total, counted) == (3, [1, 1])

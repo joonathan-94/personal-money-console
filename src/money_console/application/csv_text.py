@@ -5,12 +5,13 @@ from __future__ import annotations
 import csv
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from io import StringIO
+from itertools import batched, chain
 from uuid import UUID
 
 from money_console.application.errors import ImportValidationError
@@ -20,6 +21,7 @@ _NUMBER = re.compile(r"-?\d+([.,]\d+)?")
 _AMBIGUOUS_NUMBER = re.compile(r"-?\d{1,3}\.\d{3}")
 _DATE_FORMATS = ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y")
 MAX_AMOUNT = Decimal(10) ** 14
+ROWS_PER_PIECE = 1000
 
 
 class CellError(ValueError):
@@ -46,12 +48,12 @@ def unescape_text(text: str) -> str:
     return text[1:] if text.startswith("'") and _FORMULA.match(text) else text
 
 
-def write_table(header: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
-    buffer = StringIO()
-    writer = csv.writer(buffer, delimiter=";")
-    writer.writerow(header)
-    writer.writerows(rows)
-    return buffer.getvalue()
+def write_table(header: Sequence[str], rows: Iterable[Sequence[str]]) -> Iterator[str]:
+    """Yield the text in pieces, so a long table is never whole in memory."""
+    for piece in batched(chain([header], rows), ROWS_PER_PIECE):
+        buffer = StringIO()
+        csv.writer(buffer, delimiter=";").writerows(piece)
+        yield buffer.getvalue()
 
 
 def join_list(values: Iterable[str]) -> str:

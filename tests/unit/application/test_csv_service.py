@@ -158,7 +158,7 @@ def test_exported_movements_are_recognized(services, data) -> None:
     services.transfers.create(
         TransferInput(data["cash"], data["card"], Decimal(500), DAY, "Pago tarjeta")
     )
-    text = services.csv.export(CsvKind.MOVEMENTS)
+    text = "".join(services.csv.export(CsvKind.MOVEMENTS))
     assert "\"'=1+1;" in text
     summary = services.csv.import_text(CsvKind.MOVEMENTS, text)
     assert (summary.new, summary.skipped, summary.errors) == (0, 3, 0)
@@ -175,7 +175,7 @@ def test_exported_texts_come_back_unchanged(services, data, uow) -> None:
                 data["cash"], MovementKind.INCOME, Decimal(1), DAY, description=description
             )
         )
-        text = services.csv.export(CsvKind.MOVEMENTS)
+        text = "".join(services.csv.export(CsvKind.MOVEMENTS))
         del uow.movements.rows[movement.id]
         assert services.csv.import_text(CsvKind.MOVEMENTS, text).new == 1
         (imported,) = uow.movements.search(MovementFilter())
@@ -211,6 +211,6 @@ def test_wrong_and_repeated_uuids(services) -> None:
 @pytest.mark.parametrize("kind", CsvKind)
 def test_an_empty_export_is_a_template(services, kind) -> None:
     required, optional = COLUMNS[kind]
-    text = services.csv.export(kind)
+    text = "".join(services.csv.export(kind))
     assert text.strip() == ";".join((*required, *optional))
     assert services.csv.preview(kind, text).new == 0

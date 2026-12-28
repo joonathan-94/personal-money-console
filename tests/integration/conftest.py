@@ -5,13 +5,17 @@ from collections.abc import Generator
 from typing import NoReturn
 
 import pytest
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from money_console.bootstrap import resolve_alembic_script_location
 from money_console.config.settings import load_settings
-from money_console.infrastructure.database import apply_migrations, create_session_factory
+from money_console.infrastructure.database import (
+    apply_migrations,
+    create_engine_from_url,
+    create_session_factory,
+)
 
 
 def _database_unavailable(reason: str) -> NoReturn:
@@ -35,7 +39,7 @@ def integration_engine() -> Generator[Engine, None, None]:
     if not db_name.endswith("_test"):
         pytest.fail(f"Integration tests require a database ending in '_test', got '{db_name}'.")
 
-    engine = create_engine(url, pool_pre_ping=True)
+    engine = create_engine_from_url(url)
     try:
         with engine.connect() as conn:
             current_db = conn.execute(text("SELECT current_database()")).scalar_one()
