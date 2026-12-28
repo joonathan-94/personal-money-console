@@ -46,6 +46,9 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 | **Revisión Kakeibo** | Instancia periódica de reflexión con plantilla fija en MVP. |
 | **Recurrente** | Ingreso, gasto o transferencia que se repite. Propone fechas; no registra dinero por sí solo. |
 | **Fecha respondida** | Fecha de un recurrente que el usuario confirmó u omitió. No vuelve a proponerse. |
+| **Plan del mes** | Ingresos esperados y ahorro deseado de un mes. Lo demás se calcula. |
+| **Gasto fijo** | Gasto que viene de un recurrente, pagado o por pagar. |
+| **Colchón** | Meses que cubre el dinero propio al gasto promedio reciente. |
 | **Tasa/indicador** | Registro histórico e inmutable de valor CLP por UF o USD, con fuente y fechas. |
 | **Etiqueta** | Clasificación transversal opcional mediante relación muchos-a-muchos con movimientos. |
 | **Período** | Mes calendario `YYYY-MM` en zona `America/Santiago`. |
@@ -422,6 +425,23 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 - Una fecha tiene como máximo una respuesta. Confirmarla crea el movimiento o la transferencia en la misma transacción.
 - Las fechas sin respuesta dejan de proponerse después de un año.
 - Editar o eliminar un recurrente no modifica movimientos ya registrados.
+
+---
+
+### 5.12 Agregado `MonthlyPlan` (0.6.0)
+
+| Campo | Tipo de dominio | Regla |
+|---|---|---|
+| `period` | `Period` | Único |
+| `expected_income` | `Money` | Mayor que cero |
+| `savings_target` | `Money` | Entre cero y `expected_income`, en la misma moneda |
+
+**Cálculos** (`domain/monthly_plan.py`, sin acceso a datos)
+- `guide_spending`: lo que quedaba al empezar el día, dividido por los días que faltan contando hoy. Redondea hacia abajo, así las partes nunca suman más de lo que hay.
+- `project_expense`: gastos fijos, más lo no fijo hasta hoy llevado al mes completo, más lo registrado con fecha futura. Antes del día 7 no estima.
+- `months_covered`: dinero propio dividido por el gasto mensual promedio. Un mes cuenta si sus registros empiezan a más tardar el día 7.
+
+El plan guarda solo lo que decide el usuario; los gastos fijos y lo gastado se leen cada vez de recurrentes y movimientos.
 
 ---
 

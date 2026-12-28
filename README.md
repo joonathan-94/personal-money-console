@@ -10,6 +10,8 @@
 
 ![Inicio: saldos, próximos pagos, evolución de seis meses, metas y presupuestos](docs/images/inicio.png)
 
+![Plan del mes: cuánto se puede gastar hoy, cuánto queda, gasto estimado y colchón](docs/images/plan-del-mes.png)
+
 | Movimientos | Reportes | Revisión Kakeibo |
 |---|---|---|
 | ![Lista de movimientos con filtros](docs/images/movimientos.png) | ![Gastos por grupo y categoría](docs/images/reportes.png) | ![Comparación mensual y reflexión](docs/images/revision-kakeibo.png) |
@@ -42,6 +44,7 @@ Todas estas áreas están disponibles:
 - **Categorías y método Kakeibo:** clasificación articulada con los cuatro grupos Kakeibo (*Survival*, *Optional*, *Culture*, *Extra*) y categorías personalizables.
 - **Presupuestos y metas de ahorro:** planificación mensual, seguimiento de límites y aportes/retiros hacia metas.
 - **Recurrentes y próximos pagos:** ingresos, gastos y transferencias semanales, mensuales o anuales que la aplicación propone en su fecha. Solo se registran al confirmarlos.
+- **Plan del mes:** ingresos esperados, ahorro y gastos fijos para saber cuánto puedes gastar hoy y esta semana, cuánto costaría el mes a este ritmo y cuántos meses cubren tus ahorros.
 - **Reportes, importación y exportación:** gráficos, comparativas e intercambio de datos en CSV, TXT y JSON.
 - **Revisión Kakeibo:** instancia periódica de reflexión sobre hábitos, decisiones y resultados del período.
 - **Manual de ayuda:** dentro de la aplicación, sin conexión, con índice y búsqueda.
@@ -183,7 +186,7 @@ python -m money_console.infrastructure.seeds.demo --database-url "postgresql+psy
 python -m money_console
 ```
 
-- Carga seis meses de datos relativos a la fecha actual: cuentas, movimientos, transferencias, tasas inventadas, presupuestos, metas, revisiones y recurrentes.
+- Carga seis meses de datos relativos a la fecha actual: cuentas, movimientos, transferencias, tasas inventadas, presupuestos, metas, revisiones, recurrentes y planes.
 - Solo funciona en bases cuyo nombre termina en `_demo` o `_dev`, y se detiene si ya hay cuentas que no son de la demostración. Repetir el comando no duplica nada.
 - Con `--extra-movements 50000` agrega movimientos para probar el rendimiento; `python scripts/measure_performance.py --database-url URL` mide las pantallas y cuenta sus consultas sin modificar datos. Con `--files` mide el respaldo y los CSV.
 
