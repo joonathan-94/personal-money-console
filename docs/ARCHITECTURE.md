@@ -228,7 +228,7 @@ personal-money-console/
 ### 9.4 Ubicaciones de archivos
 - Configuración: `%LOCALAPPDATA%\money_console\config.toml` (o equivalente de `platformdirs`).
 - Logs: `%LOCALAPPDATA%\money_console\logs\`.
-- Exportaciones y respaldos: por defecto carpeta elegida por el usuario mediante diálogo; se recuerda la última ubicación en preferencias.
+- Exportaciones y respaldos manuales: por defecto carpeta elegida por el usuario mediante diálogo; se recuerda la última ubicación en preferencias.
 
 ---
 
@@ -242,7 +242,7 @@ Flujo de arranque en `bootstrap.py` / `__main__.py`:
 4. Verificar conectividad con PostgreSQL (`SELECT 1` con timeout corto).
 5. Verificar versión de Alembic actual vs. `head`.
 6. Si falta base, credenciales o conectividad: mostrar diálogo de diagnóstico con causa clara, opción de reintentar y acceso a configuración; no cerrar abruptamente.
-7. Si hay migraciones pendientes: mostrar diálogo explicando y botón explícito para aplicarlas.
+7. Si hay migraciones pendientes: mostrar diálogo explicando y botón explícito para aplicarlas. Si la base fue actualizada por una versión más nueva de la aplicación, indicar que hay que instalarla, sin ofrecer migraciones.
 8. Construir repositorios, servicios de aplicación y ventana principal.
 9. Iniciar el bucle de eventos de Qt.
 
@@ -307,6 +307,11 @@ La aplicación no crea bases automáticamente en el MVP; sí diagnostica y guía
   2. Confirmación explícita del usuario.
   3. Exportación de seguridad automática del estado actual antes de restaurar (archivo timestamped en la carpeta `backups` de la configuración local).
   4. Aplicación en una única transacción; ante error, rollback completo.
+- **Respaldos automáticos (0.3.0):**
+  - Se revisan al abrir la aplicación y cada hora mientras está abierta. Se crea uno cuando la última copia supera el plazo elegido (un día o una semana) y los datos cambiaron desde entonces.
+  - Usan el mismo formato y un worker. Se guardan en `backups\auto\<base de datos>\` o en la carpeta elegida, siempre separados por base.
+  - Solo después de guardar la copia nueva se borran las sobrantes, y únicamente archivos con el nombre `auto_AAAA-MM-DD_HHMMSS.json`.
+  - Un fallo no interrumpe: la barra de estado muestra «Sin respaldo automático» con el motivo, y se reintenta en la siguiente revisión.
 - La restauración reemplaza el contenido de datos de la aplicación según diseño validado; no mezcla silenciosamente datos incompatibles.
 - **`pg_dump`/`pg_restore`:** se documenta como opción manual avanzada para el usuario; no se automatiza en MVP.
 - Las exportaciones JSON/CSV contienen datos financieros personales; se advierte al usuario que los resguarde adecuadamente (cifrado/PIN Post-MVP).

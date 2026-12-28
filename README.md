@@ -180,6 +180,8 @@ Al terminar, vuelve a poner tu base en `.env`.
 
 **Archivo > Restaurar respaldo** valida el archivo, pide confirmación y **reemplaza todos los datos actuales**. Antes guarda una copia de seguridad en la subcarpeta `backups` de la carpeta de configuración (en Windows, `%LOCALAPPDATA%\money_console\backups`) y muestra su ruta. Si algo falla, no cambia nada. Esas copias no se borran solas.
 
+**Respaldos automáticos:** al abrir la aplicación se crea uno al día, solo si hubo cambios, y se conservan los últimos 10. En **Archivo > Ajustes > Respaldos** puedes elegir la frecuencia, la cantidad y la carpeta; una en otro disco también te protege si falla el principal. Los más recientes aparecen en **Archivo > Restaurar respaldo**.
+
 Los archivos no están cifrados: guárdalos en un lugar seguro. Como alternativa avanzada, PostgreSQL permite copiar la base completa:
 
 ```bash
