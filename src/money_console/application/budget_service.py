@@ -120,9 +120,15 @@ class BudgetService:
         return budget
 
 
-def build_budget_period(uow: UnitOfWork, period: Period, alert_threshold: int) -> BudgetPeriodDTO:
+def build_budget_period(
+    uow: UnitOfWork,
+    period: Period,
+    alert_threshold: int,
+    categories: Mapping[int, Category] | None = None,
+) -> BudgetPeriodDTO:
     budgets = uow.budgets.list_by_period(period)
-    categories = {category.id: category for category in uow.categories.list_all()}
+    if categories is None:
+        categories = {category.id: category for category in uow.categories.list_all()}
     actuals = _calculate_actuals(uow, period, budgets, categories)
     items = [_to_dto(budget, actuals[budget.id], categories, alert_threshold) for budget in budgets]
     items.sort(key=lambda item: (item.category_name is not None, item.category_name or ""))

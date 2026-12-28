@@ -8,12 +8,12 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from money_console.application.dto import MonthTotalDTO
+from money_console.application.dto import CategoryTotalDTO, GroupTotalDTO, MonthTotalDTO
 from money_console.application.ports import DatedAmount, MovementTotal, UnitOfWork
 from money_console.domain.budget import Budget
 from money_console.domain.category import Category
 from money_console.domain.conversion_service import CurrencyConversionService
-from money_console.domain.enums import CurrencyUnit, MovementKind
+from money_console.domain.enums import CurrencyUnit, KakeiboGroup, MovementKind
 from money_console.domain.exchange_rate import ExchangeRate
 from money_console.domain.money import Money
 from money_console.domain.period import Period
@@ -163,3 +163,40 @@ def calculate_budget_actuals(
         )
         actuals[budget.id] = converter.total(covered, budget.planned_amount.unit)
     return actuals
+
+
+def total_by_group(
+    movements: Iterable[ConvertedMovements], categories: Mapping[int, Category], expense: Money
+) -> tuple[GroupTotalDTO, ...]:
+    totals = {group: Money(Decimal(0), expense.unit) for group in KakeiboGroup}
+    for movement in movements:
+        if movement.source.kind is MovementKind.EXPENSE:
+            totals[categories[movement.source.category_id].kakeibo_group] += movement.amount
+    return tuple(
+        GroupTotalDTO(group, amount, share(amount, expense)) for group, amount in totals.items()
+    )
+
+
+def total_by_category(
+    movements: Iterable[ConvertedMovements], categories: Mapping[int, Category], expense: Money
+) -> tuple[CategoryTotalDTO, ...]:
+    zero = Money(Decimal(0), expense.unit)
+    totals: defaultdict[int, Money] = defaultdict(lambda: zero)
+    for movement in movements:
+        if movement.source.kind is MovementKind.EXPENSE:
+            totals[movement.source.category_id] += movement.amount
+    ordered = sorted(totals.items(), key=lambda item: (-item[1].amount, categories[item[0]].name))
+    return tuple(
+        CategoryTotalDTO(
+            id=category_id,
+            name=categories[category_id].name,
+            kakeibo_group=categories[category_id].kakeibo_group,
+            amount=amount,
+            percent=share(amount, expense),
+        )
+        for category_id, amount in ordered
+    )
+
+
+def share(amount: Money, total: Money) -> Decimal:
+    return amount.amount * 100 / total.amount if not total.is_zero else Decimal(0)
