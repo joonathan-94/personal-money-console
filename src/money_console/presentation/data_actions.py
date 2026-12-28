@@ -278,7 +278,13 @@ class DataActions(QObject):
     def _automatic_folder(self) -> Path:
         chosen, engine = self._context.settings.backups.folder, self._context.engine
         root = Path(chosen) if chosen else self._context.paths.automatic_backup_dir
-        return database_folder(root, (engine.url.database if engine else None) or "")
+        folder = database_folder(root, (engine.url.database if engine else None) or "")
+        return folder / self._own_folder()
+
+    def _own_folder(self) -> str:
+        """Each user keeps their copies apart; the first one, where they always were."""
+        user = self._context.user
+        return "" if user is None or user.schema == "public" else user.schema
 
     def export_csv(self, kind: CsvKind) -> None:
         services = self._context.services
@@ -385,7 +391,8 @@ class DataActions(QObject):
     def _restoring(self, text: str) -> Callable[[], _RestoreOutcome]:
         services, settings = self._context.services, self._context.settings
         paths = self._context.paths
-        safety_copy = paths.backup_dir / f"seguridad_{datetime.now():%Y-%m-%d_%H%M%S}.json"
+        name = f"seguridad_{datetime.now():%Y-%m-%d_%H%M%S}.json"
+        safety_copy = paths.backup_dir / self._own_folder() / name
 
         def restore() -> _RestoreOutcome:
             restored = services.backups.restore(

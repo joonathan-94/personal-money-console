@@ -7,6 +7,7 @@ from PySide6.QtCore import QByteArray, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QHBoxLayout,
     QLabel,
     QMainWindow,
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from money_console import __version__
+from money_console.application.auth_service import AuthService
 from money_console.bootstrap import AppContext, apply_settings
 from money_console.config.settings import AppSettings, SettingsError, save_preferences
 from money_console.domain.enums import MovementKind
@@ -26,6 +28,8 @@ from money_console.presentation.budgets_page import BudgetsPage
 from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.data_actions import CSV_LABELS, DataActions
 from money_console.presentation.goals_page import GoalsPage
+from money_console.presentation.idle_monitor import IdleMonitor
+from money_console.presentation.login_dialogs import LockDialog
 from money_console.presentation.matrix_effects import Navigation, RgbLine
 from money_console.presentation.motion import motion
 from money_console.presentation.movement_dialog import MovementLookups
@@ -54,9 +58,18 @@ SIDEBAR_WIDTH = 170
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, context: AppContext, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        context: AppContext,
+        parent: QWidget | None = None,
+        *,
+        auth: AuthService | None = None,
+    ) -> None:
         super().__init__(parent)
         self._context = context
+        self._auth = auth
+        self._locked = False
+        self.signed_out = False
         self.runner = TaskRunner(self)
         self.setWindowTitle("Personal Money Console")
         self.resize(1100, 700)
@@ -111,9 +124,49 @@ class MainWindow(QMainWindow):
         self._backup_timer.timeout.connect(self.data_actions.back_up_if_due)
         self._backup_timer.start(BACKUP_CHECK_MS)
         self._build_menu()
+        self.idle_monitor = IdleMonitor(self)
+        self.idle_monitor.idle.connect(self.lock)
+        if auth is not None:
+            self.statusBar().addWidget(QLabel(f"Usuario: {context.user.username}", self))
+            self._sync_lock()
         self._sync_theme()
         self._sync_animations()
         self.data_actions.back_up_if_due()
+
+    def lock(self) -> None:
+        """Hide everything until the password is typed again, keeping what was being written."""
+        if self._auth is None or self._locked:
+            return
+        self._locked = True
+        while popup := QApplication.activePopupWidget():
+            popup.close()
+        # Transparent rather than hidden: hiding a dialog that is waiting would close it.
+        covered = [w for w in QApplication.topLevelWidgets() if w.isVisible()]
+        for widget in covered:
+            widget.setWindowOpacity(0.0)
+        dialog = LockDialog(self._auth, self.runner, self._context.user.username)
+        unlocked = dialog.exec() == QDialog.DialogCode.Accepted
+        dialog.deleteLater()
+        self._locked = False
+        if not unlocked:
+            self.sign_out()
+            return
+        for widget in covered:
+            widget.setWindowOpacity(1.0)
+        self.idle_monitor.restart()
+
+    def sign_out(self) -> None:
+        self.signed_out = True
+        self.idle_monitor.set_minutes(0)
+        for widget in QApplication.topLevelWidgets():
+            if widget is not self and isinstance(widget, QDialog):
+                widget.close()
+        self.close()
+        QApplication.instance().quit()
+
+    def _sync_lock(self) -> None:
+        if self._auth is not None:
+            self.idle_monitor.set_minutes(self._context.settings.security.lock_minutes)
 
     def _create_pages(self) -> None:
         context, runner = self._context, self.runner
@@ -173,6 +226,9 @@ class MainWindow(QMainWindow):
         file_menu.addSeparator()
         self._add_action(file_menu, "Ajustes…", "Ctrl+,", self.open_settings)
         file_menu.addSeparator()
+        if self._auth is not None:
+            self._add_action(file_menu, "Bloquear", "Ctrl+L", self.lock)
+            self._add_action(file_menu, "Cerrar sesión", None, self.sign_out)
         self._add_action(file_menu, "Salir", "Ctrl+Q", self.close)
 
         register_menu = self.menuBar().addMenu("Registrar")
@@ -308,6 +364,7 @@ class MainWindow(QMainWindow):
     def _apply_settings(self, settings: AppSettings) -> None:
         apply_settings(self._context, settings)
         self._sync_animations()
+        self._sync_lock()
         self._notify("Ajustes guardados")
         self._reload_page()
         self.data_actions.back_up_if_due()

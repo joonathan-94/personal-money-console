@@ -10,12 +10,23 @@ from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
-from money_console.bootstrap import AppContext, bootstrap
+from money_console.application.auth_service import AuthService
+from money_console.application.errors import ApplicationError
+from money_console.bootstrap import (
+    AppContext,
+    bootstrap,
+    open_session,
+    resolve_alembic_script_location,
+)
 from money_console.config.settings import SettingsError
+from money_console.domain.user import User
+from money_console.infrastructure.user_store import SqlUserStore
 from money_console.presentation.diagnostic_dialog import DiagnosticDialog
 from money_console.presentation.errors import error_message
+from money_console.presentation.login_dialogs import LoginDialog, RecoveryCodeDialog, SetupDialog
 from money_console.presentation.main_window import MainWindow
 from money_console.presentation.motion import motion
+from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import ThemeName, apply_theme
 
 logger = logging.getLogger(__name__)
@@ -58,6 +69,51 @@ def _is_ready(context: AppContext) -> bool:
     return context.diagnostics.available and not context.diagnostics.pending_migrations
 
 
+def _sign_in(auth: AuthService) -> User | None:
+    """Return who may enter, or None when the person leaves."""
+    runner = TaskRunner()
+    if auth.needs_setup():
+        setup = SetupDialog(auth, runner)
+        if setup.exec() != QDialog.DialogCode.Accepted:
+            return None
+        user, code = setup.outcome
+        RecoveryCodeDialog(code).exec()
+        return user
+    login = LoginDialog(auth, runner)
+    return login.outcome if login.exec() == QDialog.DialogCode.Accepted else None
+
+
+def _run_sessions(app: QApplication, current: AppContext) -> int:
+    """Open the main window of whoever signs in, again after each sign out."""
+    if current.engine is None:
+        window = MainWindow(current)
+        window.show()
+        return app.exec()
+    auth = AuthService(
+        SqlUserStore(current.engine, script_location=resolve_alembic_script_location())
+    )
+    while True:
+        try:
+            user = _sign_in(auth)
+        except ApplicationError as exc:
+            QMessageBox.critical(None, "No se pudo iniciar sesión", error_message(exc))
+            return 1
+        if user is None:
+            return 0
+        session = open_session(current, user)
+        try:
+            window = MainWindow(session, auth=auth)
+            window.show()
+            code = app.exec()
+            current.settings = session.settings  # What was saved while it was open.
+            signed_out = window.signed_out
+            window.deleteLater()
+        finally:
+            _dispose_engine(session)
+        if not signed_out:
+            return code
+
+
 def run_app(
     *,
     bootstrap_fn: Callable[[], AppContext] = bootstrap,
@@ -80,8 +136,6 @@ def run_app(
         return 1
 
     try:
-        window = MainWindow(current)
-        window.show()
-        return app.exec()
+        return _run_sessions(app, current)
     finally:
         _dispose_engine(current)
