@@ -10,9 +10,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from money_console.application import AppServices
 from money_console.config.paths import AppPaths, ensure_app_directories, get_app_paths
-from money_console.config.settings import AppSettings, load_settings
+from money_console.config.settings import AppSettings, load_settings, load_user_settings
 from money_console.domain.user import User
 from money_console.infrastructure.database import (
+    FIRST_SCHEMA,
     DatabaseDiagnostics,
     check_database_diagnostics,
     create_engine_from_url,
@@ -56,11 +57,22 @@ def open_session(context: AppContext, user: User) -> AppContext:
     url = context.engine.url.render_as_string(hide_password=False)
     engine = create_engine_from_url(url, schema=user.schema)
     session_factory = create_session_factory(engine)
+    paths, settings = context.paths, context.settings
+    if user.schema != FIRST_SCHEMA:
+        # The first user keeps the preferences of before there were users.
+        paths = replace(
+            paths,
+            config_file=paths.config_dir / "users" / f"{user.schema}.toml",
+            system_config_file=paths.config_file,
+        )
+        settings = load_user_settings(settings, paths.config_file)
     return replace(
         context,
+        paths=paths,
+        settings=settings,
         engine=engine,
         session_factory=session_factory,
-        services=build_services(session_factory, context.settings),
+        services=build_services(session_factory, settings),
         user=user,
     )
 

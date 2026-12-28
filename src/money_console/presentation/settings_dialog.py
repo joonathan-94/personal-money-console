@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 from money_console.bootstrap import AppContext
 from money_console.config.settings import save_preferences
 from money_console.domain.enums import CurrencyUnit, MovementKind
+from money_console.domain.user import Role
 from money_console.presentation.formatting import CURRENCY_LABELS, InputError
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.task_runner import TaskRunner
@@ -103,6 +104,10 @@ class SettingsDialog(FormDialog):
         general.addRow("Avisar en presupuestos desde:", self.threshold_spin)
         general.addRow("Animaciones:", self.animations_check)
         general.addRow("Bloquear sin uso tras:", self.lock_spin)
+        # The rules of locking and the connection to the rate service are of the system.
+        user = context.user
+        self._can_edit_system = user is None or user.role is Role.ADMIN
+        general.setRowVisible(self.lock_spin, self._can_edit_system)
         backups = self._add_tab("Respaldos")
         backups.addRow("Respaldo automático:", self.frequency_box)
         backups.addRow("Copias que se conservan:", self.keep_spin)
@@ -113,6 +118,7 @@ class SettingsDialog(FormDialog):
         rates.addRow("Tasas en línea:", self.external_check)
         rates.addRow("Servicio de tasas:", self.url_edit)
         rates.addRow("Tiempo máximo de espera:", self.timeout_spin)
+        self.tabs.setTabVisible(self.tabs.count() - 1, self._can_edit_system)
 
         self.external_check.toggled.connect(self._sync_network_fields)
         self._sync_network_fields(self.external_check.isChecked())
@@ -167,5 +173,9 @@ class SettingsDialog(FormDialog):
                 "default_category_id": self.category_box.value(),
             },
         }
-        config_file, settings = self._context.paths.config_file, self._context.settings
-        return lambda: save_preferences(config_file, settings, changes)
+        if not self._can_edit_system:
+            del changes["network"], changes["security"]
+        paths, settings = self._context.paths, self._context.settings
+        return lambda: save_preferences(
+            paths.config_file, settings, changes, system_file=paths.system_config_file
+        )
