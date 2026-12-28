@@ -146,10 +146,7 @@ def _dotenv_overrides(env_files: tuple[Path, ...]) -> dict[str, Any]:
     for env_file in env_files:
         if not env_file.is_file():
             continue
-        loaded = dotenv_values(env_file)
-        for key, value in loaded.items():
-            if value is not None:
-                values[key] = value
+        values |= {k: v for k, v in dotenv_values(env_file).items() if v is not None}
     return _env_overrides(values)
 
 

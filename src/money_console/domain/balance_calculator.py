@@ -46,8 +46,8 @@ class BalanceCalculator:
             raise ValueError(
                 f"Cannot total movements in different currencies: {', '.join(sorted(units))}."
             )
-        total_income = Decimal("0")
-        total_expense = Decimal("0")
+        total_income = Decimal(0)
+        total_expense = Decimal(0)
         for mov in movements:
             if mov.counts_as_real_income:
                 total_income += mov.amount.amount
