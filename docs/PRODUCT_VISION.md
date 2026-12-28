@@ -45,7 +45,7 @@ El producto está orientado inicialmente a un usuario individual que:
 - Trabaja principalmente con pesos chilenos (CLP) y requiere conversiones o referencias con USD y UF.
 - Desea una herramienta configurable desde ajustes antes de tocar código, rápida y escalable conforme crece el historial.
 
-No se contempla en esta etapa un sistema multiusuario, plataforma en la nube, servicio comercial, contabilidad empresarial ni asesoría financiera o de inversión.
+Desde la versión 0.4.0, varias personas pueden usar la aplicación en el mismo equipo, cada una con sus finanzas. No se contempla en esta etapa una plataforma en la nube, servicio comercial, contabilidad empresarial ni asesoría financiera o de inversión.
 
 ---
 

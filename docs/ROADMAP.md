@@ -362,7 +362,7 @@ Demostrables en GitHub, sin esperar al final:
 |---|---|---|
 | 0.2.0 | Temas, gráficos con Qt y optimización de consultas | Publicada |
 | 0.3.0 | Respaldos automáticos e instalador para Windows | Publicada |
-| 0.4.0 | Usuarios con finanzas separadas, roles e inicio de sesión | Pendiente |
+| 0.4.0 | Usuarios con finanzas separadas, roles e inicio de sesión | En desarrollo |
 | 0.5.0 | Nuevo diseño, animaciones, primeros pasos guiados y manual de ayuda integrado | Pendiente |
 | 0.6.0 | Movimientos recurrentes, plan del mes, tarjetas con corte y pago, sugerencias | Pendiente |
 | 1.0.0 | Prueba con 500.000 movimientos y ajustes finales | Pendiente |

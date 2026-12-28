@@ -416,6 +416,17 @@ Estas restricciones garantizan a lo más una pierna de salida, una de entrada y 
 
 ---
 
+### Usuarios (desde la versión 0.4.0)
+
+Las tablas anteriores existen una vez por usuario, cada vez en su propio esquema (`public` para el primer administrador, `user_N` para los demás). El esquema `app_system` tiene sus migraciones en `alembic/system`:
+
+| Tabla | Contenido |
+|---|---|
+| `users` | Nombre (único sin distinguir mayúsculas), rol `ADMIN`/`USER`, esquema, hash de contraseña y de recuperación, estado, intentos fallidos y espera |
+| `access_events` | Usuario, evento (ingreso, fallo, recuperación, creación) y fecha |
+
+---
+
 ## 7. Integridad clave y reglas de aplicación vs. base
 
 Se aplica defensa en profundidad: la base impone `PK`, `FK`, `UNIQUE`, `CHECK` y unicidad parcial; la aplicación/dominio impone reglas cruzadas que no conviene resolver con triggers en MVP.
