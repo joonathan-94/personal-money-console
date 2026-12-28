@@ -50,6 +50,10 @@ class BackupSettings(BaseModel):
     folder: str | None = None
 
 
+class SecuritySettings(BaseModel):
+    lock_minutes: int = Field(default=15, ge=0, le=240)  # 0: never lock.
+
+
 class UiSettings(BaseModel):
     theme: Literal["system", "light", "dark", "matrix"] = "system"
     animations: bool = True
@@ -66,6 +70,7 @@ class AppSettings(BaseSettings):
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
     budgets: BudgetSettings = Field(default_factory=BudgetSettings)
     backups: BackupSettings = Field(default_factory=BackupSettings)
+    security: SecuritySettings = Field(default_factory=SecuritySettings)
     ui: UiSettings = Field(default_factory=UiSettings)
     database_url: str | None = None
     test_database_url: str | None = None

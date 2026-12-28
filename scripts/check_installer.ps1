@@ -75,13 +75,15 @@ try {
     [void]$process.CloseMainWindow()
     Assert ($process.WaitForExit(15000)) 'it closes'
 
-    $process = Open-Application $DatabaseUrl $Name
+    # The database has no users yet, so the program asks to create the administrator.
+    $SignIn = 'Crear el administrador*'
+    $process = Open-Application $DatabaseUrl $SignIn
     $old = Join-Path $Folder '_internal\from_an_old_version.txt'
     Set-Content $old 'x'
     Install 'the update while the program is open'
     Assert ($process.WaitForExit(15000)) 'the update closed the program'
     Assert ((Test-Path $Exe) -and -not (Test-Path $old)) 'the update replaced the old files'
-    $process = Open-Application $DatabaseUrl $Name
+    $process = Open-Application $DatabaseUrl $SignIn
     [void]$process.CloseMainWindow()
     Assert ($process.WaitForExit(15000)) 'it closes'
 

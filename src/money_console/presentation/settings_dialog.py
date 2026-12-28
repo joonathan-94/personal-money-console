@@ -53,6 +53,11 @@ class SettingsDialog(FormDialog):
         self.threshold_spin.setRange(1, 100)
         self.threshold_spin.setSuffix(" % de uso")
         self.threshold_spin.setValue(settings.budgets.alert_threshold_percent)
+        self.lock_spin = QSpinBox(self)
+        self.lock_spin.setRange(0, 240)
+        self.lock_spin.setSuffix(" minutos")
+        self.lock_spin.setSpecialValueText("Nunca")
+        self.lock_spin.setValue(settings.security.lock_minutes)
         self.animations_check = QCheckBox("Mostrar animaciones", self)
         self.animations_check.setChecked(settings.ui.animations)
         self.external_check = QCheckBox("Permitir consultar tasas por Internet", self)
@@ -97,6 +102,7 @@ class SettingsDialog(FormDialog):
         general.addRow("Categoría para gastos:", self.category_box)
         general.addRow("Avisar en presupuestos desde:", self.threshold_spin)
         general.addRow("Animaciones:", self.animations_check)
+        general.addRow("Bloquear sin uso tras:", self.lock_spin)
         backups = self._add_tab("Respaldos")
         backups.addRow("Respaldo automático:", self.frequency_box)
         backups.addRow("Copias que se conservan:", self.keep_spin)
@@ -154,6 +160,7 @@ class SettingsDialog(FormDialog):
                 "folder": None if folder == self._default_folder else folder,
             },
             "budgets": {"alert_threshold_percent": self.threshold_spin.value()},
+            "security": {"lock_minutes": self.lock_spin.value()},
             "ui": {
                 "animations": self.animations_check.isChecked(),
                 "default_account_id": self.account_box.value(),
