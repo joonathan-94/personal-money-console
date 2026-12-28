@@ -70,7 +70,7 @@ def test_export_csv(window, context, account, choose, settle, tmp_path) -> None:
 
 
 def test_import_csv(window, context, choose, settle, open_form, tmp_path) -> None:
-    window.navigation.setCurrentRow(3)
+    window.open_section("Categorías")
     settle()
     path = tmp_path / "categorias.csv"
     path.write_text("nombre;grupo\nCafé;Opcional\n", encoding="cp1252")
@@ -81,7 +81,7 @@ def test_import_csv(window, context, choose, settle, open_form, tmp_path) -> Non
     assert context.services.categories.list_all() == ()
     dialog.submit()
     settle()
-    page = window.pages[3]
+    page = window.stack.currentWidget()
     assert isinstance(page, CategoriesPage)
     assert [category.name for category in page.table.records] == ["Café"]
 

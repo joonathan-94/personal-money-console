@@ -164,7 +164,8 @@ class RatesPage(Page):
             self.current_label.setText(f"Vigente hoy: {rates}")
         else:
             self.current_label.setText(
-                "Aún no hay tasas vigentes. Ingresa una manualmente o consúltala en línea."
+                "Aún no hay tasas. Solo las necesitas si usas dólares o UF: ingresa el valor "
+                "del día o consúltalo en línea."
             )
 
     def _convert(self) -> None:

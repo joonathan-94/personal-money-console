@@ -164,6 +164,7 @@ class ReviewPage(MonthlyPage):
                 Column("Fecha", lambda r: format_date(r.reviewed_on)),
             ),
             stretch=0,
+            empty_text="Aquí quedarán las revisiones que escribas.",
             parent=self,
         )
 

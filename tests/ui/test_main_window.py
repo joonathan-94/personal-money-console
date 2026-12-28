@@ -27,6 +27,10 @@ def _account(context, name="Efectivo", currency=CurrencyUnit.CLP):
     )
 
 
+def _page(window, title):
+    return next(page for page in window.pages if page.title == title)
+
+
 def _expense(context):
     category = context.services.categories.create("Ocio", KakeiboGroup.OPTIONAL)
     return context.services.movements.create(
@@ -49,8 +53,8 @@ def test_every_section_loads(window, settle) -> None:
 
 
 def test_credit_account_debt_is_stored_as_negative(window, context, open_form, settle) -> None:
-    window.navigation.setCurrentRow(2)
-    window.pages[2].new_button.click()
+    window.open_section("Cuentas")
+    _page(window, "Cuentas").new_button.click()
     form = open_form()
     form.submit()
     settle()
@@ -64,10 +68,10 @@ def test_credit_account_debt_is_stored_as_negative(window, context, open_form, s
     form.submit()
     settle()
     assert str(context.services.accounts.list_all()[0].balance) == "-$85.000"
-    assert len(window.pages[2].table.records) == 1
+    assert len(_page(window, "Cuentas").table.records) == 1
 
-    window.pages[2].table.selectRow(0)
-    window.pages[2].edit_button.click()
+    _page(window, "Cuentas").table.selectRow(0)
+    _page(window, "Cuentas").edit_button.click()
     form = open_form()
     assert form.balance_edit.text() == "85.000"
     form.submit()
@@ -77,8 +81,8 @@ def test_credit_account_debt_is_stored_as_negative(window, context, open_form, s
 
 def test_deactivating_asks_first(window, context, settle, monkeypatch) -> None:
     context.services.tags.create("viaje")
-    page = window.pages[4]
-    window.navigation.setCurrentRow(4)
+    page = _page(window, "Etiquetas")
+    window.open_section("Etiquetas")
     settle()
     page.table.selectRow(0)
     monkeypatch.setattr(pages, "confirm", lambda *_: False)
@@ -124,12 +128,12 @@ def test_quick_expense(window, context, open_form, settle) -> None:
 
 def test_register_without_accounts_explains_what_is_missing(window, settle, monkeypatch) -> None:
     messages: list[str] = []
-    monkeypatch.setattr(
-        movements_page.QMessageBox, "information", lambda *args: messages.append(args[2])
-    )
+    monkeypatch.setattr(movements_page, "confirm", lambda *args: messages.append(args[2]) or True)
     window.register(MovementKind.INCOME)
     settle()
     assert "cuenta" in messages[0]
+    # The answer takes to the section where it can be added.
+    assert window.stack.currentWidget().title == "Cuentas"
 
 
 def test_edit_adjustment_keeps_its_direction(window, context, open_form, settle) -> None:
@@ -225,8 +229,8 @@ def test_fetched_rate_is_saved_only_when_confirmed(
     provider = FakeRateProvider({(CurrencyUnit.USD, date.today()): Decimal("950.5")})
     uow_factory = context.services.rates._uow_factory
     context.services = AppServices.build(uow_factory, provider)
-    page = window.pages[5]
-    window.navigation.setCurrentRow(5)
+    page = _page(window, "Tasas")
+    window.open_section("Tasas")
     settle()
     for accepted in (False, True):
         monkeypatch.setattr(rates_page, "confirm", lambda *_, answer=accepted: answer)
@@ -243,8 +247,8 @@ def test_fetched_rate_is_saved_only_when_confirmed(
 
 
 def test_failed_query_offers_manual_entry(window, context, open_form, settle) -> None:
-    window.navigation.setCurrentRow(5)
-    window.pages[5].fetch_button.click()
+    window.open_section("Tasas")
+    _page(window, "Tasas").fetch_button.click()
     form = open_form()
     form.type_box.set_value(CurrencyUnit.UF)
     form.submit()

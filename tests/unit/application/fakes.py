@@ -93,6 +93,7 @@ class _FakeMovements(_FakeRepository):
             if (criteria.include_deleted or not r.is_deleted)
             and criteria.account_id in (None, r.account_id)
             and criteria.direction in (None, r.direction)
+            and criteria.kind in (None, r.kind)
         ]
         return rows[offset:][:limit]
 

@@ -16,6 +16,7 @@ from money_console.application.ports import RateProvider, UnitOfWorkFactory
 from money_console.application.rate_service import RateService
 from money_console.application.report_service import ReportService
 from money_console.application.review_service import ReviewInput, ReviewService
+from money_console.application.start_service import StartService
 from money_console.application.tag_service import TagService
 from money_console.application.transfer_service import TransferInput, TransferService
 
@@ -37,6 +38,7 @@ class AppServices:
     reports: ReportService
     csv: CsvService
     backups: BackupService
+    start: StartService
 
     @classmethod
     def build(
@@ -56,6 +58,7 @@ class AppServices:
             reports=ReportService(uow_factory),
             csv=CsvService(uow_factory),
             backups=BackupService(uow_factory),
+            start=StartService(uow_factory),
         )
 
 
@@ -78,6 +81,7 @@ __all__ = [
     "ReportService",
     "ReviewInput",
     "ReviewService",
+    "StartService",
     "TagService",
     "TransferInput",
     "TransferService",

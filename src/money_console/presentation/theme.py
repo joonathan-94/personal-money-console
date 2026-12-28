@@ -231,6 +231,14 @@ QPushButton {{
 QPushButton:hover {{ background: {look.hover}; border-color: {look.accent}; }}
 QPushButton:pressed {{ background: {look.selected}; border-color: {look.accent_alt}; }}
 QPushButton:focus, QPushButton:default {{ border-color: {look.accent}; }}
+QPushButton[primary="true"] {{
+    background: {look.accent}; color: {look.window}; border-color: {look.accent};
+    font-weight: 600;
+}}
+QPushButton[primary="true"]:hover {{
+    background: {look.heading}; color: {look.window}; border-color: {look.heading};
+}}
+QPushButton[primary="true"]:focus {{ border-color: {look.accent_alt}; }}
 QPushButton:disabled {{ color: {look.faint}; border-color: {look.alternate}; }}
 QLineEdit, QPlainTextEdit, QTextBrowser, QComboBox, QDateEdit {{
     background: {look.field}; border: 1px solid {look.border}; border-radius: {r}px;

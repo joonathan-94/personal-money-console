@@ -33,6 +33,7 @@ from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import Heading, Tone
 from money_console.presentation.widgets import (
     Column,
+    EmptyState,
     FormDialog,
     RecordTable,
     confirm,
@@ -45,6 +46,7 @@ class Page(QWidget):
 
     title = ""
     notified = Signal(str)
+    section_requested = Signal(str)
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(parent)
@@ -149,14 +151,13 @@ class CatalogPage[T: (AccountDTO, CategoryDTO, TagDTO)](Page):
         self.toolbar.addWidget(self.inactive_check)
         self.page_layout.addLayout(self.toolbar)
 
-        self.empty_label = QLabel(self.empty_text, self)
-        self.empty_label.setWordWrap(True)
-        self.empty_label.hide()
-        self.page_layout.addWidget(self.empty_label)
         self.table: RecordTable[T] = RecordTable(
             self.columns, stretch=0, is_muted=lambda record: not record.is_active, parent=self
         )
         self.page_layout.addWidget(self.table)
+        self.empty_state = EmptyState(self.empty_text, self, *self.empty_actions())
+        self.empty_state.hide()
+        self.page_layout.addWidget(self.empty_state, 1)
 
         self.new_button.clicked.connect(lambda: self.open_editor(None))
         self.edit_button.clicked.connect(self._edit_selected)
@@ -173,6 +174,9 @@ class CatalogPage[T: (AccountDTO, CategoryDTO, TagDTO)](Page):
     def create_editor(self, record: T | None) -> FormDialog:
         raise NotImplementedError
 
+    def empty_actions(self) -> tuple[tuple[str, Callable[[], object]], ...]:
+        return ((self.new_text, lambda: self.open_editor(None)),)
+
     def reload(self) -> None:
         service, active_only = self.service, not self.inactive_check.isChecked()
         self.load(lambda: service.list_all(active_only=active_only), self._show_records)
@@ -182,7 +186,8 @@ class CatalogPage[T: (AccountDTO, CategoryDTO, TagDTO)](Page):
 
     def _show_records(self, records: Sequence[T]) -> None:
         self.table.set_records(records)
-        self.empty_label.setVisible(not records)
+        self.table.setVisible(bool(records))
+        self.empty_state.setVisible(not records)
 
     def _sync_buttons(self) -> None:
         record = self.table.selected()
@@ -224,7 +229,10 @@ def _state(record: AccountDTO | CategoryDTO | TagDTO) -> str:
 class AccountsPage(CatalogPage[AccountDTO]):
     title = "Cuentas"
     new_text = "Nueva cuenta"
-    empty_text = "Aún no hay cuentas. Crea la primera para empezar a registrar movimientos."
+    empty_text = (
+        "Una cuenta es cualquier lugar donde tienes o debes dinero: tu cuenta del banco, "
+        "la billetera o una tarjeta. Crea la primera para empezar a registrar movimientos."
+    )
     columns = (
         Column("Nombre", lambda a: a.name),
         Column("Tipo", lambda a: ACCOUNT_TYPE_LABELS[a.account_type]),
@@ -252,8 +260,8 @@ class CategoriesPage(CatalogPage[CategoryDTO]):
     title = "Categorías"
     new_text = "Nueva categoría"
     empty_text = (
-        "Aún no hay categorías. Puedes crear las tuyas o empezar con las sugeridas "
-        "para los cuatro grupos Kakeibo."
+        "Las categorías dicen en qué gastas y pertenecen a uno de los cuatro grupos Kakeibo. "
+        "Empieza con las sugeridas o crea las tuyas."
     )
     columns = (
         Column("Nombre", lambda c: c.name),
@@ -270,6 +278,9 @@ class CategoriesPage(CatalogPage[CategoryDTO]):
     @property
     def service(self) -> Any:
         return self.services.categories
+
+    def empty_actions(self) -> tuple[tuple[str, Callable[[], object]], ...]:
+        return (("Agregar sugeridas", self._apply_seed), *super().empty_actions())
 
     def create_editor(self, record: CategoryDTO | None) -> FormDialog:
         return CategoryDialog(self.service, self._runner, self, record)
@@ -296,7 +307,10 @@ class CategoriesPage(CatalogPage[CategoryDTO]):
 class TagsPage(CatalogPage[TagDTO]):
     title = "Etiquetas"
     new_text = "Nueva etiqueta"
-    empty_text = "Aún no hay etiquetas. Son opcionales y sirven para agrupar movimientos."
+    empty_text = (
+        "Las etiquetas son opcionales. Sirven para reunir movimientos de distintas "
+        "categorías, como los de un viaje o un proyecto."
+    )
     columns = (Column("Nombre", lambda t: t.name), Column("Estado", _state))
 
     @property

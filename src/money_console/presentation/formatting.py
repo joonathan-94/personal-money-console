@@ -8,6 +8,7 @@ from datetime import date
 from decimal import ROUND_DOWN, Decimal
 
 from money_console.application.labels import ACCOUNT_TYPE_LABELS as ACCOUNT_TYPE_LABELS
+from money_console.application.labels import KAKEIBO_GROUP_HINTS as KAKEIBO_GROUP_HINTS
 from money_console.application.labels import KAKEIBO_GROUP_LABELS as KAKEIBO_GROUP_LABELS
 from money_console.application.labels import MOVEMENT_KIND_LABELS as MOVEMENT_KIND_LABELS
 from money_console.domain.enums import AccountNature, MovementDirection
@@ -15,8 +16,8 @@ from money_console.domain.money import CurrencyUnit, Money
 from money_console.domain.period import Period
 
 ACCOUNT_NATURE_LABELS = {
-    AccountNature.ASSET: "Activo (dinero que tienes)",
-    AccountNature.LIABILITY: "Pasivo (dinero que debes)",
+    AccountNature.ASSET: "Dinero que tienes",
+    AccountNature.LIABILITY: "Dinero que debes",
 }
 CURRENCY_LABELS = {
     CurrencyUnit.CLP: "CLP (pesos)",

@@ -13,6 +13,7 @@ from money_console.domain.enums import BudgetAlert, CurrencyUnit, KakeiboGroup
 from money_console.domain.period import Period
 from money_console.presentation.formatting import (
     CURRENCY_LABELS,
+    KAKEIBO_GROUP_HINTS,
     KAKEIBO_GROUP_LABELS,
     format_percent,
     format_period,
@@ -24,7 +25,9 @@ from money_console.presentation.widgets import (
     AmountEdit,
     ChoiceBox,
     Column,
+    EmptyState,
     FormDialog,
+    Note,
     RecordTable,
     confirm,
 )
@@ -78,6 +81,10 @@ class BudgetDialog(FormDialog):
         self.form.addRow("Mes:", QLabel(format_period(period), self))
         if budget is None:
             self.form.addRow("Para:", self.scope_box)
+            self.hint_label = Note(parent=self)
+            self.form.addRow("", self.hint_label)
+            self.scope_box.currentIndexChanged.connect(self._explain_scope)
+            self._explain_scope()
         else:
             self.scope_box.hide()
             self.form.addRow("Para:", QLabel(budget_name(budget), self))
@@ -85,6 +92,11 @@ class BudgetDialog(FormDialog):
             self.currency_box.set_value(budget.planned.unit)
         self.form.addRow("Monto planificado:", self.amount_edit)
         self.form.addRow("Moneda:", self.currency_box)
+
+    def _explain_scope(self) -> None:
+        self.hint_label.setText(
+            KAKEIBO_GROUP_HINTS.get(self.scope_box.value(), "Solo los gastos de esta categoría.")
+        )
 
     def build_operation(self) -> Callable[[], Any]:
         amount, currency = self.amount_edit.value(), self.currency_box.value()
@@ -142,6 +154,14 @@ class BudgetsPage(MonthlyPage):
             parent=self,
         )
         self.page_layout.addWidget(self.table)
+        self.empty_state = EmptyState(
+            "Un presupuesto es lo que decides gastar en el mes. Ponlo a un grupo Kakeibo o a "
+            "una categoría y la aplicación te avisará cuando te acerques al límite.",
+            self,
+            ("Nuevo presupuesto", self._create),
+        )
+        self.empty_state.hide()
+        self.page_layout.addWidget(self.empty_state, 1)
 
         self.new_button.clicked.connect(self._create)
         self.edit_button.clicked.connect(self._edit_selected)
@@ -164,16 +184,14 @@ class BudgetsPage(MonthlyPage):
     def _show_view(self, view: BudgetPeriodDTO) -> None:
         self._view = view
         self.table.set_records(view.budgets)
+        self.table.setVisible(bool(view.budgets))
+        self.empty_state.setVisible(not view.budgets)
         self.summary_label.setText(self._summarize(view))
+        self.summary_label.setVisible(bool(view.budgets))
         self._sync_buttons()
 
     @staticmethod
     def _summarize(view: BudgetPeriodDTO) -> str:
-        if not view.budgets:
-            return (
-                "No hay presupuestos este mes. Crea uno para un grupo Kakeibo o una categoría "
-                "y compáralo con tus gastos."
-            )
         alerts = Counter(budget.alert for budget in view.budgets)
         parts = [
             f"{ALERT_LABELS[alert]}: {alerts[alert]}"

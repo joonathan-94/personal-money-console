@@ -31,10 +31,20 @@ class AccountInput:
         if self.nature is not None:
             return self.nature
         if self.account_type is AccountType.OTHER:
-            raise AccountValidationError("Indica si la cuenta es de activo o de pasivo.")
+            raise AccountValidationError("Indica si es dinero que tienes o dinero que debes.")
         if self.account_type is AccountType.CREDIT:
             return AccountNature.LIABILITY
         return AccountNature.ASSET
+
+    def to_entity(self) -> Account:
+        return Account(
+            name=self.name,
+            account_type=self.account_type,
+            nature=self.resolve_nature(),
+            currency=self.currency,
+            initial_balance=Money(self.initial_balance, self.currency),
+            initial_balance_date=self.initial_balance_date,
+        )
 
 
 class AccountService:
@@ -42,14 +52,7 @@ class AccountService:
         self._uow_factory = uow_factory
 
     def create(self, data: AccountInput) -> AccountDTO:
-        account = Account(
-            name=data.name,
-            account_type=data.account_type,
-            nature=data.resolve_nature(),
-            currency=data.currency,
-            initial_balance=Money(data.initial_balance, data.currency),
-            initial_balance_date=data.initial_balance_date,
-        )
+        account = data.to_entity()
         with self._uow_factory() as uow:
             saved = uow.accounts.save(account)
             uow.commit()
@@ -73,12 +76,13 @@ class AccountService:
             )
             if changes_meaning and uow.goals.exists_for_account(account_id):
                 raise ConflictError(
-                    "No se puede cambiar la moneda ni la naturaleza de una cuenta "
-                    "asociada a una meta de ahorro."
+                    "Una cuenta asociada a una meta de ahorro no puede cambiar de moneda ni pasar "
+                    "de dinero que tienes a dinero que debes."
                 )
             if changes_meaning and uow.movements.exists_for_account(account_id):
                 raise ConflictError(
-                    "No se puede cambiar la moneda ni la naturaleza de una cuenta con movimientos. "
+                    "Una cuenta con movimientos no puede cambiar de moneda ni pasar de dinero que "
+                    "tienes a dinero que debes, o al revés. "
                     "Crea una cuenta nueva si lo necesitas."
                 )
             return self._save(uow, updated)

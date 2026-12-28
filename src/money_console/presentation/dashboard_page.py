@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from PySide6.QtCore import QEasingCurve, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QVariantAnimation, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QFrame,
@@ -31,7 +31,7 @@ from money_console.presentation.motion import motion
 from money_console.presentation.pages import Page
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import Tone, ToneLabel
-from money_console.presentation.widgets import Column, RecordTable
+from money_console.presentation.widgets import Column, EmptyState, RecordTable
 
 COUNT_MS = 600
 
@@ -97,9 +97,27 @@ def _change(current: Money, previous: Money, month: str, *, more_is_good: bool) 
 
 class DashboardPage(Page):
     title = "Inicio"
+    start_requested = Signal()
+    restore_requested = Signal()
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)
+        self.welcome = EmptyState(
+            "Aquí verás cuánto tienes, en qué gastas y cómo avanza tu ahorro. Para empezar "
+            "solo hace falta elegir tu moneda y agregar la primera cuenta.",
+            self,
+            ("Empezar", self.start_requested.emit),
+            ("Restaurar un respaldo…", self.restore_requested.emit),
+            title="Te damos la bienvenida",
+        )
+        self.welcome.hide()
+        self.page_layout.addWidget(self.welcome, 1)
+        self.content = QWidget(self)
+        content_layout = QVBoxLayout(self.content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(12)
+        self.page_layout.addWidget(self.content, 1)
+
         actions = QHBoxLayout()
         self.expense_button = QPushButton("Registrar gasto", self)
         self.income_button = QPushButton("Registrar ingreso", self)
@@ -113,7 +131,7 @@ class DashboardPage(Page):
         ):
             actions.addWidget(button)
         actions.addStretch()
-        self.page_layout.addLayout(actions)
+        content_layout.addLayout(actions)
 
         tiles = QHBoxLayout()
         self.total_tile = StatTile("Saldo total", self)
@@ -122,12 +140,12 @@ class DashboardPage(Page):
         self.net_tile = StatTile("Ahorro del mes", self)
         for tile in (self.total_tile, self.income_tile, self.expense_tile, self.net_tile):
             tiles.addWidget(tile, 1)
-        self.page_layout.addLayout(tiles)
+        content_layout.addLayout(tiles)
 
         self.notice_label = QLabel(self)
         self.notice_label.setWordWrap(True)
         self.notice_label.hide()
-        self.page_layout.addWidget(self.notice_label)
+        content_layout.addWidget(self.notice_label)
 
         self.accounts_table: RecordTable[AccountDTO] = RecordTable(
             (
@@ -154,6 +172,7 @@ class DashboardPage(Page):
                 ),
             ),
             stretch=0,
+            empty_text="Pon un límite a tus gastos en Presupuestos.",
             parent=self,
         )
         self.goals_table: RecordTable[GoalDTO] = RecordTable(
@@ -163,6 +182,7 @@ class DashboardPage(Page):
                 Column("Avance", lambda g: format_percent(g.percent), numeric=True),
             ),
             stretch=0,
+            empty_text="Ahorra para algo concreto en Metas.",
             parent=self,
         )
         self.categories_table: RecordTable[CategoryTotalDTO] = RecordTable(
@@ -172,6 +192,7 @@ class DashboardPage(Page):
                 Column("Parte", lambda c: format_percent(c.percent), numeric=True),
             ),
             stretch=0,
+            empty_text="Aquí verás en qué se va más dinero.",
             parent=self,
         )
         self.group_chart = ChartView("Aún no hay gastos este mes.", self)
@@ -197,7 +218,7 @@ class DashboardPage(Page):
         grid.setColumnStretch(2, 5)
         grid.setRowStretch(0, 3)
         grid.setRowStretch(1, 2)
-        self.page_layout.addLayout(grid, 1)
+        content_layout.addLayout(grid, 1)
 
     def reload(self) -> None:
         services, settings = self.services, self._context.settings
@@ -210,6 +231,8 @@ class DashboardPage(Page):
 
     def _show_view(self, view: DashboardDTO) -> None:
         overview, insights = view.overview, view.insights
+        self.welcome.setVisible(not overview.accounts)
+        self.content.setVisible(bool(overview.accounts))
         current = overview.months[-1]
         before = MONTH_NAMES[overview.months[-2].period.month - 1]
         self.total_tile.show_value(

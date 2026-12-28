@@ -20,10 +20,11 @@ from money_console.presentation.formatting import (
     ACCOUNT_NATURE_LABELS,
     ACCOUNT_TYPE_LABELS,
     CURRENCY_LABELS,
+    KAKEIBO_GROUP_HINTS,
     KAKEIBO_GROUP_LABELS,
 )
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.widgets import AmountEdit, ChoiceBox, DateEdit, FormDialog
+from money_console.presentation.widgets import AmountEdit, ChoiceBox, DateEdit, FormDialog, Note
 
 
 class AccountDialog(FormDialog):
@@ -51,7 +52,7 @@ class AccountDialog(FormDialog):
 
         self.form.addRow("Nombre:", self.name_edit)
         self.form.addRow("Tipo:", self.type_box)
-        self.form.addRow("Naturaleza:", self.nature_box)
+        self.form.addRow("Representa:", self.nature_box)
         self.form.addRow("Moneda:", self.currency_box)
         self.form.addRow(self.balance_label, self.balance_edit)
         self.form.addRow("Fecha del saldo:", self.date_edit)
@@ -116,9 +117,16 @@ class CategoryDialog(FormDialog):
         self.group_box = ChoiceBox(KAKEIBO_GROUP_LABELS, self)
         self.form.addRow("Nombre:", self.name_edit)
         self.form.addRow("Grupo Kakeibo:", self.group_box)
+        self.hint_label = Note(parent=self)
+        self.form.addRow("", self.hint_label)
+        self.group_box.currentIndexChanged.connect(self._explain_group)
+        self._explain_group()
         if category is not None:
             self.name_edit.setText(category.name)
             self.group_box.set_value(category.kakeibo_group)
+
+    def _explain_group(self) -> None:
+        self.hint_label.setText(KAKEIBO_GROUP_HINTS[self.group_box.value()])
 
     def build_operation(self) -> Callable[[], Any]:
         name, group = self.name_edit.text(), self.group_box.value()

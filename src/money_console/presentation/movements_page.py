@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 from PySide6.QtCore import Qt, QTimer
@@ -9,8 +10,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QPushButton,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -35,6 +36,7 @@ from money_console.presentation.widgets import (
     ChoiceBox,
     Column,
     DateEdit,
+    EmptyState,
     RecordTable,
     confirm,
 )
@@ -46,6 +48,12 @@ TYPING_DELAY_MS = 300
 def _counterpart(movement: MovementDTO) -> str:
     preposition = "Hacia" if movement.kind is MovementKind.TRANSFER_OUT else "Desde"
     return f"{preposition} {movement.counterpart_account_name}"
+
+
+def _kind(movement: MovementDTO) -> str:
+    # The description already says where a transfer goes to or comes from.
+    is_transfer = movement.kind in (MovementKind.TRANSFER_OUT, MovementKind.TRANSFER_IN)
+    return "Transferencia" if is_transfer else MOVEMENT_KIND_LABELS[movement.kind]
 
 
 def _summary(movement: MovementDTO) -> str:
@@ -64,12 +72,13 @@ class MovementsPage(Page):
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)
         self._offset = 0
+        self._is_filtered = False
         self._build_toolbar()
         self._build_filters()
         self.table: RecordTable[MovementDTO] = RecordTable(
             (
                 Column("Fecha", lambda m: format_date(m.occurred_on)),
-                Column("Tipo", lambda m: MOVEMENT_KIND_LABELS[m.kind]),
+                Column("Tipo", _kind),
                 Column("Descripción", _summary),
                 Column("Categoría", lambda m: m.category_name or "—"),
                 Column("Cuenta", lambda m: m.account_name),
@@ -82,11 +91,26 @@ class MovementsPage(Page):
                     ),
                 ),
             ),
-            stretch=2,
+            stretch=(2, 3, 4),
             is_muted=lambda m: m.is_deleted,
             parent=self,
         )
         self.page_layout.addWidget(self.table, 1)
+        self.empty_state = EmptyState(
+            "Registra lo que ganas y lo que gastas. Anotarlo el mismo día toma unos segundos "
+            "y es la base del método Kakeibo.",
+            self,
+            ("Nuevo gasto", lambda: self.register(MovementKind.EXPENSE)),
+            ("Nuevo ingreso", lambda: self.register(MovementKind.INCOME)),
+        )
+        self.no_matches = EmptyState(
+            "Ningún movimiento coincide con los filtros.",
+            self,
+            ("Limpiar filtros", self.clear_filters),
+        )
+        for state in (self.empty_state, self.no_matches):
+            state.hide()
+            self.page_layout.addWidget(state, 1)
         self.detail_label = QLabel(self)
         self.detail_label.setWordWrap(True)
         self.detail_label.setTextFormat(Qt.TextFormat.PlainText)
@@ -151,18 +175,23 @@ class MovementsPage(Page):
         self.to_edit = DateEdit(parent=self)
         self.min_edit = AmountEdit(self, placeholder="Monto mínimo")
         self.max_edit = AmountEdit(self, placeholder="Monto máximo")
-        self.deleted_check = QCheckBox("Ver eliminados", self)
-        self.clear_button = QPushButton("Limpiar", self)
+        self.deleted_check = QCheckBox("Incluir eliminados", self)
+        self.clear_button = QPushButton("Limpiar filtros", self)
 
-        # Two independent rows, so that a wide control in one does not widen the other.
+        self.more_button = QPushButton(self)
+        self.more_button.setCheckable(True)
+
+        common = QHBoxLayout()
+        for widget in (self.text_edit, self.account_filter, self.category_filter):
+            common.addWidget(widget, 1)
+        common.addWidget(self.more_button)
+        common.addWidget(self.clear_button)
+        # The filters of every day stay in sight; the others open on demand.
+        self.more_filters = QWidget(self)
+        more = QVBoxLayout(self.more_filters)
+        more.setContentsMargins(0, 0, 0, 0)
         choices = QHBoxLayout()
-        for widget in (
-            self.text_edit,
-            self.account_filter,
-            self.kind_filter,
-            self.category_filter,
-            self.group_filter,
-        ):
+        for widget in (self.kind_filter, self.group_filter, self.min_edit, self.max_edit):
             choices.addWidget(widget, 1)
         ranges = QHBoxLayout()
         for check, edit in ((self.from_check, self.from_edit), (self.to_check, self.to_edit)):
@@ -172,13 +201,15 @@ class MovementsPage(Page):
             check.toggled.connect(edit.setEnabled)
             check.toggled.connect(self._apply_filters)
             edit.dateChanged.connect(self._apply_filters)
-        for amount in (self.min_edit, self.max_edit):
-            amount.setMinimumWidth(100)
-            ranges.addWidget(amount, 1)
         ranges.addWidget(self.deleted_check)
-        ranges.addWidget(self.clear_button)
-        self.page_layout.addLayout(choices)
-        self.page_layout.addLayout(ranges)
+        ranges.addStretch()
+        more.addLayout(choices)
+        more.addLayout(ranges)
+        self.more_filters.hide()
+        self.more_button.toggled.connect(self._show_more_filters)
+        self.page_layout.addLayout(common)
+        self.page_layout.addWidget(self.more_filters)
+        self._sync_filter_buttons()
 
         self.filter_error = ToneLabel(Tone.NEGATIVE, parent=self)
         self.filter_error.hide()
@@ -241,7 +272,37 @@ class MovementsPage(Page):
             check.setChecked(False)
         self._apply_filters()
 
+    def _hidden_filters(self) -> int:
+        """How many of the filters that can be out of sight are in use."""
+        return sum(
+            (
+                self.kind_filter.value() is not None,
+                self.group_filter.value() is not None,
+                bool(self.min_edit.text().strip()),
+                bool(self.max_edit.text().strip()),
+                self.from_check.isChecked(),
+                self.to_check.isChecked(),
+                self.deleted_check.isChecked(),
+            )
+        )
+
+    def _show_more_filters(self, visible: bool) -> None:
+        self.more_filters.setVisible(visible)
+        self._sync_filter_buttons()
+
+    def _sync_filter_buttons(self) -> None:
+        used = self._hidden_filters()
+        label = "Menos filtros" if self.more_button.isChecked() else "Más filtros"
+        self.more_button.setText(f"{label} ({used})" if used else label)
+        self.clear_button.setEnabled(
+            used > 0
+            or bool(self.text_edit.text())
+            or self.account_filter.value() is not None
+            or self.category_filter.value() is not None
+        )
+
     def reload(self) -> None:
+        self._sync_filter_buttons()
         try:
             criteria = self.current_filter()
         except InputError as exc:
@@ -249,6 +310,9 @@ class MovementsPage(Page):
             self.filter_error.show()
             return
         self.filter_error.hide()
+        # Deleted movements add to the list, they do not narrow it.
+        plain = replace(criteria, include_deleted=False, search_text=criteria.search_text or None)
+        self._is_filtered = plain != MovementFilter()
         services, offset = self.services, self._offset
 
         self.load(
@@ -325,11 +389,8 @@ class MovementsPage(Page):
         self.open_form(dialog, "Retiro guardado" if withdrawal else "Transferencia guardada")
 
     def _explain_missing(self, what: str, section: str) -> None:
-        QMessageBox.information(
-            self,
-            "Falta un dato",
-            f"Primero necesitas {what}. Puedes agregar lo que falte en la sección {section}.",
-        )
+        if confirm(self, "Falta un dato", f"Primero necesitas {what}.", f"Ir a {section}"):
+            self.section_requested.emit(section)
 
     def _apply_filters(self) -> None:
         self._typing_timer.stop()
@@ -353,10 +414,15 @@ class MovementsPage(Page):
             {None: "Todas las categorías"} | {c.id: c.name for c in page.catalog.categories}
         )
         self.table.set_records(page.items)
+        self.table.setVisible(bool(page.total))
+        self.empty_state.setVisible(not page.total and not self._is_filtered)
+        self.no_matches.setVisible(not page.total and self._is_filtered)
         last = self._offset + len(page.items)
         self.total_label.setText(
-            f"{self._offset + 1} a {last} de {page.total}" if page.total else "Sin movimientos"
+            f"{self._offset + 1} a {last} de {page.total}" if page.total else ""
         )
+        for button in (self.previous_button, self.next_button):
+            button.setVisible(page.total > PAGE_SIZE)
         self.previous_button.setEnabled(self._offset > 0)
         self.next_button.setEnabled(last < page.total)
 
@@ -415,7 +481,7 @@ class MovementsPage(Page):
             accept, action = "Eliminar", service.delete
             question = (
                 f"¿Eliminar {what}? Dejará de afectar los saldos y las metas vinculadas.\n\n"
-                "Podrás recuperarlo con «Ver eliminados»."
+                "Podrás recuperarlo con «Incluir eliminados»."
             )
             message = f"{noun} eliminad{ending}"
         if confirm(self, accept, f"{self._describe(movement)}\n\n{question}", accept):

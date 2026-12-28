@@ -5,9 +5,15 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QObject, QRect, QTimer
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPaintEvent
-from PySide6.QtWidgets import QListWidget, QWidget
+from PySide6.QtCore import QEvent, QModelIndex, QObject, QRect, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPaintEvent, QPalette
+from PySide6.QtWidgets import (
+    QListWidget,
+    QListWidgetItem,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+    QWidget,
+)
 
 from money_console.presentation.theme import is_matrix
 
@@ -17,6 +23,8 @@ CELL_HEIGHT = 16
 TRAIL = 9
 MIN_RAIN_HEIGHT = 48
 GLYPHS = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉ0123456789$"
+CAPTION_HEIGHT = 24
+CAPTION_ROLE = Qt.ItemDataRole.UserRole
 HUE_STEP = 0.004  # A full turn of the colors takes about 20 seconds.
 
 
@@ -66,14 +74,52 @@ class _Drop:
     speed: float
 
 
+class _CaptionDelegate(QStyledItemDelegate):
+    """Draws the name of a group above its first section, inside the same row.
+
+    Captions are not rows of their own, so each row is still one section.
+    """
+
+    def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:  # noqa: N802
+        size = super().sizeHint(option, index)
+        return size + QSize(0, CAPTION_HEIGHT) if index.data(CAPTION_ROLE) else size
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
+        caption = index.data(CAPTION_ROLE)
+        if caption:
+            area = QRect(option.rect)
+            area.setHeight(CAPTION_HEIGHT)
+            painter.save()
+            font = painter.font()
+            font.setPointSizeF(font.pointSizeF() * 0.85)
+            painter.setFont(font)
+            painter.setPen(option.palette.color(QPalette.ColorRole.PlaceholderText))
+            painter.drawText(
+                area.adjusted(10, 0, 0, -3),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom,
+                caption,
+            )
+            painter.restore()
+            option = QStyleOptionViewItem(option)
+            option.rect = option.rect.adjusted(0, CAPTION_HEIGHT, 0, 0)
+        super().paint(painter, option, index)
+
+
 class Navigation(QListWidget):
     """Menu of sections, with falling characters in the free space under it."""
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self.setObjectName("navigation")
+        self.setItemDelegate(_CaptionDelegate(self))
         self._drops: list[_Drop] = []
         self.animation = Animation(self, self._advance)
+
+    def add_section(self, title: str, caption: str = "") -> None:
+        item = QListWidgetItem(title, self)
+        if caption:
+            item.setData(CAPTION_ROLE, caption)
+            item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, caption)
 
     def rain_area(self) -> QRect:
         area = self.viewport().rect()
