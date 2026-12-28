@@ -21,6 +21,10 @@ class AppPaths:
         """Where the safety copies made before restoring a backup are kept."""
         return self.config_dir / "backups"
 
+    @property
+    def automatic_backup_dir(self) -> Path:
+        return self.backup_dir / "auto"
+
 
 def get_app_paths() -> AppPaths:
     config_dir = Path(user_config_dir(APP_NAME, appauthor=False))

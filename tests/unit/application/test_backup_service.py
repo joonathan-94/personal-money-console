@@ -65,6 +65,20 @@ def test_nothing_changes_without_a_safety_copy(services, uow) -> None:
     assert (replaced, uow.commits) == ([True], 1)
 
 
+def test_a_new_backup_is_made_only_when_the_data_changed(services, uow) -> None:
+    assert services.backups.create_if_changed(None) is None, "There is nothing to keep yet."
+    uow.backups.tables["accounts"] = [{"name": "Caja"}]
+    first = services.backups.create_if_changed(None)
+    assert first is not None
+    assert services.backups.create_if_changed(_changed(first, exported_at="otra")) is not None
+    assert services.backups.create_if_changed(first) is None
+    assert services.backups.create_if_changed(first.replace("20", "19", 1)) is None
+    assert services.backups.create_if_changed("dañado") is not None
+    uow.backups.tables["accounts"] = [{"name": "Banco"}]
+    second = services.backups.create_if_changed(first)
+    assert second is not None and json.loads(second)["data"]["accounts"] == [{"name": "Banco"}]
+
+
 def test_the_text_is_the_usual_indented_json(services, uow) -> None:
     uow.backups.tables["accounts"] = [
         {"name": 'Año "1"\n{x}, [y]', "is_active": True, "note": None},

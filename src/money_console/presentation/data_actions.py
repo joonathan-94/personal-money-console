@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -25,15 +25,24 @@ from PySide6.QtWidgets import (
 from money_console.application import AppServices
 from money_console.application.backup_service import BackupInfo, RestoredBackup
 from money_console.application.csv_service import CsvKind, ImportSummary, RowIssue
+from money_console.application.errors import FileAccessError
 from money_console.bootstrap import AppContext, apply_settings
 from money_console.config.settings import AppSettings, SettingsError, save_preferences
+from money_console.infrastructure.automatic_backups import (
+    AutomaticBackup,
+    back_up_if_due,
+    database_folder,
+    list_automatic_backups,
+)
 from money_console.infrastructure.files import read_text_file, write_text_file
+from money_console.presentation.errors import error_message
 from money_console.presentation.file_dialogs import (
     Folder,
     choose_open_path,
     choose_save_path,
     remember_folder,
 )
+from money_console.presentation.formatting import InputError
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import Tone
 from money_console.presentation.widgets import (
@@ -65,6 +74,7 @@ BACKUP_COUNTS = (
 )
 # Sizing thousands of rows would freeze the dialog.
 MAX_SHOWN_ISSUES = 500
+BACKUP_INTERVAL_DAYS = {"daily": 1, "weekly": 7}
 PRIVACY_NOTICE = "Contiene datos financieros: guárdalo en un lugar seguro."
 
 
@@ -169,18 +179,106 @@ class ImportDialog(FormDialog):
         return lambda: services.csv.import_text(kind, text)
 
 
+class RestoreDialog(FormDialog):
+    """Offers the automatic backups, or any other file, and reads the chosen one."""
+
+    other_file_requested = Signal()
+
+    def __init__(
+        self,
+        services: AppServices,
+        runner: TaskRunner,
+        parent: QWidget,
+        backups: Sequence[AutomaticBackup],
+    ) -> None:
+        super().__init__("Restaurar respaldo", runner, parent, accept_text="Continuar")
+        self._services = services
+        self.form.addRow(QLabel("Elige uno de los respaldos automáticos:", self))
+        self.table: RecordTable[AutomaticBackup] = RecordTable(
+            (
+                Column("Fecha", lambda backup: f"{backup.created_at:%d-%m-%Y %H:%M}"),
+                Column("Tamaño", lambda backup: _format_size(backup.size), numeric=True),
+            ),
+            stretch=0,
+            parent=self,
+        )
+        self.table.set_records(backups)
+        self.table.selectRow(0)
+        self.table.doubleClicked.connect(self.submit)
+        self.form.addRow(self.table)
+        self.other_button = self.buttons.addButton(
+            "Elegir otro archivo…", QDialogButtonBox.ButtonRole.ActionRole
+        )
+        self.other_button.clicked.connect(self._choose_other)
+
+    def build_operation(self) -> Callable[[], tuple[str, BackupInfo]]:
+        backup = self.table.selected()
+        if backup is None:
+            raise InputError("Selecciona un respaldo de la lista.")
+        return _reading(self._services, backup.path)
+
+    def _choose_other(self) -> None:
+        self.reject()
+        self.other_file_requested.emit()
+
+
 class DataActions(QObject):
-    """`data_changed` follows an import; `data_replaced`, the restoration of a backup."""
+    """`data_changed` follows an import; `data_replaced`, the restoration of a backup.
+
+    `backup_checked` tells why the automatic backup failed, or nothing when all is well.
+    """
 
     notified = Signal(str)
     data_changed = Signal()
     data_replaced = Signal()
+    backup_checked = Signal(str)
 
     def __init__(self, context: AppContext, runner: TaskRunner, window: QWidget) -> None:
         super().__init__(window)
         self._context = context
         self._runner = runner
         self._window = window
+        self._is_backing_up = False
+
+    def back_up_if_due(self) -> None:
+        """Make the automatic backup when it is time, without interrupting the user."""
+        services, options = self._context.services, self._context.settings.backups
+        if options.frequency == "never":
+            self.backup_checked.emit("")
+            return
+        if self._is_backing_up:
+            return
+        self._is_backing_up = True
+        folder = self._automatic_folder()
+
+        def finish(path: Path | None) -> None:
+            self._is_backing_up = False
+            self.backup_checked.emit("")
+            if path is not None:
+                self.notified.emit("Respaldo automático creado")
+
+        def fail(exc: Exception) -> None:
+            self._is_backing_up = False
+            logger.warning("The automatic backup failed (%s)", type(exc).__name__)
+            self.backup_checked.emit(f"{error_message(exc)}\nCarpeta: {folder}")
+
+        self._runner.run(
+            lambda: back_up_if_due(
+                services.backups.create_if_changed,
+                folder,
+                every_days=BACKUP_INTERVAL_DAYS[options.frequency],
+                keep=options.keep,
+                now=datetime.now(),
+            ),
+            finish,
+            fail,
+            owner=self,
+        )
+
+    def _automatic_folder(self) -> Path:
+        chosen, engine = self._context.settings.backups.folder, self._context.engine
+        root = Path(chosen) if chosen else self._context.paths.automatic_backup_dir
+        return database_folder(root, (engine.url.database if engine else None) or "")
 
     def export_csv(self, kind: CsvKind) -> None:
         services = self._context.services
@@ -226,6 +324,28 @@ class DataActions(QObject):
         self._run(preview, show)
 
     def restore_backup(self) -> None:
+        folder = self._automatic_folder()
+
+        def list_backups() -> list[AutomaticBackup]:
+            try:
+                return list_automatic_backups(folder)
+            except FileAccessError:
+                logger.warning("The folder of automatic backups cannot be read")
+                return []
+
+        self._run(list_backups, self._offer_backups)
+
+    def _offer_backups(self, backups: list[AutomaticBackup]) -> None:
+        if not backups:
+            self._restore_file()
+            return
+        dialog = RestoreDialog(self._context.services, self._runner, self._window, backups)
+        # Queued, so the dialog is closed when the next question appears.
+        dialog.completed.connect(self._confirm_restore, Qt.ConnectionType.QueuedConnection)
+        dialog.other_file_requested.connect(self._restore_file, Qt.ConnectionType.QueuedConnection)
+        dialog.open()
+
+    def _restore_file(self) -> None:
         path = choose_open_path(
             self._window,
             "Restaurar respaldo",
@@ -235,15 +355,10 @@ class DataActions(QObject):
         )
         if path is None:
             return
-        services = self._context.services
+        self._run(_reading(self._context.services, path), self._confirm_restore)
 
-        def inspect() -> tuple[str, BackupInfo]:
-            text = read_text_file(path)
-            return text, services.backups.inspect(text)
-
-        self._run(inspect, lambda result: self._confirm_restore(*result))
-
-    def _confirm_restore(self, text: str, info: BackupInfo) -> None:
+    def _confirm_restore(self, backup: tuple[str, BackupInfo]) -> None:
+        text, info = backup
         counts = " · ".join(f"{noun}: {info.counts[table]}" for table, noun in BACKUP_COUNTS)
         question = (
             f"Respaldo del {info.exported_at.astimezone():%d-%m-%Y %H:%M} "
@@ -335,6 +450,22 @@ class DataActions(QObject):
         self._runner.run(
             operation, on_success, lambda exc: show_failure(self._window, exc), owner=self
         )
+
+
+def _reading(services: AppServices, path: Path) -> Callable[[], tuple[str, BackupInfo]]:
+    def read() -> tuple[str, BackupInfo]:
+        text = read_text_file(path)
+        return text, services.backups.inspect(text)
+
+    return read
+
+
+def _format_size(size: int) -> str:
+    return (
+        f"{size / 1_000_000:.1f} MB".replace(".", ",")
+        if size >= 1_000_000
+        else (f"{max(1, round(size / 1000))} KB")
+    )
 
 
 def _new_defaults(settings: AppSettings, restored: RestoredBackup) -> dict[str, Any]:

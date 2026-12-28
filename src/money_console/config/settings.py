@@ -44,6 +44,12 @@ class BudgetSettings(BaseModel):
     alert_threshold_percent: int = Field(default=80, ge=1, le=100)
 
 
+class BackupSettings(BaseModel):
+    frequency: Literal["daily", "weekly", "never"] = "daily"
+    keep: int = Field(default=10, ge=1, le=100)
+    folder: str | None = None
+
+
 class UiSettings(BaseModel):
     theme: Literal["system", "light", "dark", "matrix"] = "system"
     animations: bool = True
@@ -59,6 +65,7 @@ class AppSettings(BaseSettings):
     network: NetworkSettings = Field(default_factory=NetworkSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
     budgets: BudgetSettings = Field(default_factory=BudgetSettings)
+    backups: BackupSettings = Field(default_factory=BackupSettings)
     ui: UiSettings = Field(default_factory=UiSettings)
     database_url: str | None = None
     test_database_url: str | None = None
@@ -87,6 +94,10 @@ file_backup_count = 3
 
 [budgets]
 alert_threshold_percent = 80
+
+[backups]
+frequency = "daily"
+keep = 10
 
 [ui]
 """
