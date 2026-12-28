@@ -7,6 +7,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
+from alembic.util import CommandError
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
@@ -126,6 +127,7 @@ def check_database_diagnostics(
         config.set_main_option("script_location", str(resolved_script_location))
         script = ScriptDirectory.from_config(config)
         head_rev = script.get_current_head()
+        is_newer = not _knows_revision(script, current_rev)
     except Exception as exc:
         return DatabaseDiagnostics(
             available=True,
@@ -134,6 +136,17 @@ def check_database_diagnostics(
             alembic_head=None,
             pending_migrations=True,
             details=str(exc),
+        )
+
+    if is_newer:
+        return DatabaseDiagnostics(
+            available=False,
+            message=(
+                "Una versión más nueva de la aplicación ya actualizó esta base de datos. "
+                "Instala la última versión para abrirla; tus datos no se modificaron."
+            ),
+            alembic_current=current_rev,
+            alembic_head=head_rev,
         )
 
     pending = current_rev != head_rev
@@ -149,6 +162,15 @@ def check_database_diagnostics(
         alembic_head=head_rev,
         pending_migrations=pending,
     )
+
+
+def _knows_revision(script: ScriptDirectory, revision: str | None) -> bool:
+    if revision is None:
+        return True
+    try:
+        return script.get_revision(revision) is not None
+    except CommandError:
+        return False
 
 
 def apply_migrations(
