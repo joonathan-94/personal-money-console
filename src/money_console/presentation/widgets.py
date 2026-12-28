@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 
 from money_console.presentation.errors import EXPECTED_ERRORS, error_message
 from money_console.presentation.formatting import InputError, format_decimal, parse_decimal
+from money_console.presentation.help import add_help_key
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import Tone, ToneLabel, tone_color
 
@@ -321,6 +322,7 @@ class ChoiceBox(QComboBox):
 class FormDialog(QDialog):
     """Dialog that saves in a worker thread and stays open while there are errors."""
 
+    help_topic = ""
     completed = Signal(object)
 
     def __init__(
@@ -333,6 +335,7 @@ class FormDialog(QDialog):
         self.setWindowTitle(title)
         self.setMinimumWidth(420)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        add_help_key(self)
 
         layout = QVBoxLayout(self)
         layout.setSpacing(12)

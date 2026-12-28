@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from money_console.application.auth_service import MIN_PASSWORD, AuthService
 from money_console.presentation.formatting import InputError
+from money_console.presentation.help import add_help_key, open_help
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.widgets import FormDialog
 
@@ -28,6 +29,8 @@ APP_NAME = "Personal Money Console"
 
 class _AuthForm(FormDialog):
     """Common parts of these windows; the outcome of the operation stays in `outcome`."""
+
+    help_topic = "acceso"
 
     def __init__(
         self,
@@ -45,6 +48,10 @@ class _AuthForm(FormDialog):
         self.outcome: Any = None
         self.completed.connect(self._keep)
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(cancel_text)
+        # These windows appear before the menu, which is where people look for the manual.
+        help_button = self.buttons.addButton("Ayuda", QDialogButtonBox.ButtonRole.HelpRole)
+        help_button.setToolTip("Sobre la contraseña y el bloqueo (F1)")
+        help_button.clicked.connect(lambda: open_help(self, self.help_topic))
         if intro:
             label = QLabel(intro, self)
             label.setWordWrap(True)
@@ -218,10 +225,13 @@ class LockDialog(_AuthForm):
 class RecoveryCodeDialog(QDialog):
     """Shows a new recovery code once, and asks to confirm that it was written down."""
 
+    help_topic = "acceso"
+
     def __init__(self, code: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"Código de recuperación · {APP_NAME}")
         self.setMinimumWidth(420)
+        add_help_key(self)
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
         intro = QLabel(

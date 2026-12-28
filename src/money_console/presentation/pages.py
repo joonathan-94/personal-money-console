@@ -29,6 +29,7 @@ from money_console.presentation.formatting import (
     format_date,
     format_period,
 )
+from money_console.presentation.help import open_help
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import Heading, Tone
 from money_console.presentation.widgets import (
@@ -45,6 +46,7 @@ class Page(QWidget):
     """A section of the main window that refreshes its data each time it is shown."""
 
     title = ""
+    help_topic = ""
     notified = Signal(str)
     section_requested = Signal(str)
 
@@ -57,7 +59,16 @@ class Page(QWidget):
         self.page_layout = QVBoxLayout(self)
         self.page_layout.setContentsMargins(20, 16, 20, 16)
         self.page_layout.setSpacing(12)
-        self.page_layout.addWidget(Heading(self.title, self))
+        self.help_button = QPushButton("Ayuda", self)
+        self.help_button.setToolTip("Cómo usar esta sección (F1)")
+        self.help_button.clicked.connect(self.open_help)
+        header = QHBoxLayout()
+        header.addWidget(Heading(self.title, self), 1)
+        header.addWidget(self.help_button)
+        self.page_layout.addLayout(header)
+
+    def open_help(self) -> None:
+        open_help(self.window(), self.help_topic)
 
     @property
     def services(self) -> AppServices:
@@ -228,6 +239,7 @@ def _state(record: AccountDTO | CategoryDTO | TagDTO) -> str:
 
 class AccountsPage(CatalogPage[AccountDTO]):
     title = "Cuentas"
+    help_topic = "cuentas"
     new_text = "Nueva cuenta"
     empty_text = (
         "Una cuenta es cualquier lugar donde tienes o debes dinero: tu cuenta del banco, "
@@ -258,6 +270,7 @@ class AccountsPage(CatalogPage[AccountDTO]):
 
 class CategoriesPage(CatalogPage[CategoryDTO]):
     title = "Categorías"
+    help_topic = "categorias"
     new_text = "Nueva categoría"
     empty_text = (
         "Las categorías dicen en qué gastas y pertenecen a uno de los cuatro grupos Kakeibo. "
@@ -306,6 +319,7 @@ class CategoriesPage(CatalogPage[CategoryDTO]):
 
 class TagsPage(CatalogPage[TagDTO]):
     title = "Etiquetas"
+    help_topic = "etiquetas"
     new_text = "Nueva etiqueta"
     empty_text = (
         "Las etiquetas son opcionales. Sirven para reunir movimientos de distintas "

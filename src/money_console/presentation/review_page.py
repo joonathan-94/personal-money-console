@@ -86,6 +86,8 @@ def _exceeded(summary: PeriodSummaryDTO) -> str:
 
 
 class ReviewDialog(FormDialog):
+    help_topic = "revision"
+
     def __init__(
         self, service: ReviewService, runner: TaskRunner, parent: QWidget, view: ReviewPeriodDTO
     ) -> None:
@@ -130,6 +132,7 @@ class ReviewDialog(FormDialog):
 
 class ReviewPage(MonthlyPage):
     title = "Revisión Kakeibo"
+    help_topic = "revision"
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)

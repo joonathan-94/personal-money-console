@@ -292,6 +292,11 @@ QListWidget#navigation::item:hover {{ background: {look.hover}; }}
 QListWidget#navigation::item:selected {{
     background: {look.selected}; color: {look.selected_text}; border-left-color: {look.accent};
 }}
+QListWidget#help_index::item {{ padding: 2px 8px; }}
+QListWidget#help_index::item:hover {{ background: {look.hover}; }}
+QListWidget#help_index::item:selected {{
+    background: {look.selected}; color: {look.selected_text};
+}}
 QLabel#heading {{ color: {look.heading}; }}
 StatTile {{
     background: {look.surface}; border: 1px solid {look.border};
@@ -351,6 +356,11 @@ _watching = False
 
 def active_theme() -> ThemeName:
     return _active
+
+
+def shown_look() -> Look:
+    """Return the look on screen, once Automatic is resolved."""
+    return LOOKS[_shown or ThemeName.LIGHT]
 
 
 def is_matrix() -> bool:

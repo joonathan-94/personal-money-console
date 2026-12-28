@@ -58,6 +58,8 @@ def _alert_color(budget: BudgetDTO) -> Tone | None:
 class BudgetDialog(FormDialog):
     """Creates a budget or changes its amount; the scope of an existing one is fixed."""
 
+    help_topic = "presupuestos"
+
     def __init__(
         self,
         service: BudgetService,
@@ -117,6 +119,7 @@ class BudgetDialog(FormDialog):
 
 class BudgetsPage(MonthlyPage):
     title = "Presupuestos"
+    help_topic = "presupuestos"
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)

@@ -33,6 +33,8 @@ BACKUP_FREQUENCY_LABELS = {"daily": "Cada día", "weekly": "Cada semana", "never
 class SettingsDialog(FormDialog):
     """Edits preferences and returns the resulting settings once they are stored."""
 
+    help_topic = "ajustes"
+
     def __init__(
         self, context: AppContext, runner: TaskRunner, parent: QWidget, lookups: MovementLookups
     ) -> None:

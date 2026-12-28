@@ -97,6 +97,7 @@ def _change(current: Money, previous: Money, month: str, *, more_is_good: bool) 
 
 class DashboardPage(Page):
     title = "Inicio"
+    help_topic = "inicio"
     start_requested = Signal()
     restore_requested = Signal()
 
@@ -232,6 +233,7 @@ class DashboardPage(Page):
     def _show_view(self, view: DashboardDTO) -> None:
         overview, insights = view.overview, view.insights
         self.welcome.setVisible(not overview.accounts)
+        self.help_topic = "inicio" if overview.accounts else "primeros-pasos"
         self.content.setVisible(bool(overview.accounts))
         current = overview.months[-1]
         before = MONTH_NAMES[overview.months[-2].period.month - 1]

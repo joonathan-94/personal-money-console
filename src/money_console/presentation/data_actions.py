@@ -113,6 +113,8 @@ class BusyDialog(QDialog):
 class ImportDialog(FormDialog):
     """Shows what a CSV file would add and which rows stay out before importing it."""
 
+    help_topic = "csv"
+
     def __init__(
         self,
         services: AppServices,
@@ -182,6 +184,7 @@ class ImportDialog(FormDialog):
 class RestoreDialog(FormDialog):
     """Offers the automatic backups, or any other file, and reads the chosen one."""
 
+    help_topic = "respaldos"
     other_file_requested = Signal()
 
     def __init__(

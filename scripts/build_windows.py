@@ -19,7 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = "Personal Money Console"
 BUILD = ROOT / "build" / "windows"
 DIST = ROOT / "dist"
-ASSETS = ROOT / "src" / "money_console" / "presentation" / "assets"
+PRESENTATION = ROOT / "src" / "money_console" / "presentation"
+ASSETS = PRESENTATION / "assets"
 # Development tools and libraries that some dependency would drag in without using them.
 EXCLUDED = ("tkinter", "pytest", "IPython", "numpy", "PIL", "PySide6.QtQml", "PySide6.QtQuick")
 # Parts of Qt that this program never uses: software OpenGL and the Direct2D backend.
@@ -96,6 +97,7 @@ def main() -> int:
         *("--icon", str(ASSETS / "icon.ico"), "--version-file", str(version_file)),
         *("--paths", str(ROOT / "src")),
         *("--add-data", f"{ASSETS}:money_console/presentation/assets"),
+        *("--add-data", f"{PRESENTATION / 'manual'}:money_console/presentation/manual"),
         *("--add-data", f"{migrations}:alembic"),
         # Only the migration scripts import it, and PyInstaller does not analyze them.
         *("--hidden-import", "logging.config"),
