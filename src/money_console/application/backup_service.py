@@ -12,12 +12,13 @@ from money_console.application.errors import (
     ImportValidationError,
     ValidationError,
 )
-from money_console.application.ports import BackupTables, UnitOfWork, UnitOfWorkFactory
+from money_console.application.ports import BackupTables, UnitOfWorkFactory
 from money_console.domain.account import Account
 from money_console.domain.category import Category
 
 # Increase it whenever a migration changes the tables: older files no longer fit.
 BACKUP_SCHEMA_VERSION = 1
+_DATA_START = ',\n "data": {'
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,7 +46,17 @@ class BackupService:
     def create(self) -> str:
         with self._uow_factory() as uow:
             uow.backups.lock(exclusive=False)
-            return _render(uow)
+            return _render(uow.backups.dump())
+
+    def create_if_changed(self, previous: str | None) -> str | None:
+        """Like create(), or None when there is no data or `previous` already has it."""
+        with self._uow_factory() as uow:
+            uow.backups.lock(exclusive=False)
+            tables = uow.backups.dump()
+        if not any(tables.values()):
+            return None
+        text = _render(tables)
+        return None if previous is not None and _data_of(previous) == _data_of(text) else text
 
     def inspect(self, text: str) -> BackupInfo:
         """Validate the structure, version and references of a backup."""
@@ -64,7 +75,7 @@ class BackupService:
             with self._uow_factory() as uow:
                 uow.backups.validate(tables)
                 uow.backups.lock(exclusive=True)
-                save_safety_copy(_render(uow))
+                save_safety_copy(_render(uow.backups.dump()))
                 accounts, categories = uow.accounts.list_all(), uow.categories.list_all()
                 uow.backups.replace_all(tables)
                 result = RestoredBackup(
@@ -81,7 +92,7 @@ class BackupService:
         return result
 
 
-def _render(uow: UnitOfWork) -> str:
+def _render(tables: BackupTables) -> str:
     content = {
         "type": "backup",
         "schema_version": BACKUP_SCHEMA_VERSION,
@@ -89,10 +100,15 @@ def _render(uow: UnitOfWork) -> str:
         "exported_at": datetime.now(UTC).isoformat(),
     }
     header = json.dumps(content, ensure_ascii=False, indent=1).removesuffix("\n}")
-    tables = ",\n".join(
-        f"  {json.dumps(name)}: {_render_rows(rows)}" for name, rows in uow.backups.dump().items()
+    data = ",\n".join(
+        f"  {json.dumps(name)}: {_render_rows(rows)}" for name, rows in tables.items()
     )
-    return f'{header},\n "data": {{\n{tables}\n }}\n}}\n'
+    return f"{header}{_DATA_START}\n{data}\n }}\n}}\n"
+
+
+def _data_of(text: str) -> str:
+    """Return a backup without its header, which changes every time."""
+    return text.partition(_DATA_START)[2]
 
 
 def _render_rows(rows: Sequence[Mapping[str, Any]]) -> str:

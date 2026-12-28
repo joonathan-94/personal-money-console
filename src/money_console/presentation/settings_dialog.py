@@ -1,10 +1,22 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from PySide6.QtWidgets import QCheckBox, QLabel, QLineEdit, QSpinBox, QWidget
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QFileDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSpinBox,
+    QTabWidget,
+    QWidget,
+)
 
 from money_console.bootstrap import AppContext
 from money_console.config.settings import save_preferences
@@ -13,6 +25,8 @@ from money_console.presentation.formatting import CURRENCY_LABELS, InputError
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.widgets import ChoiceBox, FormDialog
+
+BACKUP_FREQUENCY_LABELS = {"daily": "Cada día", "weekly": "Cada semana", "never": "Nunca"}
 
 
 class SettingsDialog(FormDialog):
@@ -49,18 +63,72 @@ class SettingsDialog(FormDialog):
         self.timeout_spin.setSuffix(" s")
         self.timeout_spin.setValue(settings.network.rate_query_timeout_seconds)
 
-        self.form.addRow("Moneda base:", self.currency_box)
-        self.form.addRow("Formato de montos:", QLabel("$1.234.567 · USD 1.234,56", self))
-        self.form.addRow("Cuenta para registro rápido:", self.account_box)
-        self.form.addRow("Categoría para gastos:", self.category_box)
-        self.form.addRow("Avisar en presupuestos desde:", self.threshold_spin)
-        self.form.addRow("Tema Matrix RGB:", self.animations_check)
-        self.form.addRow("Tasas en línea:", self.external_check)
-        self.form.addRow("Servicio de tasas:", self.url_edit)
-        self.form.addRow("Tiempo máximo de espera:", self.timeout_spin)
+        self.frequency_box = ChoiceBox(BACKUP_FREQUENCY_LABELS, self)
+        self.frequency_box.set_value(settings.backups.frequency)
+        self.keep_spin = QSpinBox(self)
+        self.keep_spin.setRange(1, 100)
+        self.keep_spin.setPrefix("Las últimas ")
+        self.keep_spin.setValue(settings.backups.keep)
+        self._default_folder = str(context.paths.automatic_backup_dir)
+        self.folder_edit = QLineEdit(self)
+        self.folder_edit.setReadOnly(True)
+        self._set_folder(settings.backups.folder or self._default_folder)
+        self.folder_button = QPushButton("Cambiar…", self)
+        self.folder_button.clicked.connect(self._choose_folder)
+        self.default_folder_button = QPushButton("Usar la inicial", self)
+        self.default_folder_button.clicked.connect(lambda: self._set_folder(self._default_folder))
+        folder_buttons = QHBoxLayout()
+        folder_buttons.addWidget(self.folder_button)
+        folder_buttons.addWidget(self.default_folder_button)
+        folder_buttons.addStretch()
+        backup_note = QLabel(
+            "Se crean al abrir la aplicación si hubo cambios. No están cifrados. Una carpeta en "
+            "otro disco también te protege si falla este.",
+            self,
+        )
+        backup_note.setWordWrap(True)
+
+        self.tabs = QTabWidget(self)
+        self.form.addRow(self.tabs)
+        general = self._add_tab("General")
+        general.addRow("Moneda base:", self.currency_box)
+        general.addRow("Formato de montos:", QLabel("$1.234.567 · USD 1.234,56", self))
+        general.addRow("Cuenta para registro rápido:", self.account_box)
+        general.addRow("Categoría para gastos:", self.category_box)
+        general.addRow("Avisar en presupuestos desde:", self.threshold_spin)
+        general.addRow("Tema Matrix RGB:", self.animations_check)
+        backups = self._add_tab("Respaldos")
+        backups.addRow("Respaldo automático:", self.frequency_box)
+        backups.addRow("Copias que se conservan:", self.keep_spin)
+        backups.addRow("Carpeta:", self.folder_edit)
+        backups.addRow("", folder_buttons)
+        backups.addRow(backup_note)
+        rates = self._add_tab("Tasas")
+        rates.addRow("Tasas en línea:", self.external_check)
+        rates.addRow("Servicio de tasas:", self.url_edit)
+        rates.addRow("Tiempo máximo de espera:", self.timeout_spin)
 
         self.external_check.toggled.connect(self._sync_network_fields)
         self._sync_network_fields(self.external_check.isChecked())
+
+    def _add_tab(self, title: str) -> QFormLayout:
+        tab = QWidget(self.tabs)
+        form = QFormLayout(tab)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
+        self.tabs.addTab(tab, title)
+        return form
+
+    def _choose_folder(self) -> None:
+        folder = QFileDialog.getExistingDirectory(
+            self, "Carpeta de los respaldos automáticos", self.folder_edit.text()
+        )
+        if folder:
+            self._set_folder(str(Path(folder)))
+
+    def _set_folder(self, folder: str) -> None:
+        self.folder_edit.setText(folder)
+        self.folder_edit.setToolTip(folder)
+        self.folder_edit.setCursorPosition(0)
 
     def _sync_network_fields(self, enabled: bool) -> None:
         self.url_edit.setEnabled(enabled)
@@ -70,13 +138,20 @@ class SettingsDialog(FormDialog):
         url = self.url_edit.text().strip()
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https") or not parts.netloc:
+            self.tabs.setCurrentWidget(self.url_edit.parentWidget())
             raise InputError("La dirección del servicio de tasas debe comenzar con https://")
+        folder = self.folder_edit.text()
         changes = {
             "general": {"base_currency": self.currency_box.value().value},
             "network": {
                 "external_rates_enabled": self.external_check.isChecked(),
                 "rate_provider_url": url,
                 "rate_query_timeout_seconds": self.timeout_spin.value(),
+            },
+            "backups": {
+                "frequency": self.frequency_box.value(),
+                "keep": self.keep_spin.value(),
+                "folder": None if folder == self._default_folder else folder,
             },
             "budgets": {"alert_threshold_percent": self.threshold_spin.value()},
             "ui": {

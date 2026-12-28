@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtCore import QByteArray, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -35,12 +35,20 @@ from money_console.presentation.reports_page import ReportsPage
 from money_console.presentation.review_page import ReviewPage
 from money_console.presentation.settings_dialog import SettingsDialog
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import THEME_LABELS, ThemeName, active_theme, apply_theme
+from money_console.presentation.theme import (
+    THEME_LABELS,
+    ThemeName,
+    Tone,
+    ToneLabel,
+    active_theme,
+    apply_theme,
+)
 from money_console.presentation.widgets import show_failure
 
 logger = logging.getLogger(__name__)
 
 NOTICE_MS = 4000
+BACKUP_CHECK_MS = 60 * 60 * 1000  # For those who leave the application open for days.
 SIDEBAR_WIDTH = 170
 
 
@@ -89,13 +97,22 @@ class MainWindow(QMainWindow):
         self.busy_label.hide()
         self.statusBar().addPermanentWidget(self.busy_label)
         self.runner.busy_changed.connect(self.busy_label.setVisible)
+        self.backup_label = ToneLabel(Tone.WARNING, "Sin respaldo automático", self)
+        self.backup_label.setWordWrap(False)
+        self.backup_label.hide()
+        self.statusBar().addPermanentWidget(self.backup_label)
         self.data_actions = DataActions(context, self.runner, self)
         self.data_actions.notified.connect(self._notify)
         self.data_actions.data_changed.connect(self._reload_page)
         self.data_actions.data_replaced.connect(self._replace_pages)
+        self.data_actions.backup_checked.connect(self._show_backup_problem)
+        self._backup_timer = QTimer(self)
+        self._backup_timer.timeout.connect(self.data_actions.back_up_if_due)
+        self._backup_timer.start(BACKUP_CHECK_MS)
         self._build_menu()
         self._sync_theme()
         self._sync_animations()
+        self.data_actions.back_up_if_due()
 
     def _create_pages(self) -> None:
         context, runner = self._context, self.runner
@@ -291,6 +308,11 @@ class MainWindow(QMainWindow):
         self._sync_animations()
         self._notify("Ajustes guardados")
         self._reload_page()
+        self.data_actions.back_up_if_due()
+
+    def _show_backup_problem(self, reason: str) -> None:
+        self.backup_label.setToolTip(reason)
+        self.backup_label.setVisible(bool(reason))
 
     def _notify(self, message: str) -> None:
         self.statusBar().showMessage(message, NOTICE_MS)

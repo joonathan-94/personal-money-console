@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -11,7 +11,7 @@ from money_console.application.csv_service import CsvKind
 from money_console.config.settings import load_settings
 from money_console.domain.enums import AccountType, CurrencyUnit, KakeiboGroup, MovementKind
 from money_console.presentation import data_actions
-from money_console.presentation.data_actions import BusyDialog, ImportDialog
+from money_console.presentation.data_actions import BusyDialog, ImportDialog, RestoreDialog
 from money_console.presentation.pages import CategoriesPage
 
 
@@ -191,6 +191,99 @@ def test_restore_backup(
     # Quick actions work on the new pages.
     window.dashboard_page.review_button.click()
     assert window.stack.currentWidget() is window.review_page
+
+
+@pytest.fixture
+def stored(context) -> list[dict]:
+    """Rows that make the data worth a backup."""
+    with context.services.accounts._uow_factory() as uow:
+        rows = uow.backups.tables["accounts"]
+    rows.append({"name": "Caja"})
+    return rows
+
+
+def _copies(context) -> list:
+    return sorted(context.paths.automatic_backup_dir.rglob("auto_*.json"))
+
+
+def test_automatic_backup_at_start(stored, context, window) -> None:
+    assert len(_copies(context)) == 1
+    assert "Caja" in _copies(context)[0].read_text(encoding="utf-8")
+    assert not window.backup_label.isVisible()
+
+
+def test_no_automatic_backup_when_disabled(window, context, stored, settle) -> None:
+    context.settings.backups.frequency = "never"
+    window.data_actions.back_up_if_due()
+    settle()
+    assert _copies(context) == []
+
+
+def test_a_failed_automatic_backup_does_not_interrupt(
+    window, context, stored, settle, messages, open_form, tmp_path, choose, monkeypatch
+) -> None:
+    blocked = tmp_path / "archivo"
+    blocked.write_text("", encoding="utf-8")
+    context.settings.backups.folder = str(blocked)
+    window.data_actions.back_up_if_due()
+    settle()
+    assert window.backup_label.isVisible()
+    assert "No se pudo guardar" in window.backup_label.toolTip()
+    assert messages == []
+
+    # Choosing a good folder in the settings fixes it at once.
+    good = tmp_path / "otro disco"
+    good.mkdir()
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_args: str(good))
+    window.open_settings()
+    dialog = open_form()
+    dialog.folder_button.click()
+    dialog.keep_spin.setValue(3)
+    dialog.submit()
+    settle()
+    assert not window.backup_label.isVisible()
+    assert len(list(good.rglob("auto_*.json"))) == 1
+    saved = load_settings(context.paths, env_files=(), environ={}).backups
+    assert (saved.folder, saved.keep, saved.frequency) == (str(good), 3, "daily")
+
+    window.open_settings()
+    dialog = open_form()
+    dialog.default_folder_button.click()
+    dialog.submit()
+    settle()
+    assert load_settings(context.paths, env_files=(), environ={}).backups.folder is None
+
+
+def test_restore_an_automatic_backup(
+    qtbot, window, context, stored, settle, open_form, messages, choose, tmp_path, monkeypatch
+) -> None:
+    window.data_actions.back_up_if_due()
+    settle()
+    (recent,) = _copies(context)
+    before = datetime.now() - timedelta(days=3)
+    old = recent.with_name(before.strftime("auto_%Y-%m-%d_%H%M%S.json"))
+    old.write_text(recent.read_text(encoding="utf-8").replace("Caja", "Antigua"), encoding="utf-8")
+    questions = []
+    monkeypatch.setattr(
+        data_actions, "confirm", lambda _parent, _title, text, _accept: questions.append(text) or 1
+    )
+
+    window.data_actions.restore_backup()
+    dialog = open_form()
+    assert isinstance(dialog, RestoreDialog)
+    assert [backup.path for backup in dialog.table.records] == [recent, old]
+    dialog.table.selectRow(1)
+    dialog.submit()
+    settle()
+    with context.services.accounts._uow_factory() as uow:
+        assert uow.backups.tables["accounts"] == [{"name": "Antigua"}]
+    assert "Cuentas: 1" in questions[0]
+
+    choose(tmp_path / "falta.json")
+    window.data_actions.restore_backup()
+    open_form().other_button.click()
+    qtbot.waitUntil(lambda: len(messages) == 2)
+    assert "No se pudo leer «falta.json»" in messages[-1]
 
 
 def test_busy_dialog_cannot_be_dismissed(qtbot, window) -> None:
