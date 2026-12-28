@@ -31,8 +31,9 @@ from money_console.presentation.formatting import (
 )
 from money_console.presentation.help import open_help
 from money_console.presentation.month_shadows import MonthShadows
+from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import Task, TaskRunner
-from money_console.presentation.theme import Heading, Tone
+from money_console.presentation.theme import Heading
 from money_console.presentation.widgets import (
     Column,
     EmptyState,
@@ -51,6 +52,7 @@ class Page(QWidget):
     help_topic = ""
     notified = Signal(str)
     section_requested = Signal(str)
+    history_requested = Signal(str, int)
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(parent)
@@ -183,6 +185,8 @@ class CatalogPage[T: (AccountDTO, CategoryDTO, TagDTO)](Page):
         self.toggle_button.clicked.connect(self._toggle_selected)
         self.inactive_check.toggled.connect(self.reload)
         self.table.doubleClicked.connect(self._edit_selected)
+        self.table.set_actions(self.edit_button, self.toggle_button)
+        self.table.set_history(lambda r: self.history_requested.emit(self.audited_as, r.id))
         self.table.selection_changed.connect(self._sync_buttons)
         self._sync_buttons()
 
@@ -248,6 +252,7 @@ def _state(record: AccountDTO | CategoryDTO | TagDTO) -> str:
 class AccountsPage(CatalogPage[AccountDTO]):
     title = "Cuentas"
     help_topic = "cuentas"
+    audited_as = "Account"
     new_text = "Nueva cuenta"
     empty_text = (
         "Una cuenta es cualquier lugar donde tienes o debes dinero: tu cuenta del banco, "
@@ -279,6 +284,7 @@ class AccountsPage(CatalogPage[AccountDTO]):
 class CategoriesPage(CatalogPage[CategoryDTO]):
     title = "Categorías"
     help_topic = "categorias"
+    audited_as = "Category"
     new_text = "Nueva categoría"
     empty_text = (
         "Las categorías dicen en qué gastas y pertenecen a uno de los cuatro grupos Kakeibo. "
@@ -328,6 +334,7 @@ class CategoriesPage(CatalogPage[CategoryDTO]):
 class TagsPage(CatalogPage[TagDTO]):
     title = "Etiquetas"
     help_topic = "etiquetas"
+    audited_as = "Tag"
     new_text = "Nueva etiqueta"
     empty_text = (
         "Las etiquetas son opcionales. Sirven para reunir movimientos de distintas "

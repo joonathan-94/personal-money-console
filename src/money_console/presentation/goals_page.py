@@ -18,8 +18,9 @@ from money_console.domain.enums import AllocationDirection, CurrencyUnit, GoalSt
 from money_console.presentation.formatting import format_date, format_percent, format_signed
 from money_console.presentation.goal_dialogs import AllocationDialog, GoalDialog
 from money_console.presentation.pages import Page
+from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Tone, ToneLabel
+from money_console.presentation.theme import ToneLabel
 from money_console.presentation.widgets import (
     Column,
     EmptyState,
@@ -47,6 +48,7 @@ class GoalsPage(Page):
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)
         toolbar = QHBoxLayout()
+        toolbar.setSpacing(11)  # The widest one: with more, the whole window would need to grow.
         self.new_button = PrimaryButton("Nueva meta", self)
         self.contribute_button = QPushButton("Aportar", self)
         self.withdraw_button = QPushButton("Retirar", self)
@@ -148,6 +150,16 @@ class GoalsPage(Page):
         self.remove_button.clicked.connect(self._remove_allocation)
         self.finished_check.toggled.connect(self.reload)
         self.table.doubleClicked.connect(self._edit_selected)
+        self.table.set_actions(
+            self.edit_button,
+            self.contribute_button,
+            self.withdraw_button,
+            self.close_button,
+            self.archive_button,
+            self.reopen_button,
+        )
+        self.history_table.set_actions(delete=self.remove_button)
+        self.table.set_history(lambda g: self.history_requested.emit("SavingsGoal", g.id))
         self.table.selection_changed.connect(self._show_selected)
         self.history_table.selection_changed.connect(self._sync_remove_button)
         self._show_selected()

@@ -26,10 +26,12 @@ from money_console.presentation.formatting import (
     format_date,
     format_signed,
 )
+from money_console.presentation.motion import motion
 from money_console.presentation.movement_dialog import MovementDialog, MovementLookups
 from money_console.presentation.pages import Page
+from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Tone, ToneLabel
+from money_console.presentation.theme import ToneLabel
 from money_console.presentation.transfer_dialog import TransferDialog, transfer_accounts
 from money_console.presentation.widgets import (
     AmountEdit,
@@ -116,11 +118,14 @@ class MovementsPage(Page):
         self.detail_label = QLabel(self)
         self.detail_label.setWordWrap(True)
         self.detail_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.detail_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self.page_layout.addWidget(self.detail_label)
         self._build_pager()
 
         self.table.selection_changed.connect(self._sync_selection)
         self.table.doubleClicked.connect(self._edit_selected)
+        self.table.set_actions(self.edit_button, delete=self.delete_button)
+        self.table.set_history(self._show_history)
         self._sync_selection()
 
     def _build_toolbar(self) -> None:
@@ -192,6 +197,7 @@ class MovementsPage(Page):
         self.more_filters = QWidget(self)
         more = QVBoxLayout(self.more_filters)
         more.setContentsMargins(0, 0, 0, 0)
+        more.setSpacing(12)
         choices = QHBoxLayout()
         for widget in (self.kind_filter, self.group_filter, self.min_edit, self.max_edit):
             choices.addWidget(widget, 1)
@@ -290,6 +296,8 @@ class MovementsPage(Page):
 
     def _show_more_filters(self, visible: bool) -> None:
         self.more_filters.setVisible(visible)
+        if visible:
+            motion().appear(self.more_filters)
         self._sync_filter_buttons()
 
     def _sync_filter_buttons(self) -> None:
@@ -413,6 +421,7 @@ class MovementsPage(Page):
         )
         self.table.set_records(page.items)
         self.table.setVisible(bool(page.total))
+        self.detail_label.setVisible(bool(page.total))
         self.empty_state.setVisible(not page.total and not self._is_filtered)
         self.no_matches.setVisible(not page.total and self._is_filtered)
         last = self._offset + len(page.items)
@@ -424,13 +433,24 @@ class MovementsPage(Page):
         self.previous_button.setEnabled(self._offset > 0)
         self.next_button.setEnabled(last < page.total)
 
+    def _show_history(self, movement: MovementDTO) -> None:
+        # The two movements of a transfer change together, so the history is that of both.
+        if movement.transfer_id is not None:
+            self.history_requested.emit("Transfer", movement.transfer_id)
+        else:
+            self.history_requested.emit("Movement", movement.id)
+
     def _sync_selection(self) -> None:
         movement = self.table.selected()
         deleted = movement is not None and movement.is_deleted
         self.edit_button.setEnabled(movement is not None and not deleted)
         self.delete_button.setEnabled(movement is not None)
         self.delete_button.setText("Restaurar" if deleted else "Eliminar")
-        self.detail_label.setText(self._describe(movement) if movement else "")
+        self.detail_label.setText(
+            self._describe(movement) if movement else "Elige un movimiento para ver su detalle."
+        )
+        # Always two lines: the rows must not move under the mouse between two clicks.
+        self.detail_label.setMinimumHeight(self.detail_label.fontMetrics().lineSpacing() * 2)
 
     @staticmethod
     def _describe(movement: MovementDTO) -> str:
@@ -482,7 +502,8 @@ class MovementsPage(Page):
                 "Podrás recuperarlo con «Incluir eliminados»."
             )
             message = f"{noun} eliminad{ending}"
-        if confirm(self, accept, f"{self._describe(movement)}\n\n{question}", accept):
+        question = f"{self._describe(movement)}\n\n{question}"
+        if confirm(self, accept, question, accept, danger=not movement.is_deleted):
             self.run(lambda: action(record_id), lambda _result: self._finish_toggle(message))
 
     def _finish_toggle(self, message: str) -> None:

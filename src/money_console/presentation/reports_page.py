@@ -7,7 +7,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -45,14 +44,15 @@ from money_console.presentation.formatting import (
     format_period,
 )
 from money_console.presentation.pages import Page
+from money_console.presentation.palettes import Tone
 from money_console.presentation.report_export import EXPORT_FORMATS
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Tone
 from money_console.presentation.widgets import (
     ChoiceBox,
     Column,
     DateEdit,
     RecordTable,
+    Tabs,
 )
 
 CUSTOM_RANGE = "custom"
@@ -136,7 +136,7 @@ class ReportsPage(Page):
         self.evolution_view = ChartView("No hay ingresos ni gastos en estas fechas.", self)
         self.groups_view = ChartView("No hay gastos en estas fechas.", self)
         self.goals_view = ChartView("No hay metas para este reporte.", self)
-        self.tabs = QTabWidget(self)
+        self.tabs = Tabs(self)
         for title, chart, table in (
             ("Evolución", self.evolution_view, self.months_table),
             ("Grupos y categorías", self.groups_view, self.categories_table),

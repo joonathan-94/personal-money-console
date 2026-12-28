@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 
 from PySide6.QtCore import QByteArray, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -25,7 +28,9 @@ from money_console.application.user_admin_service import UserAdminService
 from money_console.bootstrap import AppContext, apply_settings
 from money_console.config.settings import AppSettings, SettingsError, save_preferences
 from money_console.domain.enums import MovementKind
+from money_console.presentation.activity_dialog import ActivityDialog
 from money_console.presentation.budgets_page import BudgetsPage
+from money_console.presentation.code_rain import CodeRain
 from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.data_actions import CSV_LABELS, DataActions
 from money_console.presentation.goals_page import GoalsPage
@@ -39,6 +44,14 @@ from money_console.presentation.motion import BusyLine, motion
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.movements_page import MovementsPage
 from money_console.presentation.pages import AccountsPage, CategoriesPage, Page, TagsPage
+from money_console.presentation.palettes import (
+    TEXT_SIZE_LABELS,
+    THEME_LABELS,
+    TextSize,
+    ThemeName,
+    Tone,
+    Vision,
+)
 from money_console.presentation.plan_page import PlanPage
 from money_console.presentation.rates_page import RatesPage
 from money_console.presentation.recurring_page import RecurringPage
@@ -48,22 +61,23 @@ from money_console.presentation.settings_dialog import SettingsDialog
 from money_console.presentation.start_dialog import StartDialog
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import (
-    THEME_LABELS,
-    ThemeName,
-    Tone,
     ToneLabel,
     active_theme,
+    active_vision,
     apply_theme,
     is_matrix,
+    scaled,
+    text_scale,
 )
+from money_console.presentation.toast import Toast
 from money_console.presentation.users_page import UsersPage
 from money_console.presentation.widgets import show_failure
 
 logger = logging.getLogger(__name__)
 
-NOTICE_MS = 4000
 BACKUP_CHECK_MS = 60 * 60 * 1000  # For those who leave the application open for days.
 SIDEBAR_WIDTH = 190
+SIDEBAR_ICON = 20
 # What the widest and the tallest section need, so opening them never resizes the window.
 MIN_CONTENT = QSize(772, 577)
 MIN_CONSOLE_CONTENT = QSize(894, 566)  # Its letters are wider.
@@ -77,12 +91,36 @@ SECTIONS: tuple[tuple[str, tuple[type[Page], ...]], ...] = (
 )
 
 
+def _room() -> QSize:
+    return MIN_CONSOLE_CONTENT if is_matrix() else MIN_CONTENT
+
+
 class _SectionStack(QStackedWidget):
     """Sections created so far, with room for those that are not there yet."""
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        room = MIN_CONSOLE_CONTENT if is_matrix() else MIN_CONTENT
-        return super().minimumSizeHint().expandedTo(room)
+        if text_scale() > 1 and self.currentWidget() is not None:
+            return self.currentWidget().minimumSizeHint()  # Only this one may need to scroll.
+        return super().minimumSizeHint().expandedTo(_room())
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        """Without this, the area would scroll to give each section its ideal height."""
+        layout = self.currentWidget().layout() if text_scale() > 1 and self.count() else None
+        return layout.totalMinimumHeightForWidth(width) if layout is not None else -1
+
+
+class _SectionArea(QScrollArea):
+    """With large texts, a section scrolls instead of asking for a window that does not fit."""
+
+    def __init__(self, stack: _SectionStack, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setWidgetResizable(True)
+        self.setWidget(stack)
+        stack.currentChanged.connect(lambda _index: stack.updateGeometry())
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return _room() if text_scale() > 1 else self.widget().minimumSizeHint()
 
 
 class MainWindow(QMainWindow):
@@ -107,7 +145,7 @@ class MainWindow(QMainWindow):
         self._restore_geometry()
 
         self.navigation = Navigation(self)
-        self.navigation.setSpacing(2)
+        self.navigation.setSpacing(1)
         self.stack = _SectionStack(self)
         self.sections = tuple(
             section
@@ -125,14 +163,16 @@ class MainWindow(QMainWindow):
         self.theme_button = QPushButton(self)
         self.theme_button.setToolTip("Cambiar el tema (Ctrl+Shift+T pasa al siguiente)")
         self.rgb_line = RgbLine(self)
+        self.rain = CodeRain(self)
         sidebar = QWidget(self)
         sidebar.setObjectName("sidebar")
         sidebar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        sidebar.setFixedWidth(SIDEBAR_WIDTH)
+        self.sidebar = sidebar
         sidebar_layout = QVBoxLayout(sidebar)
         sidebar_layout.setContentsMargins(0, 0, 1, 0)  # The border on the right stays visible.
         sidebar_layout.setSpacing(6)
-        sidebar_layout.addWidget(self.navigation, 1)
+        sidebar_layout.addWidget(self.navigation)
+        sidebar_layout.addWidget(self.rain, 1)
         footer = QHBoxLayout()
         footer.setContentsMargins(8, 0, 9, 8)
         footer.addWidget(self.theme_button)
@@ -144,7 +184,8 @@ class MainWindow(QMainWindow):
         content = QVBoxLayout()
         content.setSpacing(0)
         content.addWidget(self.busy_line)
-        content.addWidget(self.stack, 1)
+        self.section_area = _SectionArea(self.stack, self)
+        content.addWidget(self.section_area, 1)
         body.addLayout(content, 1)
         central = QWidget(self)
         layout = QVBoxLayout(central)
@@ -153,7 +194,9 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.rgb_line)
         layout.addLayout(body, 1)
         self.setCentralWidget(central)
+        self.toast = Toast(central, self.section_area)
 
+        self.statusBar().setSizeGripEnabled(False)  # The borders of the window already resize it.
         self.busy_label = QLabel("Trabajando…", self)
         self.busy_label.hide()
         self.statusBar().addPermanentWidget(self.busy_label)
@@ -188,6 +231,7 @@ class MainWindow(QMainWindow):
         self._locked = True
         while popup := QApplication.activePopupWidget():
             popup.close()
+        motion().finish_popups()  # One half open would make its window visible again.
         # Transparent rather than hidden: hiding a dialog that is waiting would close it.
         covered = [w for w in QApplication.topLevelWidgets() if w.isVisible()]
         for widget in covered:
@@ -229,6 +273,7 @@ class MainWindow(QMainWindow):
             page = self._pages[kind] = kind(self._context, self.runner, self, *extra)
             page.notified.connect(self._notify)
             page.section_requested.connect(self.open_section)
+            page.history_requested.connect(self.open_record_history)
             if isinstance(page, DashboardPage):
                 self._connect_dashboard(page)
             self.stack.addWidget(page)
@@ -319,6 +364,7 @@ class MainWindow(QMainWindow):
         view_menu.addMenu(self._build_theme_menu())
         self._add_action(view_menu, "Siguiente tema", "Ctrl+Shift+T", self._next_theme)
         view_menu.addSeparator()
+        self._add_action(view_menu, "Historial de actividad…", "Ctrl+H", self.open_history)
         self._add_action(view_menu, "Actualizar", "F5", self._reload_page)
 
         help_menu = self.menuBar().addMenu("Ayuda")
@@ -335,19 +381,61 @@ class MainWindow(QMainWindow):
             action.triggered.connect(lambda _checked=False, n=name: self.set_theme(n))
             menu.addAction(action)
             self.theme_actions[name] = action
+        menu.addSeparator()
+        menu.addMenu(self._build_text_menu(menu))
+        self.contrast_action = QAction("Contraste reforzado", menu, checkable=True)
+        self.contrast_action.triggered.connect(lambda on: self.set_vision(high_contrast=on))
+        self.warm_action = QAction("Tonos cálidos (menos luz azul)", menu, checkable=True)
+        self.warm_action.triggered.connect(lambda on: self.set_vision(warm=on))
+        menu.addActions([self.contrast_action, self.warm_action])
         self.theme_button.setMenu(menu)
+        return menu
+
+    def _build_text_menu(self, parent: QMenu) -> QMenu:
+        menu = QMenu("Tamaño del texto", parent)
+        group = QActionGroup(menu)
+        self.text_actions: dict[TextSize, QAction] = {}
+        for size, label in TEXT_SIZE_LABELS.items():
+            action = QAction(label, group, checkable=True)
+            action.triggered.connect(lambda _checked=False, s=size: self.set_vision(text_size=s))
+            menu.addAction(action)
+            self.text_actions[size] = action
+        menu.addSeparator()
+        self._add_action(menu, "Aumentar", "Ctrl++", lambda: self._step_text(1))
+        self._add_action(menu, "Reducir", "Ctrl+-", lambda: self._step_text(-1))
         return menu
 
     def set_theme(self, name: ThemeName) -> None:
         """Change the look at once and remember it for the next start."""
+        self._change_look(name, active_vision())
+        self._save_ui(theme=name.value)
+
+    def set_vision(self, **changes: object) -> None:
+        """Change what helps this person to read, in any theme, and remember it."""
+        vision = replace(active_vision(), **changes)
+        self._change_look(active_theme(), vision)
+        self._save_ui(
+            text_size=vision.text_size.value,
+            high_contrast=vision.high_contrast,
+            warm_colors=vision.warm,
+        )
+        if "text_size" in changes:
+            self._reload_page()  # What fits in a row depends on the size.
+
+    def _step_text(self, step: int) -> None:
+        sizes = list(TextSize)
+        place = sizes.index(active_vision().text_size) + step
+        if 0 <= place < len(sizes):
+            self.set_vision(text_size=sizes[place])
+
+    def _change_look(self, name: ThemeName, vision: Vision) -> None:
         origin = self.theme_button.mapTo(self, self.theme_button.rect().center())
 
         def change() -> None:
-            apply_theme(QApplication.instance(), name)
+            apply_theme(QApplication.instance(), name, vision)
             self._sync_theme()
 
         motion().reveal(self, origin, change)
-        self._save_ui(theme=name.value)
 
     def _next_theme(self) -> None:
         names = list(THEME_LABELS)
@@ -355,7 +443,13 @@ class MainWindow(QMainWindow):
 
     def _sync_theme(self) -> None:
         name = active_theme()
+        vision = active_vision()
         self.theme_actions[name].setChecked(True)
+        self.text_actions[vision.text_size].setChecked(True)
+        self.contrast_action.setChecked(vision.high_contrast)
+        self.warm_action.setChecked(vision.warm)
+        self.sidebar.setFixedWidth(scaled(SIDEBAR_WIDTH))
+        self.navigation.setIconSize(QSize(1, 1) * scaled(SIDEBAR_ICON))
         self.theme_button.setText(f"Tema: {THEME_LABELS[name]}")
         for decoration in (self.rgb_line, *self.findChildren(MonthShadows)):
             decoration.sync_theme()
@@ -365,12 +459,14 @@ class MainWindow(QMainWindow):
         for row in range(self.navigation.count()):
             item = self.navigation.item(row)
             item.setIcon(section_icon(item.text(), normal, selected))
+        for widget in (self.navigation, self.stack, self.section_area):
+            widget.updateGeometry()  # Their sizes depend on the texts and on the theme.
 
     def _sync_animations(self) -> None:
         motion().set_enabled(self._context.settings.ui.animations)
         for animation in self.findChildren(Animation):
             animation.sync()
-        self.navigation.viewport().update()  # The rain is not even drawn without motion.
+        self.rain.update()  # It is not even drawn without motion.
 
     def _save_ui(self, **values: object) -> None:
         """Store preferences whose loss is not worth interrupting the user."""
@@ -380,7 +476,7 @@ class MainWindow(QMainWindow):
             )
         except SettingsError:
             logger.warning("Failed to save UI preferences.", exc_info=True)
-            self._notify("No se pudo guardar la preferencia")
+            self._notify("No se pudo guardar la preferencia", Tone.WARNING)
 
     def _restore_geometry(self) -> None:
         """Open where it was closed; Qt moves it back when that screen is gone."""
@@ -396,6 +492,27 @@ class MainWindow(QMainWindow):
             action.setShortcut(QKeySequence(shortcut))
         action.triggered.connect(handler)
         menu.addAction(action)
+
+    def open_history(self) -> None:
+        """Show what the user did and, with several users, who signed in."""
+        load_access = None
+        if self._admin is not None:
+            load_access = self._admin.recent_access
+        elif self._auth is not None:
+            auth, name = self._auth, self._context.user.username
+            load_access = lambda: auth.recent_access(name)  # noqa: E731
+        ActivityDialog(
+            self._context.services,
+            self.runner,
+            self,
+            load_access=load_access,
+            shows_everyone=self._admin is not None,
+        ).open()
+
+    def open_record_history(self, entity_type: str, record_id: int) -> None:
+        ActivityDialog(
+            self._context.services, self.runner, self, record=(entity_type, record_id)
+        ).open()
 
     def _open_help(self) -> None:
         self.stack.currentWidget().open_help()
@@ -457,8 +574,10 @@ class MainWindow(QMainWindow):
         self.backup_label.setToolTip(reason)
         self.backup_label.setVisible(bool(reason))
 
-    def _notify(self, message: str) -> None:
-        self.statusBar().showMessage(message, NOTICE_MS)
+    def _notify(self, message: str, tone: Tone = Tone.POSITIVE) -> None:
+        self.toast.show_message(message, tone)
+        if tone is Tone.POSITIVE:
+            self.rain.surge()
 
     def _show_about(self) -> None:
         QMessageBox.about(

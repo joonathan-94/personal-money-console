@@ -14,7 +14,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from money_console.presentation.matrix_effects import Animation
-from money_console.presentation.theme import MATRIX_COLORS, Tone, is_matrix, shown_look
+from money_console.presentation.theme import is_matrix, shown_look
 
 BOX = 48  # Side of the square where each figure is drawn, before scaling it.
 SIDE = 28  # No taller than the button next to it, so the header keeps its height.
@@ -191,4 +191,4 @@ def _draw(painter: QPainter, figure: _Figure, *, closed: bool) -> None:
     painter.fillPath(figure.teeth, QColor(look.selected_text))
     if not closed:
         painter.fillPath(figure.eyes, dark)
-        painter.fillPath(figure.pupils, QColor(MATRIX_COLORS.tones[Tone.NEGATIVE]))
+        painter.fillPath(figure.pupils, QColor(look.danger))

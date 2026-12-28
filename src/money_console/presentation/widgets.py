@@ -8,8 +8,29 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from PySide6.QtCore import QAbstractTableModel, QDate, QModelIndex, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPalette, QShowEvent
+from PySide6.QtCore import (
+    QAbstractTableModel,
+    QDate,
+    QEvent,
+    QModelIndex,
+    QRectF,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
+)
+from PySide6.QtGui import (
+    QColor,
+    QContextMenuEvent,
+    QFont,
+    QKeyEvent,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPalette,
+    QShowEvent,
+    QWheelEvent,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -22,12 +43,15 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QPushButton,
     QSizePolicy,
+    QSpinBox,
     QStyledItemDelegate,
     QStyleOptionViewItem,
     QTableView,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -35,8 +59,16 @@ from PySide6.QtWidgets import (
 from money_console.presentation.errors import EXPECTED_ERRORS, error_message
 from money_console.presentation.formatting import InputError, format_decimal, parse_decimal
 from money_console.presentation.help import add_help_key
+from money_console.presentation.motion import motion
+from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Tone, ToneLabel, tone_color
+from money_console.presentation.theme import (
+    ToneLabel,
+    set_text_factor,
+    shown_look,
+    style_calendar,
+    tone_color,
+)
 
 CELL_PADDING = 20
 BAR_HEIGHT = 3
@@ -44,6 +76,9 @@ PERCENT_ROLE = Qt.ItemDataRole.UserRole
 MEASURED_ROWS = 100  # A whole page; measuring more only makes the window slower.
 EMPTY_TEXT_WIDTH = 460
 NOTE_WIDTH = 300
+VISIBLE_CHOICES = 14
+POPUP_MARGIN = 28  # Borders and scroll bar.
+SAVING_DELAY_MS = 250  # Most saves end before, and a flash would only distract.
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,12 +153,20 @@ class RecordTableModel[T](QAbstractTableModel):
 
 
 class _CellDelegate(QStyledItemDelegate):
-    """Reserves the cell margins, so values are never cut, and draws the bars."""
+    """Reserves the cell margins, so values are never cut, and draws the bars.
+
+    The row under the mouse is painted whole: a style sheet can only mark one cell.
+    """
 
     def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:  # noqa: N802
         return super().sizeHint(option, index) + QSize(CELL_PADDING, 0)
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
+        table = self.parent()
+        if index.row() == table.hovered_row and not table.selectionModel().isRowSelected(
+            index.row()
+        ):
+            painter.fillRect(option.rect, QColor(shown_look().hover))
         super().paint(painter, option, index)
         percent = index.data(PERCENT_ROLE)
         if percent is None:
@@ -147,7 +190,10 @@ class _CellDelegate(QStyledItemDelegate):
 
 
 class RecordTable[T](QTableView):
-    """Read-only table that shows one record per row and keeps the selection on refresh."""
+    """Read-only table that shows one record per row and keeps the selection on refresh.
+
+    What its buttons do is also in the menu of the right button and in the keyboard.
+    """
 
     selection_changed = Signal()
 
@@ -162,6 +208,11 @@ class RecordTable[T](QTableView):
     ) -> None:
         super().__init__(parent)
         self._empty_text = empty_text
+        self._actions: tuple[QPushButton, ...] = ()
+        self._delete_action: QPushButton | None = None
+        self._show_history: Callable[[T], object] | None = None
+        self.hovered_row = -1
+        self.setMouseTracking(True)
         self._model = RecordTableModel(columns, is_muted, self)
         self.setModel(self._model)
         self.setItemDelegate(_CellDelegate(self))
@@ -186,10 +237,77 @@ class RecordTable[T](QTableView):
 
     def set_records(self, records: Sequence[T]) -> None:
         selected = self.selected()
+        if self.records and list(records) != list(self.records):
+            motion().fade(self)
+        self.hovered_row = -1
         self._model.set_records(records)
         if selected is not None:
             self.select(selected.id)
         self.selection_changed.emit()
+
+    def set_actions(self, *buttons: QPushButton, delete: QPushButton | None = None) -> None:
+        """Offer these buttons on a row: the first enabled one with Enter, `delete` with Supr."""
+        self._actions = buttons if delete is None else (*buttons, delete)
+        self._delete_action = delete
+
+    def set_history(self, show: Callable[[T], object]) -> None:
+        """Offer what happened to a row, in the menu of the right button."""
+        self._show_history = show
+
+    def build_menu(self) -> QMenu:
+        """Return what can be done now with the selected row."""
+        menu = QMenu(self)
+        for button in self._actions:
+            if button.isEnabled() and not button.isHidden():
+                if button is self._delete_action and not menu.isEmpty():
+                    menu.addSeparator()
+                menu.addAction(button.text()).triggered.connect(button.click)
+        if self._show_history is not None:
+            show, record = self._show_history, self.selected()
+            menu.addSeparator()
+            menu.addAction("Ver historial").triggered.connect(lambda: show(record))
+        return menu
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802
+        # The press of the right button has already chosen the row under it, if there is one.
+        with_mouse = event.reason() == QContextMenuEvent.Reason.Mouse
+        if self.selected() is None or (with_mouse and not self.indexAt(event.pos()).isValid()):
+            return
+        menu = self.build_menu()
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        if not menu.isEmpty():
+            menu.popup(event.globalPos())
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        button = None
+        if self.selected() is not None:
+            if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                enabled = (b for b in self._actions if b.isEnabled() and not b.isHidden())
+                button = next(enabled, None)
+                button = None if button is self._delete_action else button
+            elif event.key() == Qt.Key.Key_Delete:
+                button = self._delete_action
+        if button is None:
+            super().keyPressEvent(event)
+        elif button.isEnabled() and not event.isAutoRepeat():
+            button.click()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        super().mouseMoveEvent(event)
+        self._hover(self.rowAt(round(event.position().y())))
+
+    def leaveEvent(self, event: QEvent) -> None:  # noqa: N802
+        super().leaveEvent(event)
+        self._hover(-1)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
+        super().wheelEvent(event)
+        self._hover(self.rowAt(round(event.position().y())))
+
+    def _hover(self, row: int) -> None:
+        if row != self.hovered_row:
+            self.hovered_row = row
+            self.viewport().update()
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         super().paintEvent(event)
@@ -216,11 +334,16 @@ class RecordTable[T](QTableView):
         return self.records[rows[0].row()] if rows else None
 
 
+def mark(widget: QWidget, name: str, value: bool = True) -> None:
+    """Change a property the style sheet looks at, in a widget that may already have its look."""
+    widget.setProperty(name, value)
+    widget.style().unpolish(widget)
+    widget.style().polish(widget)
+
+
 def make_primary(button: QPushButton) -> None:
-    """Fill the main button of a dialog, whose box may have given it its look already."""
-    button.setProperty("primary", True)
-    button.style().unpolish(button)
-    button.style().polish(button)
+    """Fill the main button of a dialog."""
+    mark(button, "primary")
 
 
 class PrimaryButton(QPushButton):
@@ -258,10 +381,7 @@ class EmptyState(QWidget):
         super().__init__(parent)
         self.title_label = QLabel(title, self)
         self.title_label.setObjectName("heading")
-        font = QFont()  # The family stays inherited, so it follows the theme.
-        font.setPointSizeF(font.pointSizeF() * 1.4)
-        font.setBold(True)
-        self.title_label.setFont(font)
+        set_text_factor(self.title_label, 1.4, QFont.Weight.Bold)
         self.text_label = QLabel(text, self)
         self.text_label.setWordWrap(True)
         self.text_label.setFixedWidth(EMPTY_TEXT_WIDTH)
@@ -317,7 +437,11 @@ class AmountEdit(QLineEdit):
         self.editingFinished.connect(self._normalize)
 
     def value(self) -> Decimal:
-        return parse_decimal(self.text())
+        try:
+            return parse_decimal(self.text())
+        except InputError as exc:
+            exc.field = self
+            raise
 
     def value_or_none(self) -> Decimal | None:
         return self.value() if self.text().strip() else None
@@ -332,12 +456,42 @@ class AmountEdit(QLineEdit):
             return
 
 
+def _scroll_past(field: QWidget, event: QWheelEvent, handle: Callable[[QWheelEvent], None]) -> None:
+    """Change a value with the wheel only in the field being used, never when passing over it."""
+    if field.hasFocus():
+        handle(event)
+    else:
+        event.ignore()
+
+
+class NumberEdit(QSpinBox):
+    """Whole number between two limits."""
+
+    def __init__(self, low: int, high: int, value: int, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setRange(low, high)
+        self.setValue(value)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
+        _scroll_past(self, event, super().wheelEvent)
+
+
 class DateEdit(QDateEdit):
     def __init__(self, value: date | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setCalendarPopup(True)
         self.setDisplayFormat("dd-MM-yyyy")
         self.set_value(value or date.today())
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        # Not before: creating a calendar for every date would slow the forms down.
+        style_calendar(self.calendarWidget())
+        super().mousePressEvent(event)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
+        _scroll_past(self, event, super().wheelEvent)
 
     def value(self) -> date:
         return self.date().toPython()
@@ -352,7 +506,18 @@ class ChoiceBox(QComboBox):
     def __init__(self, choices: Mapping[Any, str], parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._values: list[Any] = []
+        self.setItemDelegate(QStyledItemDelegate(self))  # The one of Qt ignores the style.
+        self.setMaxVisibleItems(VISIBLE_CHOICES)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.set_choices(choices)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
+        _scroll_past(self, event, super().wheelEvent)
+
+    def showPopup(self) -> None:  # noqa: N802
+        # The list may be wider than the box, so no name is cut.
+        self.view().setMinimumWidth(self.view().sizeHintForColumn(0) + POPUP_MARGIN)
+        super().showPopup()
 
     def set_choices(self, choices: Mapping[Any, str]) -> None:
         """Replace the options, keeping the current value when it is still available.
@@ -377,6 +542,20 @@ class ChoiceBox(QComboBox):
             self.setCurrentIndex(self._values.index(value))
 
 
+class Tabs(QTabWidget):
+    """Tabs whose content turns into the next one."""
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self._previous: QWidget | None = None
+        self.currentChanged.connect(self._turn)
+
+    def _turn(self, _index: int) -> None:
+        previous, self._previous = self._previous, self.currentWidget()
+        if previous is not None and self._previous is not None:
+            motion().fade_from(previous, self._previous)
+
+
 class FormDialog(QDialog):
     """Dialog that saves in a worker thread and stays open while there are errors."""
 
@@ -390,6 +569,11 @@ class FormDialog(QDialog):
         self._runner = runner
         self._saving = False
         self._stay_open = False
+        self._invalid: QWidget | None = None
+        self._saving_timer = QTimer(self)
+        self._saving_timer.setSingleShot(True)
+        self._saving_timer.setInterval(SAVING_DELAY_MS)
+        self._saving_timer.timeout.connect(lambda: self.accept_button.setText("Un momento…"))
         self.setWindowTitle(title)
         self.setMinimumWidth(420)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -407,9 +591,10 @@ class FormDialog(QDialog):
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel, self
         )
-        accept_button = self.buttons.button(QDialogButtonBox.StandardButton.Save)
-        accept_button.setText(accept_text)
-        make_primary(accept_button)
+        self._accept_text = accept_text
+        self.accept_button = self.buttons.button(QDialogButtonBox.StandardButton.Save)
+        self.accept_button.setText(accept_text)
+        make_primary(self.accept_button)
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
         self.buttons.accepted.connect(lambda: self.submit())
         self.buttons.rejected.connect(self.reject)
@@ -455,10 +640,14 @@ class FormDialog(QDialog):
         if self._saving:
             return
         self._stay_open = stay_open
+        self._set_invalid(None)
         try:
             operation = self.build_operation()
         except EXPECTED_ERRORS as exc:
             self.show_error(error_message(exc))
+            field = getattr(exc, "field", None)
+            if isinstance(field, QWidget):
+                self._set_invalid(field)
             return
         self._set_saving(True)
         self._runner.run(operation, self._handle_success, self.handle_failure, owner=self)
@@ -466,6 +655,15 @@ class FormDialog(QDialog):
     def handle_failure(self, exc: Exception) -> None:
         self._set_saving(False)
         self.show_error(error_message(exc))
+
+    def _set_invalid(self, field: QWidget | None) -> None:
+        """Point at the field to correct until the next attempt."""
+        if self._invalid is not None:
+            mark(self._invalid, "invalid", False)
+        self._invalid = field
+        if field is not None:
+            mark(field, "invalid")
+            field.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def show_error(self, text: str) -> None:
         self._show_message(text, Tone.NEGATIVE)
@@ -478,6 +676,7 @@ class FormDialog(QDialog):
         needed = self.layout().totalHeightForWidth(self.width())
         if needed > self.height():
             self.resize(self.width(), needed)
+        motion().appear(self.error_label)
 
     def reject(self) -> None:
         if not self._saving:
@@ -498,11 +697,20 @@ class FormDialog(QDialog):
         self.buttons.setEnabled(not saving)
         if saving:
             self.error_label.hide()
+            self._saving_timer.start()
+        else:
+            self._saving_timer.stop()
+            self.accept_button.setText(self._accept_text)
 
 
-def confirm(parent: QWidget, title: str, question: str, accept_text: str) -> bool:
-    box = QMessageBox(QMessageBox.Icon.Question, title, question, parent=parent)
+def confirm(
+    parent: QWidget, title: str, question: str, accept_text: str, *, danger: bool = False
+) -> bool:
+    """Ask before doing something; `danger` marks what loses data or cannot be undone."""
+    icon = QMessageBox.Icon.Warning if danger else QMessageBox.Icon.Question
+    box = QMessageBox(icon, title, question, parent=parent)
     accept = box.addButton(accept_text, QMessageBox.ButtonRole.AcceptRole)
+    mark(accept, "danger" if danger else "primary")
     cancel = box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(cancel)
     box.exec()

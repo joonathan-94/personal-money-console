@@ -11,7 +11,7 @@ from money_console.domain.period import Period
 from money_console.presentation import budgets_page, goals_page
 from money_console.presentation.budgets_page import BudgetsPage
 from money_console.presentation.goals_page import GoalsPage
-from money_console.presentation.theme import Tone
+from money_console.presentation.palettes import Tone
 
 pytestmark = pytest.mark.ui
 
@@ -74,14 +74,14 @@ def test_budget_forms_and_alerts(window, context, open_form, settle, monkeypatch
     page.new_button.click()
     assert open_form().scope_box.count() == 4
     open_form().reject()
-    monkeypatch.setattr(budgets_page, "confirm", lambda *_: True)
+    monkeypatch.setattr(budgets_page, "confirm", lambda *_, **_options: True)
     page.delete_button.click()
     settle()
     assert not page.table.records
 
 
 def test_closing_and_reopening_a_month(window, context, settle, monkeypatch) -> None:
-    monkeypatch.setattr(budgets_page, "confirm", lambda *_: True)
+    monkeypatch.setattr(budgets_page, "confirm", lambda *_, **_options: True)
     previous = Period.current().shift(-1)
     context.services.budgets.create(
         BudgetInput(previous, Decimal(100), kakeibo_group=KakeiboGroup.EXTRA)
@@ -105,7 +105,7 @@ def test_closing_and_reopening_a_month(window, context, settle, monkeypatch) -> 
 
 
 def test_virtual_goal_flow(window, context, open_form, settle, monkeypatch) -> None:
-    monkeypatch.setattr(goals_page, "confirm", lambda *_: True)
+    monkeypatch.setattr(goals_page, "confirm", lambda *_, **_options: True)
     page = _open(window, settle, GoalsPage)
     page.new_button.click()
     form = open_form()

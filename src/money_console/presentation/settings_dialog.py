@@ -13,8 +13,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
-    QSpinBox,
-    QTabWidget,
     QWidget,
 )
 
@@ -25,7 +23,7 @@ from money_console.domain.user import Role
 from money_console.presentation.formatting import CURRENCY_LABELS, InputError
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.widgets import ChoiceBox, FormDialog
+from money_console.presentation.widgets import ChoiceBox, FormDialog, NumberEdit, Tabs
 
 BACKUP_FREQUENCY_LABELS = {"daily": "Cada día", "weekly": "Cada semana", "never": "Nunca"}
 
@@ -52,31 +50,23 @@ class SettingsDialog(FormDialog):
             {None: "Preguntar siempre"} | lookups.active_categories(), self
         )
         self.category_box.set_value(settings.ui.default_category_id)
-        self.threshold_spin = QSpinBox(self)
-        self.threshold_spin.setRange(1, 100)
+        self.threshold_spin = NumberEdit(1, 100, settings.budgets.alert_threshold_percent, self)
         self.threshold_spin.setSuffix(" % de uso")
-        self.threshold_spin.setValue(settings.budgets.alert_threshold_percent)
-        self.lock_spin = QSpinBox(self)
-        self.lock_spin.setRange(0, 240)
+        self.lock_spin = NumberEdit(0, 240, settings.security.lock_minutes, self)
         self.lock_spin.setSuffix(" minutos")
         self.lock_spin.setSpecialValueText("Nunca")
-        self.lock_spin.setValue(settings.security.lock_minutes)
         self.animations_check = QCheckBox("Mostrar animaciones", self)
         self.animations_check.setChecked(settings.ui.animations)
         self.external_check = QCheckBox("Permitir consultar tasas por Internet", self)
         self.external_check.setChecked(settings.network.external_rates_enabled)
         self.url_edit = QLineEdit(settings.network.rate_provider_url, self)
-        self.timeout_spin = QSpinBox(self)
-        self.timeout_spin.setRange(1, 60)
+        self.timeout_spin = NumberEdit(1, 60, settings.network.rate_query_timeout_seconds, self)
         self.timeout_spin.setSuffix(" s")
-        self.timeout_spin.setValue(settings.network.rate_query_timeout_seconds)
 
         self.frequency_box = ChoiceBox(BACKUP_FREQUENCY_LABELS, self)
         self.frequency_box.set_value(settings.backups.frequency)
-        self.keep_spin = QSpinBox(self)
-        self.keep_spin.setRange(1, 100)
+        self.keep_spin = NumberEdit(1, 100, settings.backups.keep, self)
         self.keep_spin.setPrefix("Las últimas ")
-        self.keep_spin.setValue(settings.backups.keep)
         self._default_folder = str(context.paths.automatic_backup_dir)
         self.folder_edit = QLineEdit(self)
         self.folder_edit.setReadOnly(True)
@@ -96,7 +86,7 @@ class SettingsDialog(FormDialog):
         )
         backup_note.setWordWrap(True)
 
-        self.tabs = QTabWidget(self)
+        self.tabs = Tabs(self)
         self.form.addRow(self.tabs)
         general = self._add_tab("General")
         general.addRow("Moneda base:", self.currency_box)
@@ -153,7 +143,9 @@ class SettingsDialog(FormDialog):
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https") or not parts.netloc:
             self.tabs.setCurrentWidget(self.url_edit.parentWidget())
-            raise InputError("La dirección del servicio de tasas debe comenzar con https://")
+            raise InputError(
+                "La dirección del servicio de tasas debe comenzar con https://", self.url_edit
+            )
         folder = self.folder_edit.text()
         changes = {
             "general": {"base_currency": self.currency_box.value().value},

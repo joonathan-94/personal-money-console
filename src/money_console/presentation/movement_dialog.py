@@ -18,7 +18,10 @@ from money_console.presentation.formatting import (
     InputError,
 )
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.theme import scaled
 from money_console.presentation.widgets import AmountEdit, ChoiceBox, DateEdit, FormDialog, Note
+
+TAGS_HEIGHT = 112  # Five tags.
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,7 +133,7 @@ class MovementDialog(FormDialog):
         self.form.addRow("Descripción:", self.description_edit)
 
         self.tag_list = QListWidget(self)
-        self.tag_list.setMaximumHeight(96)
+        self.tag_list.setMaximumHeight(scaled(TAGS_HEIGHT))
         assigned = {tag.id for tag in movement.tags} if movement else set()
         for tag in lookups.tags:
             if tag.is_active or tag.id in assigned:
@@ -181,7 +184,7 @@ class MovementDialog(FormDialog):
         category_id = self.category_box.value() if self.category_box else None
         amount = self.amount_edit.value()
         if self.category_box is not None and category_id is None:
-            raise InputError("Selecciona una categoría para el gasto.")
+            raise InputError("Selecciona una categoría para el gasto.", self.category_box)
         data = MovementInput(
             account_id=self.account_box.value(),
             kind=self._kind,

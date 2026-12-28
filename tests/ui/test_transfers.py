@@ -58,7 +58,9 @@ def test_withdrawal_edit_delete_and_restore(
     assert _balances(context) == {"Banco": "$70.000", "Billetera": "$130.000"}
 
     questions: list[str] = []
-    monkeypatch.setattr(movements_page, "confirm", lambda *args: questions.append(args[2]) or True)
+    monkeypatch.setattr(
+        movements_page, "confirm", lambda *args, **_options: questions.append(args[2]) or True
+    )
     page.table.selectRow(0)
     page.delete_button.click()
     settle()
@@ -110,7 +112,7 @@ def test_cross_currency_form_shows_the_calculated_amount(
 
 def test_transfer_needs_two_accounts(window, context, settle, monkeypatch) -> None:
     messages: list[str] = []
-    monkeypatch.setattr(pages, "confirm", lambda *args: messages.append(args[2]))
+    monkeypatch.setattr(pages, "confirm", lambda *args, **_options: messages.append(args[2]))
     _account(context, "Banco", AccountType.CHECKING)
     window.register_transfer()
     settle()

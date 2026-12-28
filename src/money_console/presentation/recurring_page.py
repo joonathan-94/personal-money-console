@@ -121,8 +121,13 @@ class RecurringPage(Page):
         self.confirm_button.clicked.connect(self._confirm_selected)
         self.skip_button.clicked.connect(self._skip_selected)
         self.table.doubleClicked.connect(self._edit_selected)
+        self.table.set_actions(
+            self.edit_button, self.toggle_button, self.history_button, delete=self.delete_button
+        )
         self.table.selection_changed.connect(self._sync_buttons)
         self.upcoming_table.doubleClicked.connect(self._confirm_selected)
+        self.upcoming_table.set_actions(self.confirm_button, self.skip_button)
+        self.table.set_history(lambda r: self.history_requested.emit("RecurringItem", r.id))
         self.upcoming_table.selection_changed.connect(self._sync_buttons)
         self._sync_buttons()
 
@@ -203,6 +208,7 @@ class RecurringPage(Page):
             f"¿Eliminar «{item.name}»?\n\nDejará de proponerse y perderás su historial de "
             "fechas. Los movimientos que ya registraste no cambian.",
             "Eliminar",
+            danger=True,
         ):
             self._change(
                 lambda: self.services.recurring.delete(item.id), f"«{item.name}» eliminado"

@@ -12,6 +12,8 @@ Escoge un período, como **Este mes** o **Últimos 6 meses**. Con **Elegir fecha
 - **Grupos y categorías**: en qué se fue el dinero.
 - **Metas**: el avance de tu ahorro.
 
+Pasa el ratón sobre un gráfico para ver las cifras exactas de ese mes, grupo o meta. También funciona en Inicio.
+
 Las transferencias entre tus cuentas y los ajustes no aparecen, porque no son ingresos ni gastos.
 
 ## Guardar un reporte

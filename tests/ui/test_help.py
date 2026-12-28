@@ -17,8 +17,9 @@ from money_console.presentation.help import HelpWindow, fold, open_help, search,
 from money_console.presentation.login_dialogs import LoginDialog
 from money_console.presentation.main_window import MainWindow
 from money_console.presentation.matrix_effects import CAPTION_ROLE
+from money_console.presentation.palettes import LOOKS, ThemeName
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import LOOKS, ThemeName, apply_theme
+from money_console.presentation.theme import apply_theme
 from money_console.presentation.widgets import FormDialog
 
 pytestmark = pytest.mark.ui
@@ -77,7 +78,7 @@ def test_the_manual_lists_every_shortcut(qtbot, context) -> None:
     sections = {f"Ctrl+{digit}" for digit in range(10)}
     listed = set(re.findall(r"`([^`]+)`", topics()["atajos"].markdown))
     assert sections <= keys
-    assert (keys - sections) | {"Ctrl+0", "Ctrl+9"} == listed - {"Enter", "Esc"}
+    assert (keys - sections) | {"Ctrl+0", "Ctrl+9"} == listed - {"Enter", "Supr", "Esc"}
     window.idle_monitor.set_minutes(0)
 
 

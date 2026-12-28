@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from decimal import Decimal
 from math import ceil, floor, log10
 
-from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPen
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPointF, QRectF, Qt, QVariantAnimation
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen
+from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
 from money_console.application.dto import GoalTotalDTO, GroupTotalDTO, MonthTotalDTO
 from money_console.presentation.formatting import (
@@ -20,7 +20,8 @@ from money_console.presentation.formatting import (
     format_period,
 )
 from money_console.presentation.motion import motion
-from money_console.presentation.theme import ChartColors, colors
+from money_console.presentation.palettes import ChartColors
+from money_console.presentation.theme import shown_look
 
 MAX_BAR_PX = 24
 BAR_RADIUS = 3
@@ -32,15 +33,17 @@ MARGIN = 8
 GROW_MS = 600
 LINE_WIDTH = 2
 
-Draw = Callable[[QPainter, ChartColors, QRectF], None]
+# Paints and returns the area of each month, group or goal, in the order of the tips.
+Draw = Callable[[QPainter, ChartColors, QRectF], list[QRectF]]
 
 
 @dataclass(frozen=True, slots=True)
 class Chart:
-    """What to draw plus the text that replaces it for screen readers."""
+    """What to draw, the text that replaces it for screen readers and the exact figures."""
 
     description: str
     draw: Draw
+    tips: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,11 +74,19 @@ def evolution_chart(months: Sequence[MonthTotalDTO], *, expense_only: bool = Fal
         for m in months
     ]
 
-    def draw(painter: QPainter, theme: ChartColors, area: QRectF) -> None:
+    def draw(painter: QPainter, theme: ChartColors, area: QRectF) -> list[QRectF]:
         series = [_Series("Gastos", theme.expense, expense)]
         if not expense_only:
             series.insert(0, _Series("Ingresos", theme.income, income))
-        _draw_evolution(painter, theme, area, series, labels)
+        return _draw_evolution(painter, theme, area, series, labels)
+
+    def tip(month: MonthTotalDTO) -> str:
+        title = format_period(month.period).capitalize()
+        if expense_only:
+            return f"{title}\nGastos: {month.expense}"
+        return (
+            f"{title}\nIngresos: {month.income}\nGastos: {month.expense}\nDiferencia: {month.net}"
+        )
 
     last = months[-1]
     return Chart(
@@ -83,6 +94,7 @@ def evolution_chart(months: Sequence[MonthTotalDTO], *, expense_only: bool = Fal
         + ("" if expense_only else f"ingresos {last.income}, ")
         + f"gastos {last.expense}.",
         draw,
+        tuple(map(tip, months)),
     )
 
 
@@ -92,10 +104,14 @@ def group_chart(groups: Sequence[GroupTotalDTO]) -> Chart | None:
     names = [KAKEIBO_GROUP_LABELS[group.kakeibo_group] for group in groups]
     percents = [group.percent for group in groups]
 
-    def draw(painter: QPainter, theme: ChartColors, area: QRectF) -> None:
-        _draw_percent_bars(painter, theme, area, names, percents, theme.expense, track=False)
+    def draw(painter: QPainter, theme: ChartColors, area: QRectF) -> list[QRectF]:
+        return _draw_percent_bars(painter, theme, area, names, percents, theme.expense, track=False)
 
-    return Chart(f"Gastos por grupo: {_describe(names, percents)}.", draw)
+    tips = tuple(
+        f"{name}\n{group.amount} · {format_percent(group.percent)} del gasto"
+        for name, group in zip(names, groups, strict=True)
+    )
+    return Chart(f"Gastos por grupo: {_describe(names, percents)}.", draw, tips)
 
 
 def goals_chart(goals: Sequence[GoalTotalDTO]) -> Chart | None:
@@ -105,10 +121,14 @@ def goals_chart(goals: Sequence[GoalTotalDTO]) -> Chart | None:
     names = [goal.name for goal in shown]
     percents = [goal.percent for goal in shown]
 
-    def draw(painter: QPainter, theme: ChartColors, area: QRectF) -> None:
-        _draw_percent_bars(painter, theme, area, names, percents, theme.goal, track=True)
+    def draw(painter: QPainter, theme: ChartColors, area: QRectF) -> list[QRectF]:
+        return _draw_percent_bars(painter, theme, area, names, percents, theme.goal, track=True)
 
-    return Chart(f"Avance de metas: {_describe(names, percents)}.", draw)
+    tips = tuple(
+        f"{goal.name}\n{goal.saved} de {goal.target} · {format_percent(goal.percent)}"
+        for goal in shown
+    )
+    return Chart(f"Avance de metas: {_describe(names, percents)}.", draw, tips)
 
 
 def _describe(names: Sequence[str], percents: Sequence[Decimal]) -> str:
@@ -123,7 +143,7 @@ def _draw_evolution(
     area: QRectF,
     series: Sequence[_Series],
     labels: Sequence[str],
-) -> None:
+) -> list[QRectF]:
     metrics = painter.fontMetrics()
     line_height = metrics.height()
     highest = max(value for item in series for value in item.values) * 1.05
@@ -134,7 +154,7 @@ def _draw_evolution(
         tick_width + MARGIN, line_height * 1.6, 0, -label_lines * line_height - MARGIN / 2
     )
     if plot.width() <= 0 or plot.height() <= 0:
-        return
+        return []
 
     def y_of(value: float) -> float:
         return plot.bottom() - value / highest * plot.height()
@@ -181,6 +201,9 @@ def _draw_evolution(
             pen = QPen(QColor(item.color), LINE_WIDTH)
             pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
             painter.strokePath(path, pen)
+    return [
+        QRectF(plot.left() + slot * i, plot.top(), slot, plot.height()) for i in range(len(labels))
+    ]
 
 
 def _draw_legend(
@@ -207,7 +230,7 @@ def _draw_percent_bars(
     color: str,
     *,
     track: bool,
-) -> None:
+) -> list[QRectF]:
     """Horizontal bars, the first on top. With `track`, the scale ends at 100 %."""
     metrics = painter.fontMetrics()
     values = [min(float(percent), 100.0) if track else float(percent) for percent in percents]
@@ -217,7 +240,7 @@ def _draw_percent_bars(
     left = area.left() + name_width + MARGIN
     room = area.right() - left - max(map(metrics.horizontalAdvance, texts)) - MARGIN
     if room <= 0:
-        return
+        return []
     slot = area.height() / len(names)
     height = min(MAX_BAR_PX, slot * 0.6)
     for index, (name, value, text) in enumerate(zip(names, values, texts, strict=True)):
@@ -241,6 +264,9 @@ def _draw_percent_bars(
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             text,
         )
+    return [
+        QRectF(area.left(), area.top() + slot * i, area.width(), slot) for i in range(len(names))
+    ]
 
 
 def _fill_bar(painter: QPainter, bar: QRectF, color: str | QColor, *, vertical: bool) -> None:
@@ -257,12 +283,15 @@ def _fill_bar(painter: QPainter, bar: QRectF, color: str | QColor, *, vertical: 
 
 
 class ChartView(QWidget):
-    """Shows a chart, or a text while there is nothing to draw."""
+    """Shows a chart, with its exact figures under the mouse, or a text while it is empty."""
 
     def __init__(self, empty_text: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._empty_text = empty_text
         self._chart: Chart | None = None
+        self.zones: list[QRectF] = []
+        self.hovered = -1
+        self.setMouseTracking(True)
         self._grown = 1.0  # Part of the chart already uncovered.
         self._growth = QVariantAnimation(self)
         self._growth.setStartValue(0.0)
@@ -281,16 +310,32 @@ class ChartView(QWidget):
     def set_chart(self, chart: Chart | None) -> None:
         previous = self._chart.description if self._chart else None
         self._chart = chart
+        self.zones, self.hovered = [], -1
         # Grow only with different data: reloading the same page must not flicker.
         if chart and chart.description != previous and motion().enabled and self.isVisible():
             self._grown = 0.0
             self._growth.start()
         self.setAccessibleName(chart.description if chart else self._empty_text)
-        self.setToolTip(chart.description if chart else "")
         self.update()
 
     def _grow(self, value: float) -> None:
         self._grown = value
+        self.update()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        place = event.position()
+        found = (index for index, zone in enumerate(self.zones) if zone.contains(place))
+        self._hover(next(found, -1), event.globalPosition().toPoint())
+
+    def leaveEvent(self, _event: QEvent) -> None:  # noqa: N802
+        self._hover(-1, QPoint())
+
+    def _hover(self, index: int, place: QPoint) -> None:
+        if index == self.hovered:
+            return
+        self.hovered = index
+        # At once: these figures are part of the chart, not help about it.
+        QToolTip.showText(place, self._chart.tips[index] if index >= 0 else "", self)
         self.update()
 
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
@@ -302,7 +347,13 @@ class ChartView(QWidget):
             top = area.bottom() - area.height() * self._grown
             if self._grown < 1.0:
                 painter.setClipRect(QRectF(0, top, self.width(), self.height() - top))
-            self._chart.draw(painter, colors().chart, area)
+            if 0 <= self.hovered < len(self.zones):
+                wash = QColor(shown_look().chart.muted)
+                wash.setAlphaF(0.14)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(wash)
+                painter.drawRoundedRect(self.zones[self.hovered], BAR_RADIUS, BAR_RADIUS)
+            self.zones = self._chart.draw(painter, shown_look().chart, area)
         else:
             painter.drawText(
                 area, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self._empty_text

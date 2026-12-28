@@ -19,8 +19,8 @@ from money_console.presentation.formatting import (
     format_period,
 )
 from money_console.presentation.pages import MonthlyPage
+from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Tone
 from money_console.presentation.widgets import (
     AmountEdit,
     ChoiceBox,
@@ -178,6 +178,8 @@ class BudgetsPage(MonthlyPage):
         self.delete_button.clicked.connect(self._delete_selected)
         self.close_button.clicked.connect(self._toggle_closed)
         self.table.doubleClicked.connect(self._edit_selected)
+        self.table.set_actions(self.edit_button, delete=self.delete_button)
+        self.table.set_history(lambda b: self.history_requested.emit("Budget", b.id))
         self.table.selection_changed.connect(self._sync_buttons)
         self._sync_buttons()
 
@@ -286,6 +288,7 @@ class BudgetsPage(MonthlyPage):
             f"¿Eliminar el presupuesto «{budget_name(budget)}» de {format_period(self.period)}?\n\n"
             "Tus gastos no cambiarán, pero el presupuesto no se podrá recuperar.",
             "Eliminar",
+            danger=True,
         ):
             return
         service = self.services.budgets

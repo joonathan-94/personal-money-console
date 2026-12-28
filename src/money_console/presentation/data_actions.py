@@ -43,8 +43,8 @@ from money_console.presentation.file_dialogs import (
     remember_folder,
 )
 from money_console.presentation.formatting import InputError
+from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Tone
 from money_console.presentation.widgets import (
     Column,
     FormDialog,
@@ -158,7 +158,6 @@ class ImportDialog(FormDialog):
             )
         else:
             self.table.hide()
-        self.accept_button = self.buttons.button(QDialogButtonBox.StandardButton.Save)
         if summary.errors or not summary.new:
             self.accept_button.hide()
             self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cerrar")
@@ -377,7 +376,9 @@ class DataActions(QObject):
             "Restaurarlo reemplaza TODOS los datos actuales por los del respaldo. "
             "Antes se guardará una copia de seguridad de lo que tienes ahora."
         )
-        if not confirm(self._window, "Restaurar respaldo", question, "Reemplazar mis datos"):
+        if not confirm(
+            self._window, "Restaurar respaldo", question, "Reemplazar mis datos", danger=True
+        ):
             return
 
         busy = BusyDialog("Restaurando el respaldo…", self._window)

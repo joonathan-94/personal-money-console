@@ -9,10 +9,11 @@ import pytest
 from PySide6.QtCore import QTimer
 
 from money_console.presentation.motion import BusyLine, motion
+from money_console.presentation.palettes import ThemeName
 from money_console.presentation.review_page import ReviewPage
 from money_console.presentation.startup import Splash, apply_saved_look
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import ThemeName, active_theme
+from money_console.presentation.theme import active_theme
 
 pytestmark = pytest.mark.ui
 

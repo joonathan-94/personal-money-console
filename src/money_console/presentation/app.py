@@ -31,7 +31,7 @@ from money_console.presentation.login_dialogs import (
 from money_console.presentation.main_window import MainWindow
 from money_console.presentation.startup import Splash, create_application
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import ThemeName, apply_theme
+from money_console.presentation.theme import apply_preferences
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +106,7 @@ def _run_sessions(app: QApplication, current: AppContext, splash: Splash) -> int
             return 0
         session = open_session(current, user)
         try:
-            apply_theme(app, ThemeName(session.settings.ui.theme))
+            apply_preferences(app, session.settings.ui.model_dump())
             splash.say("Preparando tu espacio…")
             admin = UserAdminService(store, user) if user.role is Role.ADMIN else None
             window = MainWindow(session, auth=auth, admin=admin)
@@ -114,7 +114,7 @@ def _run_sessions(app: QApplication, current: AppContext, splash: Splash) -> int
             splash.leave()
             code = app.exec()
             _keep_saved_settings(current, session)
-            apply_theme(app, ThemeName(current.settings.ui.theme))
+            apply_preferences(app, current.settings.ui.model_dump())
             signed_out = window.signed_out
             window.deleteLater()
         finally:
@@ -138,7 +138,7 @@ def run_app(
     sys.excepthook = _handle_uncaught
     try:
         current = connect()
-        apply_theme(app, ThemeName(current.settings.ui.theme))
+        apply_preferences(app, current.settings.ui.model_dump())
         while not _is_ready(current):
             splash.leave()
             dialog = DiagnosticDialog(current)

@@ -13,8 +13,8 @@ from money_console.bootstrap import AppContext
 from money_console.domain.user import Role
 from money_console.presentation.formatting import InputError
 from money_console.presentation.pages import Page
+from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Tone
 from money_console.presentation.widgets import (
     ChoiceBox,
     Column,
@@ -62,7 +62,7 @@ class _TemporaryPasswordDialog(FormDialog):
 
     def _password(self) -> str:
         if self.password_edit.text() != self.repeat_edit.text():
-            raise InputError("Las contraseñas no coinciden.")
+            raise InputError("Las contraseñas no coinciden.", self.repeat_edit)
         return self.password_edit.text()
 
 
@@ -159,6 +159,9 @@ class UsersPage(Page):
         self.toggle_button.clicked.connect(self._toggle)
         self.unlock_button.clicked.connect(self._unlock)
         self.table.selection_changed.connect(self._sync_buttons)
+        self.table.set_actions(
+            self.password_button, self.role_button, self.toggle_button, self.unlock_button
+        )
         self._sync_buttons()
 
     def reload(self) -> None:

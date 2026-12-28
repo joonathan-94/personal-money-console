@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Signal
+from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
@@ -25,12 +26,16 @@ from money_console.presentation.budgets_page import ALERT_LABELS, ALERT_TONES, b
 from money_console.presentation.charts import ChartView, evolution_chart, group_chart
 from money_console.presentation.formatting import MONTH_NAMES, format_percent, missing_rates_notice
 from money_console.presentation.pages import Page
+from money_console.presentation.palettes import Tone
 from money_console.presentation.plan_page import PlanButton
 from money_console.presentation.recurring_dialogs import ConfirmDateDialog, UpcomingStrip
 from money_console.presentation.stat_tile import StatTile
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Tone
+from money_console.presentation.theme import scaled, text_scale
 from money_console.presentation.widgets import Card, Column, EmptyState, PrimaryButton, RecordTable
+
+THREE_COLUMNS_WIDTH = 860  # With texts of the normal size.
+ROW_HEIGHT = 150
 
 
 def _change(current: Money, previous: Money, month: str, *, more_is_good: bool) -> tuple:
@@ -173,22 +178,42 @@ class DashboardPage(Page):
         self.chart = ChartView("Aquí verás la evolución cuando registres ingresos o gastos.", self)
         self.chart_card = Card("Ingresos y gastos de los últimos meses", self.chart, self)
 
-        grid = QGridLayout()
-        grid.setSpacing(12)
-        grid.addWidget(self.accounts_table, 0, 0)
-        grid.addWidget(self.chart_card, 0, 1)
-        grid.addWidget(group_card, 0, 2)
-        grid.addWidget(self.goals_table, 1, 0)
-        grid.addWidget(self.budgets_table, 1, 1)
-        grid.addWidget(self.categories_table, 1, 2)
-        grid.setColumnStretch(0, 6)
-        grid.setColumnStretch(1, 7)
-        grid.setColumnStretch(2, 6)
-        grid.setRowStretch(0, 3)
-        grid.setRowStretch(1, 2)
-        content_layout.addLayout(grid, 1)
+        self._grid = QGridLayout()
+        self._grid.setSpacing(12)
+        self._cards = (
+            self.accounts_table,
+            self.chart_card,
+            group_card,
+            self.goals_table,
+            self.budgets_table,
+            self.categories_table,
+        )
+        self._columns = 0
+        self._arrange()
+        content_layout.addLayout(self._grid, 1)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._arrange()
+
+    def _arrange(self) -> None:
+        """Use two columns when large texts leave no room for three; the section then scrolls."""
+        # The section may be wider than what is seen of it, precisely because of its columns.
+        seen = self.visibleRegion().boundingRect().width() or self.width()
+        columns = 3 if text_scale() == 1 or seen >= scaled(THREE_COLUMNS_WIDTH) else 2
+        if columns == self._columns:
+            return
+        self._columns = columns
+        for number, card in enumerate(self._cards):
+            self._grid.addWidget(card, number // columns, number % columns)
+        for column, stretch in enumerate((6, 7, 6) if columns == 3 else (1, 1, 0)):
+            self._grid.setColumnStretch(column, stretch)
+        for row, stretch in enumerate((3, 2, 0) if columns == 3 else (1, 1, 1)):
+            self._grid.setRowStretch(row, stretch)
+            self._grid.setRowMinimumHeight(row, 0 if columns == 3 else scaled(ROW_HEIGHT))
 
     def reload(self) -> None:
+        self._arrange()
         services, settings = self.services, self._context.settings
         currency = CurrencyUnit(settings.general.base_currency)
         threshold = settings.budgets.alert_threshold_percent

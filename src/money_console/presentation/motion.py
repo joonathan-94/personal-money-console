@@ -22,10 +22,32 @@ from PySide6.QtCore import (
     QVariantAnimation,
     Signal,
 )
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPalette, QPen, QPixmap
-from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget, QToolButton, QWidget
+from PySide6.QtGui import (
+    QColor,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPalette,
+    QPen,
+    QPixmap,
+    QRegion,
+)
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QMainWindow,
+    QPushButton,
+    QStackedWidget,
+    QToolButton,
+    QWidget,
+)
 
+from money_console.presentation.theme import shown_look
+
+STATE_MS = 130
 POPUP_MS = 150
+CONTENT_MS = 200
+SCRIM_MS = 180
 PAGE_MS = 220
 RIPPLE_MS = 420
 REVEAL_MS = 550
@@ -34,6 +56,20 @@ BUSY_DELAY_MS = 250  # Most loads end before, and a flash would only distract.
 SLIDE = 8
 _POPUP_ANIMATION = "popup_transition"
 _SPI_GETCLIENTAREAANIMATION = 0x1042
+_DWMWA_WINDOW_CORNER_PREFERENCE, _DWMWA_BORDER_COLOR = 33, 34
+_SQUARE_CORNERS, _SMALL_ROUND_CORNERS = 1, 3
+_WATCHED = frozenset(
+    {
+        QEvent.Type.Show,
+        QEvent.Type.Enter,
+        QEvent.Type.Leave,
+        QEvent.Type.MouseButtonPress,
+        QEvent.Type.MouseButtonRelease,
+        QEvent.Type.KeyRelease,
+        QEvent.Type.WindowBlocked,
+        QEvent.Type.WindowUnblocked,
+    }
+)
 
 
 def system_allows_motion() -> bool:
@@ -45,6 +81,35 @@ def system_allows_motion() -> bool:
         _SPI_GETCLIENTAREAANIMATION, 0, ctypes.byref(enabled), 0
     )
     return bool(enabled.value)
+
+
+def _round_corners(popup: QWidget) -> None:
+    """Ask Windows 11 for the corners of a list or menu; older versions ignore it."""
+    if sys.platform != "win32" or QApplication.platformName() != "windows":
+        return
+    look = shown_look()
+    color = QColor(look.border)
+    corners = _SQUARE_CORNERS if look.radius < 6 else _SMALL_ROUND_CORNERS
+    for attribute, value in (
+        (_DWMWA_WINDOW_CORNER_PREFERENCE, corners),
+        (_DWMWA_BORDER_COLOR, color.red() | color.green() << 8 | color.blue() << 16),
+    ):
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            ctypes.c_void_p(int(popup.winId())),
+            attribute,
+            ctypes.byref(ctypes.c_int(value)),
+            ctypes.sizeof(ctypes.c_int),
+        )
+
+
+def _picture_of(widget: QWidget) -> QPixmap:
+    """What a widget shows now, without the background behind its rounded corners."""
+    ratio = widget.devicePixelRatioF()
+    picture = QPixmap(widget.size() * ratio)
+    picture.setDevicePixelRatio(ratio)
+    picture.fill(Qt.GlobalColor.transparent)
+    widget.render(picture, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
+    return picture
 
 
 class _Overlay(QWidget):
@@ -68,20 +133,87 @@ class _Overlay(QWidget):
 
     def _advance(self, value: float) -> None:
         self.progress = value
+        self.setGeometry(self.parentWidget().rect())  # Its size may be decided after showing it.
         self.update()
 
 
-class PageFade(_Overlay):
-    """The picture of the page being left, fading over the new one."""
+class Fade(_Overlay):
+    """The picture of what was there before, fading over what is there now."""
 
-    def __init__(self, stack: QStackedWidget, picture: QPixmap) -> None:
+    def __init__(self, parent: QWidget, picture: QPixmap, duration: int = CONTENT_MS) -> None:
         self._picture = picture
-        super().__init__(stack, PAGE_MS)
+        super().__init__(parent, duration)
 
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setOpacity(1.0 - self.progress)
         painter.drawPixmap(0, 0, self._picture)
+
+
+class PageFade(Fade):
+    """The section being left."""
+
+
+class StateFade(Fade):
+    """A button or a check box as it was before the mouse or the keyboard changed it."""
+
+
+class Appear(_Overlay):
+    """Uncovers something new from the color of the window."""
+
+    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setOpacity(1.0 - self.progress)
+        painter.fillRect(self.rect(), self.palette().color(QPalette.ColorRole.Window))
+
+
+class Scrim(QWidget):
+    """Dims the window while a form in front of it waits for an answer."""
+
+    def __init__(self, window: QWidget) -> None:
+        super().__init__(window)
+        self._strength = 0.0
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        window.installEventFilter(self)
+        self._animation = QVariantAnimation(self)
+        self._animation.setDuration(SCRIM_MS)
+        self._animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._animation.valueChanged.connect(self._set_strength)
+        self._animation.finished.connect(self._finish)
+        self.hide()
+
+    def set_shown(self, shown: bool) -> None:
+        if shown:
+            self.setGeometry(self.parentWidget().rect())
+            self.show()
+            self.raise_()
+        target = 1.0 if shown else 0.0
+        self._animation.stop()
+        if not motion().enabled:
+            self._set_strength(target)
+            self._finish()
+            return
+        self._animation.setStartValue(self._strength)
+        self._animation.setEndValue(target)
+        self._animation.start()
+
+    def _set_strength(self, value: float) -> None:
+        self._strength = value
+        self.update()
+
+    def _finish(self) -> None:
+        self.setVisible(self._strength > 0)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.Resize:
+            self.setGeometry(watched.rect())
+        return False
+
+    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
+        dark = self.palette().color(QPalette.ColorRole.Window).lightness() < 128
+        shade = QColor(Qt.GlobalColor.black)
+        shade.setAlphaF((0.5 if dark else 0.24) * self._strength)
+        QPainter(self).fillRect(self.rect(), shade)
 
 
 class ThemeReveal(_Overlay):
@@ -115,20 +247,25 @@ class ThemeReveal(_Overlay):
 
 
 class Ripple(_Overlay):
-    """Circle of the accent color that grows from where a button was pressed."""
+    """Circle that grows from where a button was pressed."""
 
     def __init__(self, button: QWidget, center: QPointF) -> None:
         self._center = center
+        # A button filled with the accent needs another color for it to be seen.
+        filled = bool(button.property("primary"))
+        role = QPalette.ColorRole.Window if filled else QPalette.ColorRole.Accent
+        self._color = button.palette().color(role)
         super().__init__(button, RIPPLE_MS)
 
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         clip = QPainterPath()
-        clip.addRoundedRect(self.rect(), 4, 4)
+        radius = shown_look().radius
+        clip.addRoundedRect(self.rect(), radius, radius)
         painter.setClipPath(clip)
-        color = QColor(self.palette().color(QPalette.ColorRole.Accent))
-        color.setAlphaF(0.45 * (1.0 - self.progress))
+        color = QColor(self._color)
+        color.setAlphaF(0.4 * (1.0 - self.progress))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(color)
         radius = (self.width() + self.height()) * self.progress
@@ -196,7 +333,7 @@ class BusyLine(QWidget):
 
 
 class Motion(QObject):
-    """Animates lists, menus, buttons and the change of section of the whole application."""
+    """Animates lists, menus, buttons, checks and changes of content of the whole application."""
 
     def __init__(self, app: QApplication) -> None:
         super().__init__(app)
@@ -230,24 +367,73 @@ class Motion(QObject):
             previous.hide()
         picture = old.grab()
         stack.setCurrentWidget(page)
-        PageFade(stack, picture)
+        PageFade(stack, picture, PAGE_MS)
+
+    def fade_from(self, old: QWidget, new: QWidget) -> None:
+        """Turn one widget into another that has just taken its place."""
+        if self.enabled and new.isVisible():
+            Fade(new, _picture_of(old))
+
+    def fade(self, widget: QWidget) -> None:
+        """Turn what a widget shows now into what it will show from here on."""
+        if self.enabled and widget.isVisible():
+            for previous in widget.findChildren(Fade):
+                previous.hide()
+            Fade(widget, _picture_of(widget))
+
+    def appear(self, widget: QWidget) -> None:
+        """Bring in a widget that has just been shown."""
+        if self.enabled and widget.isVisible():
+            Appear(widget, CONTENT_MS)
+
+    def finish_popups(self) -> None:
+        """Leave no window half open: its opacity may be about to have another use."""
+        for window in QApplication.topLevelWidgets():
+            for running in window.findChildren(QParallelAnimationGroup, _POPUP_ANIMATION):
+                running.setCurrentTime(running.duration())
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
         kind = event.type()
-        if kind not in (QEvent.Type.Show, QEvent.Type.MouseButtonPress) or not self.enabled:
+        if kind not in _WATCHED or not isinstance(watched, QWidget):
             return False
-        if not isinstance(watched, QWidget):
-            return False
-        if kind == QEvent.Type.Show:
+        if kind in (QEvent.Type.WindowBlocked, QEvent.Type.WindowUnblocked):
+            if isinstance(watched, QMainWindow):
+                self._dim(watched, kind == QEvent.Type.WindowBlocked)
+        elif kind == QEvent.Type.Show:
             if watched.windowType() == Qt.WindowType.Popup:
-                self._open_popup(watched)
-        elif (
-            isinstance(watched, QPushButton | QToolButton)
-            and watched.isEnabled()
-            and event.button() == Qt.MouseButton.LeftButton
-        ):
-            Ripple(watched, event.position())
+                _round_corners(watched)
+                if self.enabled:
+                    self._open_popup(watched)
+        elif self.enabled and watched.isEnabled():
+            self._animate_button(watched, event)
         return False
+
+    @staticmethod
+    def _dim(window: QMainWindow, blocked: bool) -> None:
+        scrim = window.findChild(Scrim)
+        if scrim is None and blocked:
+            scrim = Scrim(window)
+        if scrim is not None:
+            scrim.set_shown(blocked)
+
+    @staticmethod
+    def _animate_button(widget: QWidget, event: QEvent) -> None:
+        kind = event.type()
+        is_check = isinstance(widget, QCheckBox)
+        if not is_check and not isinstance(widget, QPushButton | QToolButton):
+            return
+        if kind in (QEvent.Type.Enter, QEvent.Type.Leave):
+            # Qt has already changed this flag: draw the button as it was a moment ago.
+            under = QWidget.testAttribute(widget, Qt.WidgetAttribute.WA_UnderMouse)
+            widget.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, kind == QEvent.Type.Leave)
+            picture = _picture_of(widget)
+            widget.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, under)
+            StateFade(widget, picture, STATE_MS)
+        elif is_check:
+            if kind != QEvent.Type.MouseButtonPress:  # It changes when released.
+                StateFade(widget, _picture_of(widget), STATE_MS)
+        elif kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            Ripple(widget, event.position())
 
     def _open_popup(self, popup: QWidget) -> None:
         running = popup.findChild(QParallelAnimationGroup, _POPUP_ANIMATION)

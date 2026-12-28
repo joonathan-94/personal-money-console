@@ -8,9 +8,9 @@ from io import StringIO
 from unittest.mock import create_autospec
 
 import pytest
-from PySide6.QtCore import QSize
-from PySide6.QtGui import QColor, QImage
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtCore import QEvent, QPointF, QSize, Qt
+from PySide6.QtGui import QColor, QImage, QMouseEvent
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 from money_console.application import (
     AccountInput,
@@ -41,7 +41,7 @@ from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.report_export import to_csv, to_json, to_text
 from money_console.presentation.reports_page import CUSTOM_RANGE, ReportsPage, range_dates
 from money_console.presentation.review_page import ReviewPage
-from money_console.presentation.theme import colors
+from money_console.presentation.theme import shown_look
 from money_console.presentation.widgets import confirm
 
 CURRENT = Period.current()
@@ -221,7 +221,7 @@ def test_charts_use_the_colors_of_the_theme(qtbot, context, data, months, size) 
     report = context.services.reports.generate(
         ReportFilter(CURRENT.shift(1 - months).start, CURRENT.end)
     )
-    theme = colors().chart
+    theme = shown_look().chart
     view = ChartView("Sin datos")
     qtbot.addWidget(view)
     view.setMinimumSize(1, 1)
@@ -258,3 +258,44 @@ def test_empty_charts(context) -> None:
     assert evolution_chart(report.months) is None
     assert group_chart(report.groups) is None
     assert goals_chart(report.goals) is None
+
+
+def _move(view: ChartView, place: QPointF) -> None:
+    event = QMouseEvent(
+        QEvent.Type.MouseMove,
+        place,
+        view.mapToGlobal(place),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(view, event)
+
+
+def test_charts_tell_the_figures_under_the_mouse(qtbot, context, data) -> None:
+    report = context.services.reports.generate(ReportFilter(CURRENT.shift(-2).start, CURRENT.end))
+    view = ChartView("Sin datos")
+    qtbot.addWidget(view)
+    view.resize(500, 300)
+    view.show()
+    last = report.months[-1]
+    evolution = evolution_chart(report.months)
+    assert f"Ingresos: {last.income}\nGastos: {last.expense}" in evolution.tips[-1]
+    only_expense = evolution_chart(report.months, expense_only=True)
+    assert "Ingresos" not in only_expense.tips[-1]
+    for chart, count in (
+        (evolution, len(report.months)),
+        (group_chart(report.groups), len(report.groups)),
+        (goals_chart(report.goals), len(report.goals)),
+    ):
+        view.set_chart(chart)
+        view.grab()
+        assert len(chart.tips) == len(view.zones) == count
+        _move(view, view.zones[-1].center())
+        assert view.hovered == count - 1
+        view.grab()
+        QApplication.sendEvent(view, QEvent(QEvent.Type.Leave))
+        assert view.hovered == -1
+    view.set_chart(None)
+    _move(view, QPointF(200, 100))
+    assert view.hovered == -1

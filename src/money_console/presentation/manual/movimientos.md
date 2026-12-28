@@ -25,6 +25,6 @@ Escribe parte de la descripción, o elige una cuenta o una categoría. **Más fi
 
 ## Corregir
 
-- Doble clic, o **Editar**, abre el movimiento.
-- **Eliminar** lo saca de los saldos. No se pierde: marca **Incluir eliminados** en **Más filtros** y pulsa **Restaurar**.
+- Doble clic, `Enter` o **Editar** abre el movimiento. El botón derecho muestra las mismas opciones.
+- **Eliminar** (`Supr`) lo saca de los saldos. No se pierde: marca **Incluir eliminados** en **Más filtros** y pulsa **Restaurar**.
 - Una transferencia se edita y se elimina completa, con sus dos partes y su comisión.

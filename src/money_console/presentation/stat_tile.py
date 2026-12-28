@@ -8,7 +8,8 @@ from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout, QWidget
 
 from money_console.domain.money import Money, round_to_unit
 from money_console.presentation.motion import motion
-from money_console.presentation.theme import Tone, ToneLabel
+from money_console.presentation.palettes import Tone
+from money_console.presentation.theme import ToneLabel, set_text_factor
 
 COUNT_MS = 600
 
@@ -23,10 +24,7 @@ class StatTile(QFrame):
         layout.setSpacing(2)
         self.title_label = QLabel(title, self)
         self.value_label = QLabel("—", self)
-        font = QFont()  # The family stays inherited, so it follows the theme.
-        font.setPointSizeF(font.pointSizeF() * 1.7)
-        font.setWeight(QFont.Weight.DemiBold)
-        self.value_label.setFont(font)
+        set_text_factor(self.value_label, 1.7, QFont.Weight.DemiBold)
         self.detail_label = ToneLabel(parent=self)
         for label in (self.title_label, self.value_label, self.detail_label):
             layout.addWidget(label)
