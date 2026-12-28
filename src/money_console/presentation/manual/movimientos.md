@@ -1,0 +1,26 @@
+# Movimientos
+
+Aquí anotas lo que entra y lo que sale.
+
+## Registrar
+
+- **Nuevo gasto** (`Ctrl+G`): pide monto, categoría, cuenta y fecha. La descripción y las etiquetas son opcionales.
+- **Nuevo ingreso** (`Ctrl+I`): sueldo, ventas, devoluciones.
+- **Nuevo ajuste** (`Ctrl+J`): corrige el saldo de una cuenta. No cuenta como ingreso ni gasto.
+- **Transferir** y **Retirar efectivo**: mueven dinero entre tus cuentas. Se explican en [Transferencias y retiros](tema:transferencias).
+
+**Guardar y agregar otro** deja el formulario abierto con la misma cuenta y fecha.
+
+## Escribir montos
+
+Usa punto para los miles y coma para los decimales: `1.234,56`. Los pesos no llevan decimales.
+
+## Buscar
+
+Escribe parte de la descripción, o elige una cuenta o una categoría. **Más filtros** permite buscar por tipo, grupo, monto y fechas. Un número en ese botón indica cuántos filtros ocultos están activos. **Limpiar filtros** los quita todos.
+
+## Corregir
+
+- Doble clic, o **Editar**, abre el movimiento.
+- **Eliminar** lo saca de los saldos. No se pierde: marca **Incluir eliminados** en **Más filtros** y pulsa **Restaurar**.
+- Una transferencia se edita y se elimina completa, con sus dos partes y su comisión.

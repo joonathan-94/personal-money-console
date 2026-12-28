@@ -28,6 +28,8 @@ from money_console.presentation.widgets import AmountEdit, ChoiceBox, DateEdit, 
 
 
 class AccountDialog(FormDialog):
+    help_topic = "cuentas"
+
     def __init__(
         self,
         service: AccountService,
@@ -102,6 +104,8 @@ class AccountDialog(FormDialog):
 
 
 class CategoryDialog(FormDialog):
+    help_topic = "categorias"
+
     def __init__(
         self,
         service: CategoryService,
@@ -137,6 +141,8 @@ class CategoryDialog(FormDialog):
 
 
 class TagDialog(FormDialog):
+    help_topic = "etiquetas"
+
     def __init__(
         self,
         service: TagService,

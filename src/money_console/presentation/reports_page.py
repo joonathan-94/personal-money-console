@@ -78,6 +78,7 @@ def range_dates(name: str, today: date) -> tuple[date, date]:
 
 class ReportsPage(Page):
     title = "Reportes"
+    help_topic = "reportes"
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)

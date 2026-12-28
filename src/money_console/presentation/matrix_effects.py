@@ -74,7 +74,7 @@ class _Drop:
     speed: float
 
 
-class _CaptionDelegate(QStyledItemDelegate):
+class CaptionDelegate(QStyledItemDelegate):
     """Draws the name of a group above its first section, inside the same row.
 
     Captions are not rows of their own, so each row is still one section.
@@ -111,7 +111,7 @@ class Navigation(QListWidget):
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self.setObjectName("navigation")
-        self.setItemDelegate(_CaptionDelegate(self))
+        self.setItemDelegate(CaptionDelegate(self))
         self._drops: list[_Drop] = []
         self.animation = Animation(self, self._advance)
 

@@ -68,6 +68,8 @@ class MovementLookups:
 
 
 class MovementDialog(FormDialog):
+    help_topic = "movimientos"
+
     def __init__(
         self,
         service: MovementService,

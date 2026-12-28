@@ -16,6 +16,8 @@ RATE_TYPE_LABELS = {unit: CURRENCY_LABELS[unit] for unit in (CurrencyUnit.USD, C
 
 
 class ManualRateDialog(FormDialog):
+    help_topic = "tasas"
+
     def __init__(
         self,
         service: RateService,
@@ -47,6 +49,8 @@ class ManualRateDialog(FormDialog):
 
 class FetchRateDialog(FormDialog):
     """Asks what to query; it stores nothing, only returns the fetched value."""
+
+    help_topic = "tasas"
 
     def __init__(
         self, service: RateService, runner: TaskRunner, parent: QWidget, provider_url: str

@@ -41,6 +41,8 @@ def _state(account: UserAccount) -> str:
 
 
 class _TemporaryPasswordDialog(FormDialog):
+    help_topic = "usuarios"
+
     def __init__(self, title: str, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(title, runner, parent)
         note = QLabel(TEMPORARY_NOTE, self)
@@ -102,6 +104,7 @@ class ResetPasswordDialog(_TemporaryPasswordDialog):
 
 class UsersPage(Page):
     title = "Usuarios"
+    help_topic = "usuarios"
 
     def __init__(
         self,

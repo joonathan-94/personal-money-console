@@ -19,6 +19,8 @@ from money_console.presentation.widgets import AmountEdit, ChoiceBox, DateEdit, 
 
 
 class GoalDialog(FormDialog):
+    help_topic = "metas"
+
     def __init__(
         self,
         service: GoalService,
@@ -111,6 +113,8 @@ def _movement_label(movement: LinkableMovementDTO) -> str:
 
 class AllocationDialog(FormDialog):
     """Registers a contribution or a withdrawal on a goal."""
+
+    help_topic = "metas"
 
     def __init__(
         self,

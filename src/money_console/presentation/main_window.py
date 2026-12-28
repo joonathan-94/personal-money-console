@@ -29,6 +29,7 @@ from money_console.presentation.budgets_page import BudgetsPage
 from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.data_actions import CSV_LABELS, DataActions
 from money_console.presentation.goals_page import GoalsPage
+from money_console.presentation.help import HelpWindow
 from money_console.presentation.icons import section_icon
 from money_console.presentation.idle_monitor import IdleMonitor
 from money_console.presentation.login_dialogs import ChangePasswordDialog, LockDialog
@@ -298,6 +299,8 @@ class MainWindow(QMainWindow):
         self._add_action(view_menu, "Actualizar", "F5", self._reload_page)
 
         help_menu = self.menuBar().addMenu("Ayuda")
+        self._add_action(help_menu, "Manual de ayuda", "F1", self._open_help)
+        help_menu.addSeparator()
         self._add_action(help_menu, "Acerca de", None, self._show_about)
 
     def _build_theme_menu(self) -> QMenu:
@@ -371,6 +374,9 @@ class MainWindow(QMainWindow):
         action.triggered.connect(handler)
         menu.addAction(action)
 
+    def _open_help(self) -> None:
+        self.pages[self.stack.currentIndex()].open_help()
+
     def _reload_page(self) -> None:
         self.pages[self.stack.currentIndex()].reload()
 
@@ -406,6 +412,8 @@ class MainWindow(QMainWindow):
         if self.runner.is_busy:
             self.setCursor(Qt.CursorShape.WaitCursor)
             self.runner.wait()
+        for help_window in self.findChildren(HelpWindow):
+            help_window.close()  # It would stay on screen, and the application running.
         self._save_ui(window_geometry=self.saveGeometry().toBase64().toStdString())
         super().closeEvent(event)
 

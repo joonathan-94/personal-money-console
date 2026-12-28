@@ -26,6 +26,7 @@ from money_console.infrastructure.database import (
 )
 from money_console.infrastructure.provisioning import DatabaseRequest, create_database
 from money_console.presentation.formatting import InputError
+from money_console.presentation.help import add_help_key, open_help
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import Tone, ToneLabel
 from money_console.presentation.widgets import FormDialog
@@ -77,6 +78,8 @@ def _diagnose(url: str) -> DatabaseDiagnostics:
 class CreateDatabaseDialog(FormDialog):
     """Asks for the administrator of PostgreSQL and returns the password of the new user."""
 
+    help_topic = "conexion"
+
     def __init__(self, runner: TaskRunner, parent: QWidget, request: DatabaseRequest) -> None:
         super().__init__("Crear la base de datos", runner, parent, accept_text="Crear")
         self._request = request
@@ -104,6 +107,8 @@ class CreateDatabaseDialog(FormDialog):
 
 
 class DiagnosticDialog(QDialog):
+    help_topic = "conexion"
+
     def __init__(
         self,
         context: AppContext,
@@ -116,6 +121,7 @@ class DiagnosticDialog(QDialog):
         self.setWindowTitle("Configuración de conexión a PostgreSQL")
         self.setModal(True)
         self.setMinimumWidth(480)
+        add_help_key(self)
         self._build_ui()
         self._prefill_from_context()
         self._last_diagnostics = context.diagnostics
@@ -140,6 +146,10 @@ class DiagnosticDialog(QDialog):
         create_row = QHBoxLayout()
         create_row.addWidget(self.create_button)
         create_row.addStretch()
+        self.help_button = QPushButton("Ayuda", self)
+        self.help_button.setToolTip("Cómo conectar la aplicación (F1)")
+        self.help_button.clicked.connect(lambda: open_help(self, self.help_topic))
+        create_row.addWidget(self.help_button)
         layout.addLayout(create_row)
         form = QFormLayout()
 

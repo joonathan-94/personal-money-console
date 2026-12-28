@@ -68,6 +68,7 @@ def _summary(movement: MovementDTO) -> str:
 
 class MovementsPage(Page):
     title = "Movimientos"
+    help_topic = "movimientos"
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)

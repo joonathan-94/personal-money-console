@@ -57,6 +57,8 @@ def _labels(accounts: list[AccountDTO]) -> dict[int, str]:
 
 
 class TransferDialog(FormDialog):
+    help_topic = "transferencias"
+
     def __init__(
         self,
         service: TransferService,

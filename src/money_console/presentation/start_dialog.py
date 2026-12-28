@@ -25,6 +25,8 @@ FIRST_ACCOUNT_NAMES = {
 class StartDialog(FormDialog):
     """First steps: currency, first account and suggested categories in one form."""
 
+    help_topic = "primeros-pasos"
+
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__("Primeros pasos", runner, parent, accept_text="Empezar")
         self._context = context
