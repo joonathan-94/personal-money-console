@@ -1,10 +1,13 @@
-"""Build the Windows application: a folder and a ZIP file, both in dist/.
+"""Build the Windows application in dist/: a folder, a ZIP file and an installer.
 
 python scripts/build_windows.py
+
+The installer needs Inno Setup 6: winget install JRSoftware.InnoSetup
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -22,6 +25,20 @@ EXCLUDED = ("tkinter", "pytest", "IPython", "numpy", "PIL", "PySide6.QtQml", "Py
 # Parts of Qt that this program never uses: software OpenGL and the Direct2D backend.
 UNUSED_FILES = ("opengl32sw.dll", "plugins/platforms/qdirect2d.dll")
 TRANSLATION = "qtbase_es.qm"
+
+
+def _find_inno_setup() -> str | None:
+    folders = [
+        Path(os.environ[name], *parts)
+        for name, *parts in (
+            ("LOCALAPPDATA", "Programs"),
+            ("PROGRAMFILES(X86)",),
+            ("PROGRAMFILES",),
+        )
+        if name in os.environ
+    ]
+    candidates = [folder / "Inno Setup 6" / "ISCC.exe" for folder in folders]
+    return shutil.which("ISCC") or next((str(p) for p in candidates if p.is_file()), None)
 
 
 def _remove_unused_files(qt: Path) -> None:
@@ -62,6 +79,10 @@ def main() -> int:
     if sys.platform != "win32":
         print("The Windows application can only be built on Windows.", file=sys.stderr)
         return 1
+    compiler = _find_inno_setup()
+    if compiler is None:
+        print("Inno Setup 6 is missing: winget install JRSoftware.InnoSetup", file=sys.stderr)
+        return 1
     BUILD.mkdir(parents=True, exist_ok=True)
     version_file = BUILD / "version.txt"
     _write_version_file(version_file)
@@ -91,9 +112,20 @@ def main() -> int:
     archive = shutil.make_archive(
         str(DIST / f"money-console-{__version__}-windows"), "zip", DIST, NAME
     )
+    subprocess.run(  # noqa: S603
+        [
+            compiler,
+            "/Q",
+            f"/DAppVersion={__version__}",
+            str(ROOT / "installer" / "money-console.iss"),
+        ],
+        check=True,
+    )
+    installer = DIST / f"money-console-{__version__}-setup.exe"
     size = sum(file.stat().st_size for file in application.rglob("*") if file.is_file())
     print(f"Folder: {application} ({size / 1e6:.0f} MB)")
     print(f"ZIP: {archive} ({Path(archive).stat().st_size / 1e6:.0f} MB)")
+    print(f"Installer: {installer} ({installer.stat().st_size / 1e6:.0f} MB)")
     return 0
 
 
