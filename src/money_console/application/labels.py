@@ -21,6 +21,12 @@ KAKEIBO_GROUP_LABELS = {
     KakeiboGroup.CULTURE: "Cultura",
     KakeiboGroup.EXTRA: "Extra",
 }
+KAKEIBO_GROUP_HINTS = {
+    KakeiboGroup.SURVIVAL: "Lo indispensable para vivir: vivienda, comida, transporte y salud.",
+    KakeiboGroup.OPTIONAL: "Lo que eliges y podrías evitar: salidas, compras y antojos.",
+    KakeiboGroup.CULTURE: "Lo que te enseña o enriquece: libros, cursos y espectáculos.",
+    KakeiboGroup.EXTRA: "Lo que no ocurre todos los meses: regalos, reparaciones e imprevistos.",
+}
 MOVEMENT_KIND_LABELS = {
     MovementKind.INCOME: "Ingreso",
     MovementKind.EXPENSE: "Gasto",

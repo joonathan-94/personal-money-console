@@ -22,6 +22,7 @@ from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import Tone, ToneLabel
 from money_console.presentation.widgets import (
     Column,
+    EmptyState,
     RecordTable,
     confirm,
 )
@@ -66,18 +67,10 @@ class GoalsPage(Page):
         toolbar.addWidget(self.finished_check)
         self.page_layout.addLayout(toolbar)
 
-        self.empty_label = QLabel(
-            "Aún no hay metas. Crea una para un viaje, un fondo de emergencia o lo que quieras "
-            "lograr, con o sin una cuenta asociada.",
-            self,
-        )
-        self.empty_label.setWordWrap(True)
-        self.empty_label.hide()
-        self.page_layout.addWidget(self.empty_label)
         self.table: RecordTable[GoalDTO] = RecordTable(
             (
                 Column("Meta", lambda g: g.name),
-                Column("Cuenta", lambda g: g.account_name or "Virtual"),
+                Column("Cuenta", lambda g: g.account_name or "Sin cuenta"),
                 Column("Objetivo", lambda g: str(g.target), numeric=True),
                 Column("Ahorrado", lambda g: str(g.saved), numeric=True),
                 Column("Falta", lambda g: str(g.remaining), numeric=True),
@@ -96,6 +89,14 @@ class GoalsPage(Page):
             parent=self,
         )
         self.page_layout.addWidget(self.table, 3)
+        self.empty_state = EmptyState(
+            "Ahorra para algo concreto: un viaje, un fondo de emergencia o lo que quieras "
+            "lograr. Puedes asociar la meta a una cuenta o llevarla aparte.",
+            self,
+            ("Nueva meta", lambda: self._open_editor(None)),
+        )
+        self.empty_state.hide()
+        self.page_layout.addWidget(self.empty_state, 1)
 
         self.warning_label = ToneLabel(Tone.WARNING, parent=self)
         self.warning_label.hide()
@@ -150,7 +151,9 @@ class GoalsPage(Page):
 
     def _show_goals(self, goals: tuple[GoalDTO, ...]) -> None:
         self.table.set_records(goals)
-        self.empty_label.setVisible(not goals)
+        self.empty_state.setVisible(not goals)
+        for widget in (self.table, self.history_label, self.history_table, self.remove_button):
+            widget.setVisible(bool(goals))
         accounts = sorted({goal.account_name for goal in goals if goal.lacks_funds})
         self.warning_label.setText(
             f"El saldo de {', '.join(accounts)} no alcanza para cubrir lo ahorrado en sus metas. "

@@ -9,6 +9,7 @@ from decimal import Decimal
 from typing import Any
 
 from PySide6.QtCore import QAbstractTableModel, QDate, QModelIndex, QSize, Qt, Signal
+from PySide6.QtGui import QFont, QPainter, QPaintEvent, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -16,9 +17,13 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QHBoxLayout,
     QHeaderView,
+    QLabel,
     QLineEdit,
     QMessageBox,
+    QPushButton,
+    QSizePolicy,
     QStyledItemDelegate,
     QStyleOptionViewItem,
     QTableView,
@@ -32,6 +37,8 @@ from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import Tone, ToneLabel, tone_color
 
 CELL_PADDING = 24
+EMPTY_TEXT_WIDTH = 460
+NOTE_WIDTH = 300
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,11 +125,13 @@ class RecordTable[T](QTableView):
         self,
         columns: Sequence[Column[T]],
         *,
-        stretch: int,
+        stretch: int | tuple[int, ...],
         is_muted: Callable[[T], bool] = lambda _record: False,
+        empty_text: str = "",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        self._empty_text = empty_text
         self._model = RecordTableModel(columns, is_muted, self)
         self.setModel(self._model)
         self.setItemDelegate(_PaddedDelegate(self))
@@ -136,7 +145,8 @@ class RecordTable[T](QTableView):
         header = self.horizontalHeader()
         header.setHighlightSections(False)
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(stretch, QHeaderView.ResizeMode.Stretch)
+        for section in (stretch,) if isinstance(stretch, int) else stretch:
+            header.setSectionResizeMode(section, QHeaderView.ResizeMode.Stretch)
         self.selectionModel().selectionChanged.connect(lambda *_: self.selection_changed.emit())
 
     @property
@@ -149,6 +159,15 @@ class RecordTable[T](QTableView):
         if selected is not None:
             self.select(selected.id)
         self.selection_changed.emit()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        super().paintEvent(event)
+        if self._empty_text and not self.records:
+            painter = QPainter(self.viewport())
+            painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
+            area = self.viewport().rect().adjusted(12, 8, -12, -8)
+            flags = Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap
+            painter.drawText(area, flags, self._empty_text)
 
     def fit_height(self) -> None:
         """Take the height of the current rows, for short tables that must not scroll."""
@@ -164,6 +183,69 @@ class RecordTable[T](QTableView):
     def selected(self) -> T | None:
         rows = self.selectionModel().selectedRows()
         return self.records[rows[0].row()] if rows else None
+
+
+class EmptyState(QWidget):
+    """What a section shows when it has nothing yet: what it is for and how to begin."""
+
+    def __init__(
+        self,
+        text: str,
+        parent: QWidget,
+        *actions: tuple[str, Callable[[], object]],
+        title: str = "",
+    ) -> None:
+        super().__init__(parent)
+        self.title_label = QLabel(title, self)
+        self.title_label.setObjectName("heading")
+        font = QFont()  # The family stays inherited, so it follows the theme.
+        font.setPointSizeF(font.pointSizeF() * 1.4)
+        font.setBold(True)
+        self.title_label.setFont(font)
+        self.text_label = QLabel(text, self)
+        self.text_label.setWordWrap(True)
+        self.text_label.setFixedWidth(EMPTY_TEXT_WIDTH)
+        for label in (self.title_label, self.text_label):
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        row = QHBoxLayout()
+        row.addStretch()
+        self.buttons: list[QPushButton] = []
+        for caption, action in actions:
+            button = QPushButton(caption, self)
+            button.setProperty("primary", not self.buttons)
+            button.clicked.connect(lambda _checked=False, run=action: run())
+            row.addWidget(button)
+            self.buttons.append(button)
+        row.addStretch()
+        layout = QVBoxLayout(self)
+        layout.setSpacing(14)
+        layout.addStretch(2)
+        for label in (self.title_label, self.text_label):
+            # Stretches, not an alignment: that would ignore the height of the wrapped lines.
+            centered = QHBoxLayout()
+            centered.addStretch()
+            centered.addWidget(label)
+            centered.addStretch()
+            layout.addLayout(centered)
+        if not title:
+            self.title_label.hide()
+        layout.addLayout(row)
+        layout.addStretch(3)
+
+
+class Note(ToneLabel):
+    """Short explanation under the field of a form, as wide as the form."""
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(Tone.MUTED, text, parent)
+        policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        # The one of QLabel assumes a narrow column and leaves a gap around short texts.
+        width = min(self.fontMetrics().horizontalAdvance(self.text()) + 4, NOTE_WIDTH)
+        return QSize(width, self.heightForWidth(width))
 
 
 class AmountEdit(QLineEdit):
@@ -247,6 +329,7 @@ class FormDialog(QDialog):
         super().__init__(parent)
         self._runner = runner
         self._saving = False
+        self._stay_open = False
         self.setWindowTitle(title)
         self.setMinimumWidth(420)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -265,7 +348,7 @@ class FormDialog(QDialog):
         )
         self.buttons.button(QDialogButtonBox.StandardButton.Save).setText(accept_text)
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
-        self.buttons.accepted.connect(self.submit)
+        self.buttons.accepted.connect(lambda: self.submit())
         self.buttons.rejected.connect(self.reject)
         layout.addWidget(self.buttons)
 
@@ -273,9 +356,21 @@ class FormDialog(QDialog):
         """Read the widgets and return the use case call to run outside the UI thread."""
         raise NotImplementedError
 
-    def submit(self) -> None:
+    def offer_another(self) -> None:
+        """Add a button that saves and leaves the form ready for the next record."""
+        self.another_button = self.buttons.addButton(
+            "Guardar y agregar otro", QDialogButtonBox.ButtonRole.ActionRole
+        )
+        self.another_button.clicked.connect(lambda: self.submit(stay_open=True))
+
+    def prepare_another(self) -> None:
+        """Clear what changes from one record to the next."""
+        raise NotImplementedError
+
+    def submit(self, *, stay_open: bool = False) -> None:
         if self._saving:
             return
+        self._stay_open = stay_open
         try:
             operation = self.build_operation()
         except EXPECTED_ERRORS as exc:
@@ -289,6 +384,10 @@ class FormDialog(QDialog):
         self.show_error(error_message(exc))
 
     def show_error(self, text: str) -> None:
+        self._show_message(text, Tone.NEGATIVE)
+
+    def _show_message(self, text: str, tone: Tone) -> None:
+        self.error_label.set_tone(tone)
         self.error_label.setText(text)
         self.error_label.show()
         # Without more height, the new text would cut the fields above.
@@ -303,7 +402,12 @@ class FormDialog(QDialog):
     def _handle_success(self, result: object) -> None:
         self._saving = False
         self.completed.emit(result)
-        self.accept()
+        if self._stay_open:
+            self._set_saving(False)
+            self.prepare_another()
+            self._show_message("Guardado. Ya puedes registrar el siguiente.", Tone.POSITIVE)
+        else:
+            self.accept()
 
     def _set_saving(self, saving: bool) -> None:
         self._saving = saving

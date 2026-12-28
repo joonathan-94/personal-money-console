@@ -38,7 +38,7 @@ def test_budget_forms_and_alerts(window, context, open_form, settle, monkeypatch
     account = _account(context, "Banco")
     category = context.services.categories.create("Café", KakeiboGroup.OPTIONAL).id
     page = _open(window, settle, BudgetsPage)
-    assert "No hay presupuestos" in page.summary_label.text()
+    assert page.empty_state.isVisible() and page.table.isHidden()
     page.new_button.click()
     form = open_form()
     assert form.scope_box.count() == 5
@@ -121,7 +121,7 @@ def test_virtual_goal_flow(window, context, open_form, settle, monkeypatch) -> N
         form.amount_edit.setText(amount)
         form.submit()
         settle()
-    assert _texts(page.table)[1:6] == ["Virtual", "$1.000", "$500", "$500", "50 %"]
+    assert _texts(page.table)[1:6] == ["Sin cuenta", "$1.000", "$500", "$500", "50 %"]
     assert {row[3] for row in map(lambda r: _texts(page.history_table, r), range(2))} == {
         "+$600",
         "-$100",

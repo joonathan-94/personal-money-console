@@ -41,6 +41,7 @@ from money_console.presentation.rates_page import RatesPage
 from money_console.presentation.reports_page import ReportsPage
 from money_console.presentation.review_page import ReviewPage
 from money_console.presentation.settings_dialog import SettingsDialog
+from money_console.presentation.start_dialog import StartDialog
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import (
     THEME_LABELS,
@@ -86,7 +87,8 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget(self)
         self.pages: tuple[Page, ...] = ()
         self._create_pages()
-        self.navigation.addItems([page.title for page in self.pages])
+        for page in self.pages:
+            self.navigation.add_section(page.title, self._captions.get(page, ""))
         self.navigation.currentRowChanged.connect(lambda row: motion().show_page(self.stack, row))
         self.navigation.setCurrentRow(0)
 
@@ -183,30 +185,44 @@ class MainWindow(QMainWindow):
         self.dashboard_page = DashboardPage(context, runner, self)
         self.movements_page = MovementsPage(context, runner, self)
         self.review_page = ReviewPage(context, runner, self)
-        self.pages = (
-            self.dashboard_page,
-            self.movements_page,
-            AccountsPage(context, runner, self),
+        settings_pages: tuple[Page, ...] = (
             CategoriesPage(context, runner, self),
             TagsPage(context, runner, self),
             RatesPage(context, runner, self),
-            BudgetsPage(context, runner, self),
-            GoalsPage(context, runner, self),
-            self.review_page,
-            ReportsPage(context, runner, self),
         )
         if self._admin is not None:
-            self.pages += (UsersPage(context, runner, self, self._admin),)
+            settings_pages += (UsersPage(context, runner, self, self._admin),)
+        groups: tuple[tuple[str, tuple[Page, ...]], ...] = (
+            ("", (self.dashboard_page,)),
+            ("Día a día", (self.movements_page, AccountsPage(context, runner, self))),
+            (
+                "Planificación",
+                (
+                    BudgetsPage(context, runner, self),
+                    GoalsPage(context, runner, self),
+                    self.review_page,
+                ),
+            ),
+            ("Análisis", (ReportsPage(context, runner, self),)),
+            ("Configuración", settings_pages),
+        )
+        self.pages = tuple(page for _caption, pages in groups for page in pages)
+        self._captions = {pages[0]: caption for caption, pages in groups if caption}
         for page in self.pages:
             self.stack.addWidget(page)
             page.notified.connect(self._notify)
+            page.section_requested.connect(self.open_section)
         dashboard = self.dashboard_page
         dashboard.expense_button.clicked.connect(lambda: self.register(MovementKind.EXPENSE))
         dashboard.income_button.clicked.connect(lambda: self.register(MovementKind.INCOME))
         dashboard.transfer_button.clicked.connect(lambda: self.register_transfer())
-        dashboard.review_button.clicked.connect(
-            lambda: self.navigation.setCurrentRow(self.pages.index(self.review_page))
-        )
+        dashboard.review_button.clicked.connect(lambda: self.open_section(self.review_page.title))
+        dashboard.start_requested.connect(self.open_start_form)
+        dashboard.restore_requested.connect(lambda: self.data_actions.restore_backup())
+
+    def open_section(self, title: str) -> None:
+        titles = [page.title for page in self.pages]
+        self.navigation.setCurrentRow(titles.index(title))
 
     def _replace_pages(self) -> None:
         """Start again after restoring a backup: filters and selections hold old ids."""
@@ -267,6 +283,8 @@ class MainWindow(QMainWindow):
 
         view_menu = self.menuBar().addMenu("Ver")
         for row, page in enumerate(self.pages):
+            if page in self._captions:
+                view_menu.addSeparator()
             self._add_action(
                 view_menu,
                 page.title,
@@ -357,12 +375,23 @@ class MainWindow(QMainWindow):
         self.pages[self.stack.currentIndex()].reload()
 
     def register(self, kind: MovementKind) -> None:
-        self.navigation.setCurrentRow(self.pages.index(self.movements_page))
+        self.open_section(self.movements_page.title)
         self.movements_page.register(kind)
 
     def register_transfer(self, *, withdrawal: bool = False) -> None:
-        self.navigation.setCurrentRow(self.pages.index(self.movements_page))
+        self.open_section(self.movements_page.title)
         self.movements_page.register_transfer(withdrawal=withdrawal)
+
+    def open_start_form(self) -> None:
+        """Ask in one step for what is needed before the first movement."""
+        dialog = StartDialog(self._context, self.runner, self)
+        dialog.completed.connect(self._finish_start)
+        dialog.open()
+
+    def _finish_start(self, settings: AppSettings) -> None:
+        apply_settings(self._context, settings)
+        self._notify("Todo listo. Registra tu primer ingreso o gasto")
+        self._reload_page()
 
     def open_settings(self) -> None:
         services = self._context.services
@@ -405,7 +434,7 @@ class MainWindow(QMainWindow):
             self,
             "Acerca de Personal Money Console",
             "Personal Money Console\n"
-            "Aplicación local y offline-first para la gestión consciente "
-            "de finanzas personales.\n\n"
+            "Tus finanzas personales con el método Kakeibo, "
+            "en tu equipo y sin Internet.\n\n"
             f"Versión {__version__}",
         )

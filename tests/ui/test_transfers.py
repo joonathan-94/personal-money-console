@@ -109,9 +109,7 @@ def test_cross_currency_form_shows_the_calculated_amount(
 
 def test_transfer_needs_two_accounts(window, context, settle, monkeypatch) -> None:
     messages: list[str] = []
-    monkeypatch.setattr(
-        movements_page.QMessageBox, "information", lambda *args: messages.append(args[2])
-    )
+    monkeypatch.setattr(movements_page, "confirm", lambda *args: messages.append(args[2]))
     _account(context, "Banco", AccountType.CHECKING)
     window.register_transfer()
     settle()

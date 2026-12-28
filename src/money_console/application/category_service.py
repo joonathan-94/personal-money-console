@@ -10,6 +10,15 @@ from money_console.domain.category import Category
 from money_console.domain.enums import AuditAction, KakeiboGroup
 
 
+def add_base_categories(uow: UnitOfWork) -> SeedResult:
+    created = 0
+    for name, group in BASE_CATEGORIES:
+        if uow.categories.get_by_name(name) is None:
+            uow.categories.save(Category(name=name, kakeibo_group=group))
+            created += 1
+    return SeedResult(created=created, existing=len(BASE_CATEGORIES) - created)
+
+
 class CategoryService:
     def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
         self._uow_factory = uow_factory
@@ -41,14 +50,10 @@ class CategoryService:
 
     def apply_base_seed(self) -> SeedResult:
         """Create the suggested categories that do not exist yet, in one transaction."""
-        created = 0
         with self._uow_factory() as uow:
-            for name, group in BASE_CATEGORIES:
-                if uow.categories.get_by_name(name) is None:
-                    uow.categories.save(Category(name=name, kakeibo_group=group))
-                    created += 1
+            result = add_base_categories(uow)
             uow.commit()
-        return SeedResult(created=created, existing=len(BASE_CATEGORIES) - created)
+        return result
 
     def _set_active(self, category_id: int, *, active: bool) -> CategoryDTO:
         with self._uow_factory() as uow:

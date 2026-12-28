@@ -5,19 +5,20 @@ from dataclasses import dataclass
 from typing import Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel, QLineEdit, QListWidget, QListWidgetItem, QWidget
+from PySide6.QtWidgets import QLineEdit, QListWidget, QListWidgetItem, QWidget
 
 from money_console.application import AppServices, MovementInput, MovementService
 from money_console.application.dto import AccountOptionDTO, CategoryDTO, MovementDTO, TagDTO
 from money_console.config.settings import AppSettings
 from money_console.domain.enums import AccountNature, MovementDirection, MovementKind
 from money_console.presentation.formatting import (
+    KAKEIBO_GROUP_HINTS,
     KAKEIBO_GROUP_LABELS,
     MOVEMENT_KIND_LABELS,
     InputError,
 )
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.widgets import AmountEdit, ChoiceBox, DateEdit, FormDialog
+from money_console.presentation.widgets import AmountEdit, ChoiceBox, DateEdit, FormDialog, Note
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +104,11 @@ class MovementDialog(FormDialog):
                 movement.category_id if movement else settings.ui.default_category_id
             )
             self.form.addRow("Categoría:", self.category_box)
+            self._groups = {c.id: c.kakeibo_group for c in lookups.categories}
+            self.hint_label = Note(parent=self)
+            self.form.addRow("", self.hint_label)
+            self.category_box.currentIndexChanged.connect(self._explain_group)
+            self._explain_group()
 
         self.direction_box: ChoiceBox | None = None
         if kind is MovementKind.ADJUSTMENT:
@@ -114,8 +120,7 @@ class MovementDialog(FormDialog):
                 self,
             )
             self.form.addRow("Efecto:", self.direction_box)
-            note = QLabel("Los ajustes corrigen el saldo y no cuentan como ingreso ni gasto.", self)
-            note.setWordWrap(True)
+            note = Note("Los ajustes corrigen el saldo y no cuentan como ingreso ni gasto.", self)
             self.form.addRow("", note)
 
         self.form.addRow("Cuenta:", self.account_box)
@@ -136,11 +141,31 @@ class MovementDialog(FormDialog):
         else:
             self.tag_list.hide()
 
-        if movement is not None:
+        if movement is None:
+            self._initial_category_id = settings.ui.default_category_id
+            self.offer_another()
+        else:
             self.amount_edit.set_value(movement.amount.amount)
             self.description_edit.setText(movement.description or "")
             if self.direction_box is not None:
                 self.direction_box.set_value(movement.direction)
+
+    def _explain_group(self) -> None:
+        group = self._groups.get(self.category_box.value())
+        self.hint_label.setText(
+            KAKEIBO_GROUP_HINTS[group] if group else "Su grupo Kakeibo dice qué tipo de gasto es."
+        )
+
+    def prepare_another(self) -> None:
+        """Keep the account and the date; the category must be chosen again."""
+        self.amount_edit.clear()
+        self.description_edit.clear()
+        if self.category_box is not None:
+            self.category_box.set_value(None)
+            self.category_box.set_value(self._initial_category_id)
+        for row in range(self.tag_list.count()):
+            self.tag_list.item(row).setCheckState(Qt.CheckState.Unchecked)
+        self.amount_edit.setFocus()
 
     def selected_tag_ids(self) -> frozenset[int]:
         items = (self.tag_list.item(row) for row in range(self.tag_list.count()))

@@ -63,6 +63,8 @@ def test_texts_are_readable_on_every_surface(colors, name) -> None:
     for surface in _surfaces(name):
         assert _contrast(look.text, surface) >= 4.5, surface
     assert _contrast(look.selected_text, look.selected) >= 4.5
+    for filled in (look.accent, look.heading):  # The main button of a section.
+        assert _contrast(look.window, filled) >= 4.5, filled
     for surface in (look.window, look.field):
         assert _contrast(look.placeholder, surface) >= 4.5, surface
 
