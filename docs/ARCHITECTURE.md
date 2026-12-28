@@ -271,7 +271,7 @@ Siguiendo el patrón existente del entorno (`workdesk_dev`, `workdesk_test`):
   `MONEY_CONSOLE_DATABASE_URL=postgresql+psycopg://money_console:changeme@localhost:5432/money_console_dev`
 
 ### 11.4 Creación inicial de bases
-La creación es manual (pgAdmin o `psql`) y se documenta en README/roadmap de arranque técnico. Pasos resumidos:
+Para desarrollo, la creación es manual (pgAdmin o `psql`) y se documenta en el README. Pasos resumidos:
 
 ```sql
 CREATE ROLE money_console LOGIN PASSWORD 'changeme';
@@ -280,7 +280,13 @@ CREATE DATABASE money_console_test OWNER money_console ENCODING 'UTF8';
 ALTER ROLE money_console SET timezone TO 'America/Santiago';
 ```
 
-La aplicación no crea bases automáticamente en el MVP; sí diagnostica y guía si no existen o no son accesibles. El esquema se crea/actualiza con Alembic.
+Desde la versión 0.3.0, el botón **Crear la base por mí** del diálogo de conexión hace lo mismo para el uso normal (`infrastructure/provisioning.py`):
+
+- Pide la contraseña del administrador de PostgreSQL, la usa una vez y no la guarda.
+- Crea el rol con una contraseña aleatoria, crea la base en UTF-8 y aplica las migraciones. La conexión se guarda antes de crear las tablas, para no perder esa contraseña.
+- Nunca modifica una base ni un rol existentes. Si el rol ya existe, exige su contraseña. Si la creación falla, elimina el rol que acaba de crear.
+
+El esquema se crea y actualiza con Alembic.
 
 ---
 
@@ -365,7 +371,9 @@ La aplicación no crea bases automáticamente en el MVP; sí diagnostica y guía
 - Incluir hooks/plugins necesarios de PySide6; excluir dependencias de desarrollo y archivos de Qt sin uso.
 - Documentar requisito de PostgreSQL local y pasos de primer arranque (configuración de conexión/migraciones).
 - No se instala ni empaqueta PostgreSQL automáticamente en MVP.
-- Distribución inicial como carpeta comprimida; instalador formal (p. ej. Inno Setup/MSIX) y evaluación de `pyside6-deploy`/Nuitka quedan Post-MVP.
+- Se distribuye como instalador y como carpeta comprimida. `scripts/build_windows.py` genera ambos.
+- **Instalador (0.3.0):** Inno Setup 6, en `installer/money-console.iss`. Instala para el usuario actual de Windows, sin permisos de administrador; cierra el programa y reemplaza la versión anterior; al desinstalar conserva la base, la configuración y los respaldos.
+- El workflow `windows.yml` genera el instalador en un Windows limpio y ejecuta `scripts/check_installer.ps1`, que instala, abre, actualiza y desinstala.
 - La aplicación empaquetada escribe configuración/logs en `%LOCALAPPDATA%\money_console\`.
 
 ---

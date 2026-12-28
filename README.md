@@ -2,7 +2,7 @@
 
 **Personal Money Console** es una aplicación de escritorio local y *offline-first* para la gestión consciente de finanzas personales, inspirada en el método japonés **Kakeibo**. Permite registrar y trazar cada movimiento de dinero, administrar cuentas y transferencias, planificar presupuestos y metas de ahorro, analizar reportes y reflexionar sobre hábitos financieros, manteniendo los datos bajo control local.
 
-> **Estado del proyecto:** MVP completo (F0 a F8), versión 0.2.0  
+> **Estado del proyecto:** MVP completo (F0 a F8), versión 0.3.0  
 > **Plataforma objetivo inicial:** Windows  
 > **Lenguaje principal:** Python  
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
@@ -16,7 +16,9 @@
 
 ![Inicio con el tema Matrix RGB: consola negra, letras verdes y detalles de neón](docs/images/matrix-rgb.png)
 
-Las capturas usan los datos ficticios de demostración. Para probarla con ellos, ve a [6.4](#64-probar-con-datos-de-demostración); para usar el ejecutable, a [6.8](#68-ejecutable-para-windows).
+Las capturas usan los datos ficticios de demostración. Para probarla con ellos, ve a [6.4](#64-probar-con-datos-de-demostración); para generar el instalador, a [6.8](#68-instalador-para-windows).
+
+**Instalar en Windows:** descarga `money-console-X.Y.Z-setup.exe` desde [Releases](https://github.com/joonathan-94/personal-money-console/releases), instálalo y, en el primer inicio, pulsa **Crear la base por mí**. Necesitas [PostgreSQL](https://www.postgresql.org/download/windows/) 15 o posterior.
 
 ---
 
@@ -150,7 +152,7 @@ Primeros pasos en la aplicación: crea una cuenta, agrega categorías y registra
 
 Los montos se escriben con punto para los miles y coma para los decimales (`1.234,56`).
 
-El tema se elige con el botón al pie del menú lateral o en **Ver > Tema**, cambia al instante y se recuerda. Las animaciones de Matrix RGB se apagan en **Ajustes**.
+El tema se elige con el botón al pie del menú lateral o en **Ver > Tema**, cambia al instante y se recuerda. Las transiciones de listas, menús, botones y secciones, y las animaciones de Matrix RGB, se apagan en **Ajustes**; tampoco se muestran si Windows tiene desactivados los efectos de animación.
 
 ### 6.4 Probar con datos de demostración
 
@@ -211,13 +213,22 @@ Al actualizar a una versión nueva puede haber migraciones pendientes: aplícala
 
 Si PostgreSQL no está disponible o faltan migraciones, se abrirá el diálogo de diagnóstico de conexión.
 
-### 6.8 Ejecutable para Windows
+### 6.8 Instalador para Windows
+
+Requiere [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`):
 
 ```bash
 python scripts/build_windows.py
 ```
 
-Genera la carpeta `dist/Personal Money Console/` y un ZIP listo para copiar a otro equipo. Quien lo use no necesita Python, pero sí PostgreSQL: el archivo `LEEME.txt` incluido explica cómo crear la base y hacer el primer inicio. El programa no está firmado, por lo que Windows puede mostrar un aviso al abrirlo.
+Genera en `dist/`:
+
+- `money-console-X.Y.Z-setup.exe`: instalador, sin permisos de administrador.
+- `money-console-X.Y.Z-windows.zip`: la misma aplicación en una carpeta comprimida.
+
+Quien la use no necesita Python, pero sí PostgreSQL: en el primer inicio, el botón **Crear la base por mí** crea la base y las tablas. Para actualizar basta con ejecutar el instalador nuevo; desinstalar no borra los datos ni los respaldos. El programa no está firmado, por lo que Windows puede mostrar un aviso.
+
+GitHub Actions (`windows.yml`) prueba el instalador en un Windows limpio con `scripts/check_installer.ps1`.
 
 ### 6.9 Pruebas y lint
 
