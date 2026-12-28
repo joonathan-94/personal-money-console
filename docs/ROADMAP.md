@@ -364,10 +364,10 @@ Demostrables en GitHub, sin esperar al final:
 | 0.3.0 | Respaldos automáticos e instalador para Windows | Publicada |
 | 0.4.0 | Usuarios con finanzas separadas, roles e inicio de sesión | Publicada |
 | 0.5.0 | Nuevo diseño, animaciones, primeros pasos guiados y manual de ayuda integrado | Publicada |
-| 0.6.0 | Optimización general (9.2), movimientos recurrentes, plan del mes, tarjetas con corte y pago, sugerencias | En curso |
+| 0.6.0 | Optimización general (9.2), movimientos recurrentes, plan del mes, opciones de lectura, historial de actividad, tarjetas con corte y pago, sugerencias | En curso |
 | 1.0.0 | Ajustes finales y revisión completa | Pendiente |
 
-De la 0.6.0 ya están la optimización general, los recurrentes con próximos pagos y el plan del mes con colchón y proyección.
+De la 0.6.0 ya están la optimización general, los recurrentes con próximos pagos, el plan del mes con colchón y proyección, una revisión de toda la interfaz (controles, avisos, transiciones y uso con teclado), paletas y opciones para leer mejor, y el historial de actividad.
 
 Cada versión es utilizable por sí sola, por lo que el orden puede cambiar al terminar cualquiera.
 

@@ -95,7 +95,7 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 ### 4.5 Historial, edición, soft delete y auditoría
 - Los movimientos pueden editarse o eliminarse con confirmación explícita.
 - La eliminación de movimientos es lógica mediante `deleted_at`; no se borra físicamente en operación normal.
-- Se registran eventos simples de auditoría (`entity_type`, `entity_id`, `action`, `occurred_at`, `summary`) para altas, ediciones, eliminaciones, restauraciones y cambios relevantes.
+- Se registran eventos simples de auditoría (`entity_type`, `entity_id`, `action`, `occurred_at`, `summary`, `changes`) para altas, ediciones, eliminaciones, restauraciones y cambios relevantes.
 - Cuentas, categorías, metas y etiquetas se desactivan o archivan; no se eliminan si tienen historial.
 - Las tasas/indicadores son inmutables: una corrección crea un nuevo registro, no sobrescribe el anterior.
 - Los presupuestos de períodos cerrados se conservan históricamente y no se recalculan silenciosamente.
@@ -399,11 +399,13 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 | `action` | texto | `CREATE`, `UPDATE`, `SOFT_DELETE`, `RESTORE`, `DEACTIVATE`, `ARCHIVE`, etc. |
 | `occurred_at` | TIMESTAMPTZ | Fecha/hora |
 | `summary` | texto | Resumen legible del cambio |
+| `changes` | mapa opcional | Campos modificados, con su valor anterior y el nuevo |
 
 **Invariantes**
 - Append-only en operación normal.
 - No reemplaza soft delete ni historial de tasas; los complementa.
-- No se requiere auditoría de nivel empresarial ni comparación campo a campo en MVP.
+- Desde la 0.6.0 guarda el valor anterior y el nuevo de cada campo relevante; en un borrado definitivo, los últimos valores. Las cuentas y categorías se guardan por su nombre de ese momento. De las reflexiones Kakeibo solo consta qué respuesta cambió.
+- No se requiere auditoría de nivel empresarial: no hay firmas ni protección frente a quien tenga acceso directo a la base.
 
 ---
 
