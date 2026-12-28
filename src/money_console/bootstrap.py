@@ -92,7 +92,9 @@ def bootstrap(
     if not database_url:
         diagnostics = DatabaseDiagnostics(
             available=False,
-            message=("La conexión a PostgreSQL no está configurada. Complétala para continuar."),
+            message=(
+                "Pulsa «Crear la base por mí…» o escribe los datos de una base que ya tengas."
+            ),
         )
         logger.info("Database URL not configured; starting without database connection.")
     else:
