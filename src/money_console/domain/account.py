@@ -54,14 +54,14 @@ class Account:
                 raise AccountValidationError(f"Invalid currency unit: {self.currency!r}") from exc
 
         if self.account_type is AccountType.CREDIT and self.nature is not AccountNature.LIABILITY:
-            raise AccountValidationError("Una tarjeta de crédito debe ser una cuenta de pasivo.")
+            raise AccountValidationError("Una tarjeta de crédito es dinero que debes.")
 
         if (
             self.account_type in (AccountType.CHECKING, AccountType.CASH, AccountType.SAVINGS)
             and self.nature is not AccountNature.ASSET
         ):
             raise AccountValidationError(
-                "Las cuentas corrientes, de efectivo y de ahorro deben ser de activo."
+                "Una cuenta corriente, de efectivo o de ahorro es dinero que tienes."
             )
 
         if self.initial_balance.unit is not self.currency:

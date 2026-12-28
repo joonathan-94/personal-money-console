@@ -178,7 +178,9 @@ class MovementService:
             uow, data.account_id, current_id=current.account_id if current else None
         )
         if data.kind is MovementKind.INCOME and account.nature is not AccountNature.ASSET:
-            raise ValidationError("Los ingresos solo se registran en cuentas de activo.")
+            raise ValidationError(
+                "Los ingresos solo se registran en cuentas con dinero tuyo, no en deudas."
+            )
 
         if data.category_id is not None:
             require_category(
