@@ -47,6 +47,14 @@ class TransferInput:
         check_text(self.description)
 
 
+def check_convertible(source: CurrencyUnit, destination: CurrencyUnit) -> None:
+    if source is not destination and CurrencyUnit.CLP not in (source, destination):
+        raise ValidationError(
+            "No hay conversión directa entre USD y UF. "
+            "Haz dos transferencias pasando por una cuenta en CLP."
+        )
+
+
 @dataclass(slots=True)
 class _TransferMovements:
     outgoing: Movement
@@ -72,27 +80,32 @@ class TransferService:
         self._uow_factory = uow_factory
 
     def create(self, data: TransferInput) -> TransferDTO:
-        data.check()
         with self._uow_factory() as uow:
-            source = require_account(uow, data.from_account_id)
-            destination = require_account(uow, data.to_account_id)
-            rate = self._find_rate(uow, source, destination, data.occurred_on)
-            sent = Money(data.amount, source.currency)
-            transfer = uow.transfers.save(
-                Transfer(
-                    from_account_id=source.id,
-                    to_account_id=destination.id,
-                    source_amount=sent,
-                    destination_amount=self._received(data, sent, destination, rate),
-                    occurred_on=data.occurred_on,
-                    exchange_rate_id=rate.id if rate else None,
-                    description=data.description,
-                )
+            return self._commit(uow, self.add(uow, data))
+
+    @classmethod
+    def add(cls, uow: UnitOfWork, data: TransferInput) -> Transfer:
+        """Check and store a transfer as part of a transaction that the caller commits."""
+        data.check()
+        source = require_account(uow, data.from_account_id)
+        destination = require_account(uow, data.to_account_id)
+        rate = cls._find_rate(uow, source, destination, data.occurred_on)
+        sent = Money(data.amount, source.currency)
+        transfer = uow.transfers.save(
+            Transfer(
+                from_account_id=source.id,
+                to_account_id=destination.id,
+                source_amount=sent,
+                destination_amount=cls._received(data, sent, destination, rate),
+                occurred_on=data.occurred_on,
+                exchange_rate_id=rate.id if rate else None,
+                description=data.description,
             )
-            save_movement(uow, transfer.build_outgoing_leg())
-            save_movement(uow, transfer.build_incoming_leg())
-            self._save_fee(uow, transfer, data, None)
-            return self._commit(uow, transfer)
+        )
+        save_movement(uow, transfer.build_outgoing_leg())
+        save_movement(uow, transfer.build_incoming_leg())
+        cls._save_fee(uow, transfer, data, None)
+        return transfer
 
     def update(self, transfer_id: int, data: TransferInput) -> TransferDTO:
         data.check()
@@ -189,13 +202,9 @@ class TransferService:
         registered later never rewrite history.
         """
         units = (source.currency, destination.currency)
+        check_convertible(*units)
         if units[0] is units[1]:
             return None
-        if CurrencyUnit.CLP not in units:
-            raise ValidationError(
-                "No hay conversión directa entre USD y UF. "
-                "Haz dos transferencias pasando por una cuenta en CLP."
-            )
         if (
             current is not None
             and current.exchange_rate_id is not None
@@ -216,12 +225,13 @@ class TransferService:
     def _convert(amount: Money, target: CurrencyUnit, rate: ExchangeRate | None) -> Money:
         return CurrencyConversionService.convert(amount, target, rate) if rate else amount
 
+    @classmethod
     def _received(
-        self, data: TransferInput, sent: Money, destination: Account, rate: ExchangeRate | None
+        cls, data: TransferInput, sent: Money, destination: Account, rate: ExchangeRate | None
     ) -> Money:
         if data.received_amount is not None:
             return Money(data.received_amount, destination.currency)
-        return self._convert(sent, destination.currency, rate)
+        return cls._convert(sent, destination.currency, rate)
 
     @staticmethod
     def _save_fee(

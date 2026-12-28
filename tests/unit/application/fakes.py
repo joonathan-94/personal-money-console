@@ -10,7 +10,12 @@ from dataclasses import replace
 from decimal import Decimal
 
 from money_console.application.errors import ImportValidationError
-from money_console.application.ports import MovementFilter, MovementRow, MovementTotal
+from money_console.application.ports import (
+    MovementFilter,
+    MovementRow,
+    MovementTotal,
+    ResolvedRecord,
+)
 from money_console.domain.enums import MovementDirection
 
 
@@ -233,12 +238,59 @@ class _FakeReviews(_FakeRepository):
         return sorted(map(copy, self.rows.values()), key=lambda r: r.period, reverse=True)
 
 
+class _FakeRecurring(_FakeRepository):
+    def __init__(self, movements: _FakeMovements, transfers: _FakeTransfers) -> None:
+        super().__init__()
+        self.movements, self.transfers = movements, transfers
+        self.answers = _FakeRepository()
+
+    def delete(self, item) -> None:
+        del self.rows[item.id]
+        for answer in [a for a in self.answers.rows.values() if a.item_id == item.id]:
+            self.reopen(answer)
+
+    def exists_for_account(self, account_id: int) -> bool:
+        return any(account_id in (r.account_id, r.to_account_id) for r in self.rows.values())
+
+    def resolve(self, resolved):
+        same = (resolved.item_id, resolved.due_on)
+        assert same not in {(a.item_id, a.due_on) for a in self.answers.rows.values()}
+        return self.answers.save(resolved)
+
+    def reopen(self, resolved) -> None:
+        del self.answers.rows[resolved.id]
+
+    def resolved_dates(self, item_ids: Collection[int], since):
+        return {
+            item_id: {
+                a.due_on
+                for a in self.answers.rows.values()
+                if a.item_id == item_id and a.due_on >= since
+            }
+            for item_id in item_ids
+        }
+
+    def list_records(self, item_id: int):
+        records = []
+        for answer in self.answers.rows.values():
+            movement = self.movements.rows.get(answer.movement_id)
+            transfer = self.transfers.rows.get(answer.transfer_id)
+            amount = movement.amount if movement else transfer.source_amount if transfer else None
+            source = movement or transfer
+            if answer.item_id == item_id:
+                records.append(
+                    ResolvedRecord(copy(answer), amount, bool(source and source.is_deleted))
+                )
+        return sorted(records, key=lambda r: r.resolved.due_on, reverse=True)
+
+
 class _FakeBackups:
     """Stands for the whole database: keeps the last tables it was given."""
 
     def __init__(self) -> None:
         names = ("accounts", "categories", "movements", "budgets", "savings_goals")
-        self.tables = {name: [] for name in (*names, "kakeibo_reviews")}
+        added = ("kakeibo_reviews", "recurring_items", "recurring_dates")
+        self.tables = {name: [] for name in (*names, *added)}
         self.on_replace = lambda: None
 
     def freeze(self) -> None:
@@ -276,6 +328,7 @@ class FakeUnitOfWork:
         self.budgets = _FakeBudgets()
         self.goals = _FakeGoals()
         self.reviews = _FakeReviews()
+        self.recurring = _FakeRecurring(self.movements, self.transfers)
         self.backups = _FakeBackups()
         self.commits = 0
 

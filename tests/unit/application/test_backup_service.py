@@ -33,7 +33,7 @@ def test_backup_identifies_itself(services) -> None:
     [
         ({"type": "report"}, "no es un respaldo"),
         ({"schema_version": BACKUP_SCHEMA_VERSION + 1}, "Actualiza la aplicación"),
-        ({"schema_version": 0}, "Restáuralo con esa versión"),
+        ({"schema_version": 0}, "con qué versión"),
         ({"schema_version": True}, "con qué versión"),
         ({"app_version": None}, "con qué versión"),
         ({"exported_at": "ayer"}, "cuándo"),
@@ -48,6 +48,25 @@ def test_incompatible_backups(services, changes, expected) -> None:
     for broken in ("", text[:-20], "[" * 100_000):
         with pytest.raises(ImportValidationError):
             services.backups.inspect(broken)
+
+
+def test_backups_of_older_versions_are_brought_up_to_date(services, uow) -> None:
+    uow.backups.tables["accounts"] = [{"name": "Caja"}]
+    content = json.loads("".join(services.backups.create()))
+    for added in ("recurring_items", "recurring_dates"):
+        del content["data"][added]
+    older = json.dumps(content | {"schema_version": 1, "app_version": "0.5.0"})
+    info = services.backups.inspect(older)
+    assert (info.app_version, info.counts["accounts"], info.counts["recurring_items"]) == (
+        "0.5.0",
+        1,
+        0,
+    )
+    services.backups.restore(older, lambda pieces: "".join(pieces))
+    assert uow.backups.tables["accounts"] == [{"name": "Caja"}]
+    assert uow.backups.tables["recurring_items"] == []
+    with pytest.raises(ImportValidationError):
+        services.backups.inspect(json.dumps(content))
 
 
 def test_nothing_changes_without_a_safety_copy(services, uow) -> None:
@@ -93,7 +112,8 @@ def test_a_backup_is_json_with_a_row_per_line(services, uow, monkeypatch) -> Non
 
 
 def test_every_table_is_in_the_backup() -> None:
-    """If this fails after a migration, also increase BACKUP_SCHEMA_VERSION."""
+    """If this fails after a migration, increase BACKUP_SCHEMA_VERSION and add its _UPGRADES."""
+    assert set(backup_service._UPGRADES) == set(range(1, BACKUP_SCHEMA_VERSION))
     assert {table.name for table in TABLES} == set(Base.metadata.tables)
     columns = sum(len(table.columns) for table in TABLES)
-    assert (BACKUP_SCHEMA_VERSION, len(TABLES), columns) == (1, 12, 114)
+    assert (BACKUP_SCHEMA_VERSION, len(TABLES), columns) == (2, 14, 138)

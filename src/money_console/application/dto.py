@@ -16,10 +16,13 @@ from money_console.domain.enums import (
     AllocationDirection,
     BudgetAlert,
     CurrencyUnit,
+    Frequency,
     GoalStatus,
     KakeiboGroup,
     MovementDirection,
     MovementKind,
+    RecurringKind,
+    ResolutionStatus,
 )
 from money_console.domain.exchange_rate import ExchangeRate
 from money_console.domain.kakeibo_review import KakeiboReview
@@ -403,8 +406,73 @@ class InsightsDTO:
 
 
 @dataclass(frozen=True, slots=True)
+class RecurringDTO:
+    """`next_on` is the first date without an answer, or None when it has finished."""
+
+    id: int
+    name: str
+    kind: RecurringKind
+    amount: Money
+    account_id: int
+    account_name: str
+    to_account_id: int | None
+    to_account_name: str | None
+    category_id: int | None
+    category_name: str | None
+    frequency: Frequency
+    next_on: date | None
+    ends_on: date | None
+    is_active: bool
+
+
+@dataclass(frozen=True, slots=True)
+class UpcomingDTO:
+    """A date of a recurring item that waits for the user to register or skip it."""
+
+    item_id: int
+    name: str
+    kind: RecurringKind
+    amount: Money
+    due_on: date
+    days_left: int
+    account_name: str
+    to_account_name: str | None
+    category_name: str | None
+
+    @property
+    def id(self) -> tuple[int, date]:
+        return self.item_id, self.due_on
+
+    @property
+    def is_late(self) -> bool:
+        return self.days_left < 0
+
+
+@dataclass(frozen=True, slots=True)
+class RecurringPageDTO:
+    items: tuple[RecurringDTO, ...]
+    upcoming: tuple[UpcomingDTO, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RecurringRecordDTO:
+    """An answered date. `is_deleted` tells that what it registered is in the trash."""
+
+    id: int
+    due_on: date
+    status: ResolutionStatus
+    amount: Money | None
+    is_deleted: bool
+
+    @property
+    def can_reopen(self) -> bool:
+        return self.is_deleted or self.status is ResolutionStatus.SKIPPED
+
+
+@dataclass(frozen=True, slots=True)
 class DashboardDTO:
     overview: OverviewDTO
     budgets: tuple[BudgetDTO, ...]
     goals: tuple[GoalDTO, ...]
     insights: InsightsDTO
+    upcoming: tuple[UpcomingDTO, ...]

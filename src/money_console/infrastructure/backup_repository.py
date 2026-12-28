@@ -54,6 +54,8 @@ TABLES: tuple[Table, ...] = tuple(
         "savings_goals",
         "goal_allocations",
         "kakeibo_reviews",
+        "recurring_items",
+        "recurring_dates",
         "audit_events",
     )
 )
@@ -227,6 +229,9 @@ def _check_consistency(tables: BackupTables) -> None:
     for number, transfer in enumerate(tables["transfers"], start=1):
         if legs[transfer["uuid"]] != 2:
             raise _invalid("transfers", number, "no tiene sus dos movimientos")
+    for number, item in enumerate(tables["recurring_items"], start=1):
+        if item["currency"] != currencies[item["account_uuid"]]:
+            raise _invalid("recurring_items", number, "no usa la moneda de su cuenta")
 
 
 def _invalid(table: str, number: int, problem: str) -> ImportValidationError:

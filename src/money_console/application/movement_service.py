@@ -68,20 +68,27 @@ class MovementService:
         self._uow_factory = uow_factory
 
     def create(self, data: MovementInput) -> MovementDTO:
-        direction = data.resolve_direction()
         with self._uow_factory() as uow:
-            account = self._check_references(uow, data)
-            movement = Movement(
-                account_id=data.account_id,
-                kind=data.kind,
-                direction=direction,
-                amount=Money(data.amount, account.currency),
-                occurred_on=data.occurred_on,
-                description=data.description,
-                category_id=data.category_id,
-                exchange_rate_id=data.exchange_rate_id,
-            )
-            return self._save(uow, movement, data.tag_ids)
+            result = self._to_dto(uow, self.add(uow, data))
+            uow.commit()
+            return result
+
+    @classmethod
+    def add(cls, uow: UnitOfWork, data: MovementInput) -> Movement:
+        """Check and store a movement as part of a transaction that the caller commits."""
+        direction = data.resolve_direction()
+        account = cls._check_references(uow, data)
+        movement = Movement(
+            account_id=data.account_id,
+            kind=data.kind,
+            direction=direction,
+            amount=Money(data.amount, account.currency),
+            occurred_on=data.occurred_on,
+            description=data.description,
+            category_id=data.category_id,
+            exchange_rate_id=data.exchange_rate_id,
+        )
+        return cls._save(uow, movement, data.tag_ids)
 
     def update(self, movement_id: int, data: MovementInput) -> MovementDTO:
         """Edit a movement.
@@ -106,7 +113,9 @@ class MovementService:
                 category_id=data.category_id,
                 exchange_rate_id=data.exchange_rate_id,
             )
-            return self._save(uow, movement, data.tag_ids)
+            result = self._to_dto(uow, self._save(uow, movement, data.tag_ids))
+            uow.commit()
+            return result
 
     def delete(self, movement_id: int) -> None:
         with self._uow_factory() as uow:
@@ -156,12 +165,11 @@ class MovementService:
         with self._uow_factory() as uow:
             return self._load_catalog(uow)
 
-    def _save(self, uow: UnitOfWork, movement: Movement, tag_ids: frozenset[int]) -> MovementDTO:
+    @staticmethod
+    def _save(uow: UnitOfWork, movement: Movement, tag_ids: frozenset[int]) -> Movement:
         saved = save_movement(uow, movement)
         uow.movements.set_tags(saved.id, tag_ids)
-        result = self._to_dto(uow, saved)
-        uow.commit()
-        return result
+        return saved
 
     @staticmethod
     def _get(uow: UnitOfWork, movement_id: int) -> Movement:

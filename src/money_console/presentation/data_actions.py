@@ -70,6 +70,7 @@ BACKUP_COUNTS = (
     ("movements", "Movimientos"),
     ("budgets", "Presupuestos"),
     ("savings_goals", "Metas"),
+    ("recurring_items", "Recurrentes"),
     ("kakeibo_reviews", "Revisiones"),
 )
 # Sizing thousands of rows would freeze the dialog.

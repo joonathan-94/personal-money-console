@@ -531,6 +531,94 @@ class GoalAllocation(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class RecurringItem(Base):
+    """Something that repeats; its dates are calculated, never stored in advance."""
+
+    __tablename__ = "recurring_items"
+    __table_args__ = (
+        UniqueConstraint("uuid"),
+        CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
+        CheckConstraint("kind IN ('INCOME', 'EXPENSE', 'TRANSFER')", name="kind"),
+        CheckConstraint("frequency IN ('WEEKLY', 'MONTHLY', 'YEARLY')", name="frequency"),
+        CheckConstraint("currency IN ('CLP', 'USD', 'UF')", name="currency"),
+        CheckConstraint("amount > 0", name="amount_positive"),
+        CheckConstraint(
+            "(currency = 'CLP' AND amount = round(amount, 0)) "
+            "OR (currency = 'USD' AND amount = round(amount, 2)) "
+            "OR (currency = 'UF' AND amount = round(amount, 4))",
+            name="precision",
+        ),
+        CheckConstraint("(kind = 'EXPENSE') = (category_id IS NOT NULL)", name="expense_category"),
+        CheckConstraint(
+            "(kind = 'TRANSFER') = (to_account_id IS NOT NULL)", name="transfer_account"
+        ),
+        CheckConstraint("to_account_id <> account_id", name="accounts_distinct"),
+        CheckConstraint("ends_on >= starts_on", name="dates"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=False), primary_key=True)
+    uuid: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), nullable=False, server_default=text("gen_random_uuid()")
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    account_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("accounts.id"), nullable=False)
+    to_account_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("accounts.id"), nullable=True
+    )
+    category_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("categories.id"), nullable=True
+    )
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    frequency: Mapped[str] = mapped_column(String(8), nullable=False)
+    starts_on: Mapped[date] = mapped_column(Date, nullable=False)
+    ends_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    resumed_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class RecurringDate(Base):
+    """A date that was confirmed or skipped. Being unique, it cannot be registered twice."""
+
+    __tablename__ = "recurring_dates"
+    __table_args__ = (
+        UniqueConstraint("uuid"),
+        UniqueConstraint("item_id", "due_on"),
+        CheckConstraint("status IN ('CONFIRMED', 'SKIPPED')", name="status"),
+        CheckConstraint(
+            "num_nonnulls(movement_id, transfer_id) = "
+            "CASE status WHEN 'CONFIRMED' THEN 1 ELSE 0 END",
+            name="record",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=False), primary_key=True)
+    uuid: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), nullable=False, server_default=text("gen_random_uuid()")
+    )
+    item_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("recurring_items.id", ondelete="CASCADE"), nullable=False
+    )
+    due_on: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(9), nullable=False)
+    movement_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("movements.id"), nullable=True
+    )
+    transfer_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("transfers.id"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class KakeiboReview(Base):
     __tablename__ = "kakeibo_reviews"
     __table_args__ = (

@@ -14,6 +14,11 @@ from money_console.application.goal_service import AllocationInput, GoalInput, G
 from money_console.application.movement_service import MovementInput, MovementService
 from money_console.application.ports import RateProvider, UnitOfWorkFactory
 from money_console.application.rate_service import RateService
+from money_console.application.recurring_service import (
+    ConfirmInput,
+    RecurringInput,
+    RecurringService,
+)
 from money_console.application.report_service import ReportService
 from money_console.application.review_service import ReviewInput, ReviewService
 from money_console.application.start_service import StartService
@@ -33,6 +38,7 @@ class AppServices:
     transfers: TransferService
     budgets: BudgetService
     goals: GoalService
+    recurring: RecurringService
     reviews: ReviewService
     dashboard: DashboardService
     reports: ReportService
@@ -53,6 +59,7 @@ class AppServices:
             transfers=TransferService(uow_factory),
             budgets=BudgetService(uow_factory),
             goals=GoalService(uow_factory),
+            recurring=RecurringService(uow_factory),
             reviews=ReviewService(uow_factory),
             dashboard=DashboardService(uow_factory),
             reports=ReportService(uow_factory),
@@ -71,6 +78,7 @@ __all__ = [
     "BudgetInput",
     "BudgetService",
     "CategoryService",
+    "ConfirmInput",
     "CsvService",
     "DashboardService",
     "GoalInput",
@@ -78,6 +86,8 @@ __all__ = [
     "MovementInput",
     "MovementService",
     "RateService",
+    "RecurringInput",
+    "RecurringService",
     "ReportService",
     "ReviewInput",
     "ReviewService",

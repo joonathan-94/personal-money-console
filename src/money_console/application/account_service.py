@@ -82,6 +82,11 @@ class AccountService:
                     "Una cuenta asociada a una meta de ahorro no puede cambiar de moneda ni pasar "
                     "de dinero que tienes a dinero que debes."
                 )
+            if changes_meaning and uow.recurring.exists_for_account(account_id):
+                raise ConflictError(
+                    "Una cuenta con recurrentes no puede cambiar de moneda ni pasar de dinero que "
+                    "tienes a dinero que debes. Cambia antes la cuenta en Recurrentes."
+                )
             if changes_meaning and uow.movements.exists_for_account(account_id):
                 raise ConflictError(
                     "Una cuenta con movimientos no puede cambiar de moneda ni pasar de dinero que "

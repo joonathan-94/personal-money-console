@@ -24,6 +24,7 @@ from money_console.application import (
     BudgetInput,
     GoalInput,
     MovementInput,
+    RecurringInput,
     ReviewInput,
     TransferInput,
 )
@@ -37,9 +38,11 @@ from money_console.domain.enums import (
     AccountType,
     AllocationDirection,
     CurrencyUnit,
+    Frequency,
     KakeiboGroup,
     MovementDirection,
     MovementKind,
+    RecurringKind,
 )
 from money_console.domain.money import Money
 from money_console.domain.period import Period, business_today
@@ -73,6 +76,7 @@ ACCOUNTS = (
     (CARD, AccountType.CREDIT, CurrencyUnit.CLP, -145_000),
     (DOLLARS, AccountType.SAVINGS, CurrencyUnit.USD, 250),
 )
+HOME = "Vivienda y servicios básicos"
 TAGS = ("viaje", "hogar", "trabajo", "regalo", "emergencia")
 EXTRA_CATEGORY = ("Mascotas", KakeiboGroup.EXTRA)
 # Invented values: month offset, UF and USD.
@@ -80,8 +84,8 @@ RATES = ((-6, "40110.55", "931.20"), (-3, "40685.10", "948.75"), (-1, "41020.35"
 
 # Day, account, category, amount, description and tags of what is spent every month.
 MONTHLY_EXPENSES = (
-    (3, CHECKING, "Vivienda y servicios básicos", 385_000, "Arriendo", ("hogar",)),
-    (5, CHECKING, "Vivienda y servicios básicos", 48_900, "Luz y agua", ("hogar",)),
+    (3, CHECKING, HOME, 385_000, "Arriendo", ("hogar",)),
+    (5, CHECKING, HOME, 48_900, "Luz y agua", ("hogar",)),
     (6, CHECKING, "Alimentación", 92_400, "Supermercado", ("hogar",)),
     (8, WALLET, "Transporte", 18_000, "Carga de transporte", ("trabajo",)),
     (9, CARD, "Restaurantes y cafeterías", 24_500, "Almuerzo con amigos", ()),
@@ -197,6 +201,7 @@ class _Demo:
         self._load_goals()
         self._load_budgets()
         self._load_reviews()
+        self._load_recurring()
 
     def _load_catalogs(self) -> None:
         services = self._services
@@ -363,6 +368,53 @@ class _Demo:
                 BudgetInput(period, Decimal(25_000), category_id=self._categories["Mascotas"])
             )
         budgets.close_period(previous)
+
+    def _load_recurring(self) -> None:
+        """Start with what is not registered yet: something late, today and next month."""
+        following = self._current.shift(1).start
+        expense, checking = RecurringKind.EXPENSE, self._accounts[CHECKING]
+        for name, kind, amount, frequency, next_on, category in (
+            (
+                "Clase de guitarra",
+                expense,
+                12_000,
+                Frequency.WEEKLY,
+                self._today - timedelta(days=2),
+                "Cursos y desarrollo",
+            ),
+            ("Internet", expense, 21_990, Frequency.MONTHLY, self._today, HOME),
+            ("Sueldo", RecurringKind.INCOME, 1_180_000, Frequency.MONTHLY, following, None),
+            ("Arriendo", expense, 385_000, Frequency.MONTHLY, following.replace(day=3), HOME),
+            (
+                "Ahorro del mes",
+                RecurringKind.TRANSFER,
+                90_000,
+                Frequency.MONTHLY,
+                following.replace(day=4),
+                None,
+            ),
+            (
+                "Permiso de circulación",
+                expense,
+                96_000,
+                Frequency.YEARLY,
+                self._today + timedelta(days=90),
+                "Transporte",
+            ),
+        ):
+            is_transfer = kind is RecurringKind.TRANSFER
+            self._services.recurring.create(
+                RecurringInput(
+                    f"{name} (demo)",
+                    kind,
+                    Decimal(amount),
+                    checking,
+                    frequency,
+                    next_on,
+                    to_account_id=self._accounts[SAVINGS] if is_transfer else None,
+                    category_id=self._categories[category] if category else None,
+                )
+            )
 
     def _load_reviews(self) -> None:
         for offset, summary, worked, improve, savings in (

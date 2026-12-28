@@ -21,8 +21,8 @@ from money_console.application.ports import (
 from money_console.domain.account import Account
 from money_console.domain.category import Category
 
-# Increase it whenever a migration changes the tables: older files no longer fit.
-BACKUP_SCHEMA_VERSION = 1
+# Increase it whenever a migration changes the tables, and say in _UPGRADES what changed.
+BACKUP_SCHEMA_VERSION = 2
 ROWS_PER_PIECE = 1000
 _LAST_CHANGE = re.compile(r'"last_change": "([^"]*)"')
 
@@ -133,17 +133,12 @@ def _parse(text: str) -> tuple[BackupInfo, BackupTables]:
         raise ImportValidationError("El archivo no es un respaldo de Personal Money Console.")
 
     app_version, version = content.get("app_version"), content.get("schema_version")
-    if type(version) is not int or not isinstance(app_version, str):
+    if type(version) is not int or version < 1 or not isinstance(app_version, str):
         raise ImportValidationError("El respaldo no indica con qué versión se creó.")
-    if version != BACKUP_SCHEMA_VERSION:
-        advice = (
-            "Actualiza la aplicación para restaurarlo."
-            if version > BACKUP_SCHEMA_VERSION
-            else "Restáuralo con esa versión."
-        )
+    if version > BACKUP_SCHEMA_VERSION:
         raise ImportValidationError(
             f"El respaldo se creó con la versión {app_version}, que guarda los datos en un "
-            f"formato distinto. {advice}"
+            "formato distinto. Actualiza la aplicación para restaurarlo."
         )
 
     try:
@@ -156,8 +151,18 @@ def _parse(text: str) -> tuple[BackupInfo, BackupTables]:
         for rows in data.values()
     ):
         raise ImportValidationError("El respaldo está incompleto.")
+    for older in range(version, BACKUP_SCHEMA_VERSION):
+        data = _UPGRADES[older](data)
     info = BackupInfo(exported_at, app_version, {name: len(rows) for name, rows in data.items()})
     return info, data
+
+
+def _add_recurring(tables: BackupTables) -> BackupTables:
+    return {"recurring_items": [], "recurring_dates": [], **tables}
+
+
+# How to read what each older version saved: one step per version, applied in order.
+_UPGRADES: Mapping[int, Callable[[BackupTables], BackupTables]] = {1: _add_recurring}
 
 
 def _match_ids[T: (Account, Category)](before: Sequence[T], after: Sequence[T]) -> dict[int, int]:

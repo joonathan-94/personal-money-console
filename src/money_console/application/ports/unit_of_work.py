@@ -12,6 +12,7 @@ from money_console.application.ports.repositories import (
     ExchangeRateRepositoryPort,
     KakeiboReviewRepositoryPort,
     MovementRepositoryPort,
+    RecurringRepositoryPort,
     SavingsGoalRepositoryPort,
     TagRepositoryPort,
     TransferRepositoryPort,
@@ -30,6 +31,7 @@ class UnitOfWork(Protocol):
     budgets: BudgetRepositoryPort
     goals: SavingsGoalRepositoryPort
     reviews: KakeiboReviewRepositoryPort
+    recurring: RecurringRepositoryPort
     backups: BackupRepositoryPort
 
     def __enter__(self) -> Self: ...
