@@ -39,7 +39,11 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     url = _get_database_url()
-    connectable = create_engine(url, poolclass=pool.NullPool)
+    # The tables go to the schema of one user; "public" holds the data of the first one.
+    schema = config.attributes.get("schema", "public")
+    connectable = create_engine(
+        url, poolclass=pool.NullPool, connect_args={"options": f"-csearch_path={schema}"}
+    )
     with connectable.connect() as connection:
         context.configure(
             connection=connection,
