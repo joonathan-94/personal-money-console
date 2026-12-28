@@ -10,7 +10,7 @@ class CurrencyConversionService:
         if amount.unit is target_unit:
             return amount
 
-        if rate.rate_type != CurrencyUnit.UF and rate.rate_type != CurrencyUnit.USD:
+        if rate.rate_type not in (CurrencyUnit.UF, CurrencyUnit.USD):
             raise MoneyError(f"Invalid rate type for conversion: {rate.rate_type}")
 
         if amount.unit in (CurrencyUnit.USD, CurrencyUnit.UF) and target_unit == CurrencyUnit.CLP:

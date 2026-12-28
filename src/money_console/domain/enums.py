@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from enum import StrEnum
+from enum import Enum, StrEnum
 
 
 class AccountType(StrEnum):
@@ -93,3 +93,11 @@ class AuditAction(StrEnum):
 
 class DomainError(ValueError):
     """Raised when domain invariants or business rules are violated."""
+
+
+def parse_member[E: Enum](kind: type[E], value: object, error: type[DomainError]) -> E:
+    """Accept the text that is stored for a member as well as the member itself."""
+    try:
+        return kind(value)
+    except ValueError as exc:
+        raise error(f"Invalid {kind.__name__}: {value!r}") from exc

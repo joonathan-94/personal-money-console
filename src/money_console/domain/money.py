@@ -12,13 +12,16 @@ _PRECISION: dict[CurrencyUnit, int] = {
 }
 
 
+_STEPS = {unit: Decimal(1).scaleb(-places) for unit, places in _PRECISION.items()}
+
+
 class MoneyError(DomainError):
     """Raised when a Money value or operation is invalid."""
 
 
 def round_to_unit(amount: Decimal, unit: CurrencyUnit) -> Decimal:
     """Round an amount half up to the precision of the given currency unit."""
-    return amount.quantize(Decimal(1).scaleb(-_PRECISION[unit]), rounding=ROUND_HALF_UP)
+    return amount.quantize(_STEPS[unit], rounding=ROUND_HALF_UP)
 
 
 def _group_thousands(value: str) -> str:
@@ -49,11 +52,9 @@ class Money:
                 raise MoneyError(f"Unsupported currency unit: {unit!r}") from exc
             object.__setattr__(self, "unit", unit)
 
-        precision = _PRECISION[unit]
-        quantized = round_to_unit(self.amount, unit)
-        if self.amount != quantized:
+        if self.amount != round_to_unit(self.amount, unit):
             raise MoneyError(
-                f"Los montos en {unit.value} admiten {precision} decimales como máximo."
+                f"Los montos en {unit.value} admiten {_PRECISION[unit]} decimales como máximo."
             )
 
     @property
