@@ -412,6 +412,7 @@ Estas restricciones garantizan a lo más una pierna de salida, una de entrada y 
 | `action` | VARCHAR(30) | No | `CREATE`, `UPDATE`, `SOFT_DELETE`, `RESTORE`, `DEACTIVATE`, `ARCHIVE`, etc. |
 | `occurred_at` | TIMESTAMPTZ | No | Default `now()` |
 | `summary` | TEXT | No | Resumen legible |
+| `changes` | JSONB | Sí | `{campo: [antes, después]}`; `null` como valor si el contenido es privado. Desde la migración `0005` |
 
 **Restricciones**
 - `ck_audit_events_reference`: `entity_id IS NOT NULL OR entity_uuid IS NOT NULL`.
@@ -634,7 +635,7 @@ No se usa como restricción automática, sino como chequeo de integridad en prue
 ## 10. Migraciones con Alembic
 
 - Migración inicial `0001_initial_schema.py` crea todas las tablas, restricciones e índices del MVP.
-- `0002_closed_budget_amount.py` conserva el gasto real de los presupuestos cerrados; `0003_recurring_items.py` agrega los recurrentes y `0004_monthly_plans.py` los planes, sin tocar las tablas existentes.
+- `0002_closed_budget_amount.py` conserva el gasto real de los presupuestos cerrados; `0003_recurring_items.py` agrega los recurrentes y `0004_monthly_plans.py` los planes, sin tocar las tablas existentes; `0005_activity_changes.py` agrega la columna opcional `changes` a `audit_events`.
 - No se insertan datos semilla en migraciones.
 - `alembic/env.py` obtiene la URL desde `MONEY_CONSOLE_DATABASE_URL`/configuración; no crea bases.
 - Al arrancar, la aplicación compara la revisión actual contra `head` y ofrece aplicar migraciones pendientes mediante confirmación explícita.
@@ -736,7 +737,7 @@ python -m money_console.infrastructure.seeds.demo --database-url "$MONEY_CONSOLE
   5. Aplica en una transacción; rollback ante error.
 - Orden de restauración respeta dependencias: `accounts`, `categories`, `tags`, `exchange_rates`, `transfers`, `movements`, `movement_tags`, `budgets`, `savings_goals`, `goal_allocations`, `kakeibo_reviews`, `recurring_items`, `recurring_dates`, `monthly_plans`, `audit_events` (la auditoría también se restaura y se agrega un evento `RESTORE_BACKUP`).
 - Las referencias se guardan por `uuid` (`account_uuid`, `category_uuid`, …). Los `id` internos no se exportan y se asignan de nuevo al restaurar, en el mismo orden.
-- La compatibilidad depende de `schema_version`; `app_version` es informativa. Toda migración que cambie las tablas debe aumentar `BACKUP_SCHEMA_VERSION` y agregar su conversión. La versión 1 corresponde a 0.1.0–0.5.0; la 2 agrega los recurrentes y la 3, los planes. La 2 no llegó a publicarse.
+- La compatibilidad depende de `schema_version`; `app_version` es informativa. Toda migración que cambie las tablas debe aumentar `BACKUP_SCHEMA_VERSION` y agregar su conversión. La versión 1 corresponde a 0.1.0–0.5.0; la 2 agrega los recurrentes; la 3, los planes; y la 4, el detalle de los cambios. La 2 y la 3 no llegaron a publicarse.
 - CSV: exportación/importación validada de movimientos, cuentas y categorías; referencias por UUID/nombre y detección de duplicados.
 - TXT: exportación legible; importación de cartolas queda Post-MVP.
 - `pg_dump`/`pg_restore` se documenta como opción manual avanzada; no se automatiza en MVP.
@@ -767,7 +768,7 @@ python -m money_console.infrastructure.seeds.demo --database-url "$MONEY_CONSOLE
 - Sin particionamiento de tablas.
 - Sin triggers complejos de negocio; integridad fuerte en dominio/aplicación y transacciones, con `CHECK`/`FK`/`UNIQUE` en BD.
 - Sin `pgcrypto`; se usa `gen_random_uuid()` nativo.
-- Sin tablas de auditoría campo a campo; `audit_events` resumido.
+- Sin tablas de auditoría por entidad: `audit_events` guarda en una sola columna los campos que cambiaron.
 - Sin columna materializada de saldo ni saldo consolidado en BD.
 - Sin borrado físico de entidades con historial; soft delete/desactivación.
 - Sin multi-tenant ni esquemas por usuario.

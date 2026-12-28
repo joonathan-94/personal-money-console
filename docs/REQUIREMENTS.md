@@ -84,6 +84,10 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-CFG-07 (0.3.0)**: En el primer inicio, la aplicación debe poder crear el usuario, la base de datos y las tablas con la contraseña de administrador de PostgreSQL, sin guardarla ni modificar usuarios o bases existentes.
 - **RF-CFG-08 (0.3.0)**: Transiciones breves al abrir listas y menús, cambiar de sección y pulsar botones, en todos los temas. Se apagan en Ajustes o si Windows desactiva las animaciones.
 - **RF-CFG-09 (0.5.0)**: Cada tema tiene una apariencia propia (colores, bordes y detalles) con las mismas funciones; los textos cumplen un contraste mínimo de 4,5:1. El cambio de tema se anima y no deja colores del tema anterior.
+- **RF-CFG-10 (0.6.0)**: La interfaz responde donde la persona está mirando: los avisos aparecen sobre el contenido, los errores señalan el campo que hay que corregir y las acciones que borran datos se distinguen de las demás. La rueda del ratón solo cambia el campo en uso.
+- **RF-CFG-11 (0.6.0)**: Las acciones de una fila están también en el botón derecho y en el teclado (`Enter` abre, `Supr` elimina con confirmación). Los gráficos muestran las cifras exactas al pasar el ratón.
+- **RF-CFG-12 (0.6.0)**: Los colores se miden, no solo se eligen a la vista: textos con contraste de 4,5:1 o más, bordes de los campos y marcas de los gráficos de 3:1 o más, y colores con significado que se distinguen con daltonismo y con lentes que filtran la luz azul. Ningún dato depende solo del color. Las pruebas lo comprueban en cada combinación.
+- **RF-CFG-13 (0.6.0)**: Cada usuario puede elegir, con cualquier tema, el tamaño del texto (normal, grande o muy grande), un contraste reforzado (7:1) y tonos cálidos con menos luz azul. El tamaño mínimo de la ventana no aumenta: lo que no cabe se desplaza.
 - **RF-CFG-06 (Post-MVP)**: Perfiles de configuración avanzados, temas creados por el usuario y exportación/importación de preferencias.
 
 ### 5.2 Cuentas
@@ -178,6 +182,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-MAN-03 (0.3.0)**: Crear respaldos automáticos al abrir la aplicación, cada día o cada semana y solo si hubo cambios. La cantidad de copias que se conservan y la carpeta son configurables, y se pueden desactivar.
 - **RF-MAN-04 (0.6.0)**: Las copias automáticas y las de seguridad se guardan comprimidas. Los respaldos sin comprimir de versiones anteriores deben seguir pudiendo restaurarse.
 - **RF-MAN-05 (0.6.0)**: Los respaldos con un formato de datos anterior se convierten al restaurarlos. Uno creado con una versión más nueva se rechaza y pide actualizar la aplicación.
+- **RF-MAN-06 (0.6.0)**: Consultar el historial de actividad: qué se creó, cambió, eliminó o restauró y cuándo, con el valor anterior y el nuevo de cada campo. Se filtra por tipo y acción, y cada fila de una lista ofrece su propio historial. Solo se consulta: no se edita ni deshace cambios. De las reflexiones Kakeibo se registra qué respuesta cambió, nunca su texto. Los eventos anteriores a la 0.6.0 no tienen detalle.
 
 ### 5.13 Ayuda
 - **RF-AYU-01 (0.5.0)**: Un botón de ayuda y la tecla `F1` deben abrir un manual de usuario dentro de la aplicación, en español, sin conexión, con índice y búsqueda.
@@ -193,6 +198,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-USR-06 (0.4.0)**: El administrador debe poder crear, desactivar y desbloquear usuarios, cambiar su rol y restablecer contraseñas, sin ver sus finanzas. Nadie puede desactivar ni cambiar el rol de su propio usuario, y los usuarios no se borran.
 - **RF-USR-07 (0.4.0)**: Las contraseñas que pone el administrador son temporales y deben cambiarse al entrar. Cada usuario puede cambiar la suya.
 - **RF-USR-08 (0.4.0)**: Tema, moneda base, cuenta y categoría por defecto, avisos y respaldos son de cada usuario. El bloqueo por inactividad y el servicio de tasas solo los cambia un administrador.
+- **RF-USR-09 (0.6.0)**: Cada usuario puede ver cuándo se entró con su cuenta y los intentos fallidos. Un administrador ve los de todos, nunca sus finanzas. Un nombre que no corresponde a ningún usuario no se muestra, porque podría ser una contraseña escrita en el campo equivocado.
 
 ### 5.15 Recurrentes y próximos pagos (0.6.0)
 - **RF-REC-01**: Guardar ingresos, gastos y transferencias que se repiten cada semana, mes o año, con un monto esperado y una fecha de término opcional.

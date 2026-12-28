@@ -49,6 +49,8 @@ Todas estas áreas están disponibles:
 - **Revisión Kakeibo:** instancia periódica de reflexión sobre hábitos, decisiones y resultados del período.
 - **Manual de ayuda:** dentro de la aplicación, sin conexión, con índice y búsqueda.
 - **Temas:** automático (sigue a Windows), claro, oscuro y Matrix RGB, de estilo consola.
+- **Lectura cómoda:** tres tamaños de texto, contraste reforzado y tonos cálidos con menos luz azul, en cualquier tema. Los colores se distinguen también con daltonismo.
+- **Historial de actividad:** qué se creó, cambió o eliminó y cuándo, con el valor de antes y el de después, y los accesos de cada usuario.
 - **Conversiones CLP / USD / UF:** conversiones y referencias en ambos sentidos con registro de valores y fechas, sin alterar cálculos históricos.
 
 ---
@@ -158,6 +160,8 @@ El menú agrupa las secciones en **Día a día**, **Planificación**, **Análisi
 | `Ctrl+0` a `Ctrl+9` | Cambiar de sección, en el orden del menú (`Ctrl+0` abre Inicio) |
 | `F1` | Manual de ayuda |
 | `F5` | Actualizar |
+| `Ctrl+H` | Historial de actividad |
+| `Ctrl++` / `Ctrl+-` | Agrandar / reducir el texto |
 | `Ctrl+Shift+T` | Cambiar al tema siguiente |
 | `Ctrl+,` | Ajustes |
 | `Ctrl+L` | Bloquear |
@@ -168,7 +172,11 @@ El menú agrupa las secciones en **Día a día**, **Planificación**, **Análisi
 
 Los montos se escriben con punto para los miles y coma para los decimales (`1.234,56`).
 
-El tema se elige con el botón al pie del menú lateral o en **Ver > Tema**, cambia al instante y se recuerda. Las transiciones (listas, menús, botones, secciones, cambio de tema, cifras y gráficos) y las animaciones de Matrix RGB se apagan en **Ajustes**; tampoco se muestran si Windows tiene desactivados los efectos de animación.
+En las listas, `Enter` abre la fila elegida, `Supr` la elimina (siempre pregunta antes) y el botón derecho muestra lo que puedes hacer con ella. Los gráficos muestran las cifras exactas al pasar el ratón.
+
+El mismo menú ofrece **Ver historial**, con todo lo que ocurrió con esa fila. El historial completo está en **Ver > Historial de actividad**.
+
+El tema se elige con el botón al pie del menú lateral o en **Ver > Tema**, cambia al instante y se recuerda. Ahí mismo están el tamaño del texto, el contraste reforzado y los tonos cálidos. Las transiciones (listas, menús, botones, secciones, cambio de tema, cifras y gráficos) y las animaciones de Matrix RGB se apagan en **Ajustes**; tampoco se muestran si Windows tiene desactivados los efectos de animación.
 
 ### 6.4 Probar con datos de demostración
 
