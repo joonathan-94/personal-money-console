@@ -32,6 +32,16 @@ def test_a_failed_write_keeps_the_previous_file(tmp_path: Path, monkeypatch) -> 
         write_text_file(tmp_path / "no existe" / "reporte.txt", "nuevo")
 
 
+def test_a_failed_cleanup_does_not_hide_the_reason(tmp_path: Path, monkeypatch) -> None:
+    def fail(*_args, **_kwargs) -> None:
+        raise NotADirectoryError
+
+    monkeypatch.setattr(Path, "write_text", fail)
+    monkeypatch.setattr(Path, "unlink", fail)
+    with pytest.raises(FileAccessError, match="No se pudo guardar"):
+        write_text_file(tmp_path / "datos.json", "nuevo")
+
+
 def test_read_tries_the_encodings_in_order(tmp_path: Path) -> None:
     path = tmp_path / "cuentas.csv"
     for encoding in ("utf-8", "utf-8-sig", "cp1252"):
