@@ -11,7 +11,7 @@ from enum import Enum, StrEnum, auto
 
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
-from PySide6.QtWidgets import QApplication, QLabel, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QWidget
 
 
 class ThemeName(StrEnum):
@@ -213,6 +213,9 @@ def apply_theme(app: QApplication, name: ThemeName) -> None:
     else:
         app.setStyle(_native_style)
         app.setPalette(QPalette())  # An empty palette gives the control back to the style.
+        # A list already opened keeps the colors of the console theme by itself.
+        for combo in [w for w in app.allWidgets() if isinstance(w, QComboBox)]:
+            combo.view().setPalette(QPalette())
 
 
 def _matrix_palette() -> QPalette:

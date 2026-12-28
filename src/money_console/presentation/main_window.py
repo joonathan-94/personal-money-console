@@ -27,6 +27,7 @@ from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.data_actions import CSV_LABELS, DataActions
 from money_console.presentation.goals_page import GoalsPage
 from money_console.presentation.matrix_effects import Navigation, RgbLine
+from money_console.presentation.motion import motion
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.movements_page import MovementsPage
 from money_console.presentation.pages import AccountsPage, CategoriesPage, Page, TagsPage
@@ -68,7 +69,7 @@ class MainWindow(QMainWindow):
         self.pages: tuple[Page, ...] = ()
         self._create_pages()
         self.navigation.addItems([page.title for page in self.pages])
-        self.navigation.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.navigation.currentRowChanged.connect(lambda row: motion().show_page(self.stack, row))
         self.navigation.setCurrentRow(0)
 
         self.theme_button = QPushButton(self)
@@ -242,6 +243,7 @@ class MainWindow(QMainWindow):
 
     def _sync_animations(self) -> None:
         enabled = self._context.settings.ui.animations
+        motion().set_enabled(enabled)
         for widget in (self.navigation, self.rgb_line):
             widget.animation.set_enabled(enabled)
             widget.update()

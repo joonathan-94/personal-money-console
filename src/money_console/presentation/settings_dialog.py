@@ -96,7 +96,7 @@ class SettingsDialog(FormDialog):
         general.addRow("Cuenta para registro rápido:", self.account_box)
         general.addRow("Categoría para gastos:", self.category_box)
         general.addRow("Avisar en presupuestos desde:", self.threshold_spin)
-        general.addRow("Tema Matrix RGB:", self.animations_check)
+        general.addRow("Animaciones:", self.animations_check)
         backups = self._add_tab("Respaldos")
         backups.addRow("Respaldo automático:", self.frequency_box)
         backups.addRow("Copias que se conservan:", self.keep_spin)
