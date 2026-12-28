@@ -2,6 +2,9 @@
 on any database.
 
 python scripts/measure_performance.py --database-url URL
+python scripts/measure_performance.py --database-url URL --files
+
+The second one times the backup and the CSV files instead of the screens.
 """
 
 from __future__ import annotations
@@ -9,7 +12,8 @@ from __future__ import annotations
 import argparse
 import statistics
 import time
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Callable, Iterable
 from decimal import Decimal
 
 from sqlalchemy import event
@@ -24,19 +28,12 @@ from money_console.infrastructure.database import create_engine_from_url, create
 from money_console.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
 
 REPETITIONS = 5
-SLOW_REPETITIONS = 3  # For what takes more than a second.
+SLOW_REPETITIONS = 2  # For what takes more than a second.
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database-url")
-    args = parser.parse_args()
-    engine = create_engine_from_url(args.database_url or require_database_url(load_settings()))
-    session_factory = create_session_factory(engine)
-    services = AppServices.build(lambda: SqlAlchemyUnitOfWork(session_factory), None)
+def screen_cases(services: AppServices, total: int) -> dict[str, Callable[[], object]]:
     current = Period.current()
-    total = services.movements.search(limit=1).total
-    movements_csv = services.csv.export(CsvKind.MOVEMENTS)
+    usd = CurrencyUnit.USD
 
     def open_report(
         months: int, currency: CurrencyUnit = CurrencyUnit.CLP, group: KakeiboGroup | None = None
@@ -47,8 +44,7 @@ def main() -> int:
             currency,
         )
 
-    usd = CurrencyUnit.USD
-    cases: dict[str, Callable[[], object]] = {
+    return {
         "Inicio": services.dashboard.get,
         "Inicio en USD": lambda: services.dashboard.get(usd),
         "Movimientos: primera página": services.movements.search,
@@ -66,12 +62,35 @@ def main() -> int:
         "Reporte de 36 meses": lambda: open_report(36),
         "Reporte de 36 meses: un grupo": lambda: open_report(36, group=KakeiboGroup.EXTRA),
         "Reporte de 36 meses en USD": lambda: open_report(36, usd),
-        "Exportar movimientos a CSV": lambda: services.csv.export(CsvKind.MOVEMENTS),
+    }
+
+
+def file_cases(services: AppServices) -> dict[str, Callable[[], object]]:
+    movements_csv = "".join(services.csv.export(CsvKind.MOVEMENTS))
+    return {
+        "Exportar movimientos a CSV": lambda: _discard(services.csv.export(CsvKind.MOVEMENTS)),
         "Analizar ese CSV al importar": lambda: services.csv.preview(
             CsvKind.MOVEMENTS, movements_csv
         ),
-        "Crear respaldo": services.backups.create,
+        "Crear respaldo": lambda: _discard(services.backups.create()),
     }
+
+
+def _discard(pieces: Iterable[str]) -> None:
+    """Read a file to its end without keeping it."""
+    deque(pieces, maxlen=0)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database-url")
+    parser.add_argument("--files", action="store_true", help="measure the backup and CSV files")
+    args = parser.parse_args()
+    engine = create_engine_from_url(args.database_url or require_database_url(load_settings()))
+    session_factory = create_session_factory(engine)
+    services = AppServices.build(lambda: SqlAlchemyUnitOfWork(session_factory), None)
+    total = services.movements.search(limit=1).total
+    cases = file_cases(services) if args.files else screen_cases(services, total)
     queries = 0
 
     @event.listens_for(engine, "before_cursor_execute")
@@ -79,7 +98,7 @@ def main() -> int:
         nonlocal queries
         queries += 1
 
-    print(f"Movimientos: {total}. Mediana de {REPETITIONS} repeticiones.")
+    print(f"Movimientos: {total}. Mediana de varias repeticiones.")
     try:
         for name, operation in cases.items():
             start = time.perf_counter()
