@@ -43,7 +43,7 @@ LINK_SCHEME = "tema"
 INDEX: Mapping[str, tuple[str, ...]] = {
     "Para empezar": ("primeros-pasos", "kakeibo", "dudas"),
     "Día a día": ("inicio", "movimientos", "transferencias", "cuentas"),
-    "Planificación": ("presupuestos", "metas", "revision", "recurrentes"),
+    "Planificación": ("presupuestos", "metas", "revision", "recurrentes", "plan"),
     "Análisis": ("reportes",),
     "Configuración": ("categorias", "etiquetas", "tasas", "usuarios", "ajustes", "atajos"),
     "Seguridad y datos": ("acceso", "respaldos", "csv", "conexion"),

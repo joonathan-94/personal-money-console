@@ -1,11 +1,7 @@
 from __future__ import annotations
 
-from decimal import Decimal
-
-from PySide6.QtCore import QEasingCurve, QVariantAnimation, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -24,65 +20,17 @@ from money_console.application.dto import (
 )
 from money_console.bootstrap import AppContext
 from money_console.domain.enums import CurrencyUnit
-from money_console.domain.money import Money, round_to_unit
+from money_console.domain.money import Money
 from money_console.presentation.budgets_page import ALERT_LABELS, ALERT_TONES, budget_name
 from money_console.presentation.charts import ChartView, evolution_chart, group_chart
 from money_console.presentation.formatting import MONTH_NAMES, format_percent, missing_rates_notice
-from money_console.presentation.motion import motion
 from money_console.presentation.pages import Page
+from money_console.presentation.plan_page import PlanButton
 from money_console.presentation.recurring_dialogs import ConfirmDateDialog, UpcomingStrip
+from money_console.presentation.stat_tile import StatTile
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Tone, ToneLabel
+from money_console.presentation.theme import Tone
 from money_console.presentation.widgets import Card, Column, EmptyState, PrimaryButton, RecordTable
-
-COUNT_MS = 600
-
-
-class StatTile(QFrame):
-    """One figure of the month. A new amount counts up from the previous one."""
-
-    def __init__(self, title: str, parent: QWidget) -> None:
-        super().__init__(parent)
-        self.setFrameShape(QFrame.Shape.StyledPanel)
-        layout = QVBoxLayout(self)
-        layout.setSpacing(2)
-        self.title_label = QLabel(title, self)
-        self.value_label = QLabel("—", self)
-        font = QFont()  # The family stays inherited, so it follows the theme.
-        font.setPointSizeF(font.pointSizeF() * 1.7)
-        font.setWeight(QFont.Weight.DemiBold)
-        self.value_label.setFont(font)
-        self.detail_label = ToneLabel(parent=self)
-        for label in (self.title_label, self.value_label, self.detail_label):
-            layout.addWidget(label)
-        layout.addStretch()
-        self._amount: Money | None = None
-        self._start = Decimal(0)
-        self._counter = QVariantAnimation(self)
-        self._counter.setStartValue(0.0)
-        self._counter.setEndValue(1.0)
-        self._counter.setDuration(COUNT_MS)
-        self._counter.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self._counter.valueChanged.connect(self._count)
-
-    def show_value(self, amount: Money, detail: str, tone: Tone | None = None) -> None:
-        previous = self._amount
-        self._amount = amount
-        self.detail_label.setText(detail)
-        self.detail_label.set_tone(tone)
-        self.setAccessibleName(f"{self.title_label.text()}: {amount}")
-        self._counter.stop()
-        if amount == previous or not motion().enabled or not self.isVisible():
-            self.value_label.setText(str(amount))
-            return
-        same_unit = previous is not None and previous.unit is amount.unit
-        self._start = previous.amount if same_unit else Decimal(0)
-        self._counter.start()
-
-    def _count(self, progress: float) -> None:
-        amount = self._amount
-        value = self._start + (amount.amount - self._start) * Decimal(str(progress))
-        self.value_label.setText(str(Money(round_to_unit(value, amount.unit), amount.unit)))
 
 
 def _change(current: Money, previous: Money, month: str, *, more_is_good: bool) -> tuple:
@@ -134,6 +82,10 @@ class DashboardPage(Page):
         ):
             actions.addWidget(button)
         actions.addStretch()
+        self.plan_button = PlanButton(self)
+        self.plan_button.hide()
+        self.plan_button.clicked.connect(lambda: self.section_requested.emit("Plan del mes"))
+        actions.addWidget(self.plan_button)
         content_layout.addLayout(actions)
 
         tiles = QHBoxLayout()
@@ -280,6 +232,7 @@ class DashboardPage(Page):
         )
         self.notice_label.setText(missing_rates_notice(overview.missing_rates))
         self.notice_label.setVisible(bool(overview.missing_rates))
+        self.plan_button.show_plan(view.plan, lacks_plan=view.lacks_plan)
         self.upcoming_strip.show_entries(view.upcoming)
         self.accounts_table.set_records(overview.accounts)
         self.budgets_table.set_records(view.budgets)

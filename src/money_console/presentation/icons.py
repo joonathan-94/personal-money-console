@@ -18,6 +18,7 @@ PATHS = {
     "Metas": "M12 3a9 9 0 1 0 .1 0ZM12 8a4 4 0 1 0 .1 0ZM12 12h.1",
     "Recurrentes": "M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5",
     "Revisión Kakeibo": "M5 3h11l3 3v15H5ZM8 9h8M8 13h8M8 17l2 2 4-4",
+    "Plan del mes": "M4 5h16v16H4ZM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4",
     "Reportes": "M4 20V4M4 20h16M8 17v-5M12 17V8M16 17v-7",
     "Usuarios": "M9 11a4 4 0 1 0-.1 0ZM2 21a7 7 0 0 1 14 0M17 4a4 4 0 0 1 0 7M18 14a7 7 0 0 1 4 7",
 }

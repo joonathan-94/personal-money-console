@@ -2,6 +2,8 @@
 
 Resume cómo estás hoy. Arriba tienes accesos para registrar un gasto, un ingreso o una transferencia.
 
+Si creaste el [plan del mes](tema:plan), a su lado ves cuánto puedes gastar hoy. Pulsa ese botón para abrir el plan.
+
 ## Las cuatro cifras
 
 - **Saldo total**: la suma de tus cuentas, menos lo que debes.

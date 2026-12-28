@@ -34,6 +34,7 @@ from money_console.presentation.widgets import (
     Column,
     DateEdit,
     FormDialog,
+    Note,
     PrimaryButton,
     RecordTable,
     confirm,
@@ -76,6 +77,13 @@ def compare(view: ReviewPeriodDTO) -> list[ComparisonRow]:
     return [ComparisonRow(number, *row) for number, row in enumerate(rows)]
 
 
+def remember_plan(view: ReviewPeriodDTO) -> str:
+    """Put what was planned next to what happened, or say nothing without a plan."""
+    if view.planned_savings is None:
+        return ""
+    return f"Tu plan era ahorrar {view.planned_savings}. Ingresos menos gastos: {view.current.net}."
+
+
 def _signed(amount: Money) -> str:
     return f"+{amount}" if amount.is_positive else str(amount)
 
@@ -102,6 +110,8 @@ class ReviewDialog(FormDialog):
         )
         self.form.setRowWrapPolicy(self.form.RowWrapPolicy.WrapAllRows)
         self.form.addRow(figures)
+        if view.planned_savings is not None:
+            self.form.addRow(Note(f"Tu plan era ahorrar {view.planned_savings}.", self))
         self.answers: dict[str, QPlainTextEdit] = {}
         for name in REVIEW_FIELDS:
             edit = QPlainTextEdit(getattr(view.review, name) if view.review else "", self)
@@ -220,13 +230,16 @@ class ReviewPage(MonthlyPage):
         if view is None:
             self.review_text.clear()
         elif review is None:
+            plan = remember_plan(view)
             self.review_text.setPlainText(
-                "Este mes aún no tiene una revisión.\n\n"
+                f"{plan}\n\n" * bool(plan) + "Este mes aún no tiene una revisión.\n\n"
                 "Mira las cifras, compáralas con el mes anterior y escribe qué aprendiste."
             )
         else:
             # The answers are plain text typed by the user, never markup.
             sections = [f"<p><i>Revisado el {format_date(review.reviewed_on)}</i></p>"]
+            if plan := remember_plan(view):
+                sections.append(f"<p>{plan}</p>")
             for name, question in QUESTIONS.items():
                 answer = escape(getattr(review, name)).replace("\n", "<br>") or "—"
                 sections.append(f"<h3>{question}</h3><p>{answer}</p>")

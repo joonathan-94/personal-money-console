@@ -26,8 +26,8 @@ def _account(context) -> int:
 
 def test_menu_is_grouped_and_each_row_is_a_section(window) -> None:
     menu = window.navigation
-    rows = [(menu.item(row).text(), menu.item(row).data(CAPTION_ROLE)) for row in range(11)]
-    assert menu.count() == len(window.sections) == 11
+    rows = [(menu.item(row).text(), menu.item(row).data(CAPTION_ROLE)) for row in range(12)]
+    assert menu.count() == len(window.sections) == 12
     assert [title for title, _ in rows] == [section.title for section in window.sections]
     assert [(title, caption) for title, caption in rows if caption] == [
         ("Movimientos", "Día a día"),

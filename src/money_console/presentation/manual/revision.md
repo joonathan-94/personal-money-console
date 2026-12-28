@@ -12,6 +12,8 @@ Es el momento de mirar el mes con calma. Basta con unos minutos.
    - ¿Qué quieres mejorar?
    - ¿Cómo te fue con el ahorro?
 
+Si ese mes tenía un [plan](tema:plan), verás también cuánto querías ahorrar.
+
 Con una respuesta es suficiente. Puedes volver con **Editar revisión** cuando quieras.
 
 ## Un consejo
