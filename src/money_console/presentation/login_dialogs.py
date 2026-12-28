@@ -22,6 +22,7 @@ from money_console.application.auth_service import MIN_PASSWORD, AuthService
 from money_console.presentation.formatting import InputError
 from money_console.presentation.help import add_help_key, open_help
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.theme import set_text_factor
 from money_console.presentation.widgets import FormDialog, make_primary
 
 APP_NAME = "Personal Money Console"
@@ -70,7 +71,7 @@ class _AuthForm(FormDialog):
 
 def _repeated(first: QLineEdit, second: QLineEdit) -> str:
     if first.text() != second.text():
-        raise InputError("Las contraseñas no coinciden.")
+        raise InputError("Las contraseñas no coinciden.", second)
     return first.text()
 
 
@@ -121,7 +122,8 @@ class LoginDialog(_AuthForm):
     def build_operation(self) -> Callable[[], Any]:
         username, password = self.username_edit.text(), self.password_edit.text()
         if not username.strip() or not password:
-            raise InputError("Escribe tu usuario y tu contraseña.")
+            missing = self.password_edit if username.strip() else self.username_edit
+            raise InputError("Escribe tu usuario y tu contraseña.", missing)
         return lambda: self._auth.sign_in(username, password)
 
     def _recover(self) -> None:
@@ -216,7 +218,7 @@ class LockDialog(_AuthForm):
     def build_operation(self) -> Callable[[], Any]:
         password = self.password_edit.text()
         if not password:
-            raise InputError("Escribe tu contraseña.")
+            raise InputError("Escribe tu contraseña.", self.password_edit)
         return lambda: self._auth.sign_in(self._username, password)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
@@ -246,9 +248,7 @@ class RecoveryCodeDialog(QDialog):
         self.code_edit = QLineEdit(code, self)
         self.code_edit.setReadOnly(True)
         self.code_edit.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        font = self.code_edit.font()
-        font.setPointSizeF(font.pointSizeF() * 1.5)
-        self.code_edit.setFont(font)
+        set_text_factor(self.code_edit, 1.5)
         layout.addWidget(self.code_edit)
         copy_button = QPushButton("Copiar", self)
         copy_button.setAutoDefault(False)

@@ -52,7 +52,7 @@ def choose_save_path(
     path = path.with_name(path.name + filters.get(selected, next(iter(formats))))
     # The system dialog only asked about the name without the suffix.
     question = f"«{path.name}» ya existe. ¿Quieres reemplazarlo?"
-    if path.exists() and not confirm(parent, title, question, "Reemplazar"):
+    if path.exists() and not confirm(parent, title, question, "Reemplazar", danger=True):
         return None
     return path
 

@@ -15,9 +15,9 @@ from money_console.domain.period import Period, business_today
 from money_console.presentation import plan_page
 from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.formatting import format_months
+from money_console.presentation.palettes import Tone
 from money_console.presentation.plan_page import PlanPage, describe_today
 from money_console.presentation.review_page import ReviewPage
-from money_console.presentation.theme import Tone
 
 pytestmark = pytest.mark.ui
 
@@ -85,7 +85,7 @@ def test_create_edit_and_delete_a_plan(page, context, open_form, settle, monkeyp
     page.current_button.click()
     settle()
 
-    monkeypatch.setattr(plan_page, "confirm", lambda *_: True)
+    monkeypatch.setattr(plan_page, "confirm", lambda *_, **_options: True)
     page.delete_button.click()
     settle()
     assert page.empty_state.isVisible() and page.edit_button.text() == "Crear plan"

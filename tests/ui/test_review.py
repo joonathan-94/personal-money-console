@@ -44,7 +44,7 @@ def test_write_edit_and_delete_a_review(page, open_form, settle, monkeypatch) ->
     settle()
     assert "Anotar todo" in page.review_text.toPlainText()
 
-    monkeypatch.setattr(review_page, "confirm", lambda *_: True)
+    monkeypatch.setattr(review_page, "confirm", lambda *_, **_options: True)
     page.delete_button.click()
     settle()
     assert page.history_table.records == ()
@@ -53,7 +53,7 @@ def test_write_edit_and_delete_a_review(page, open_form, settle, monkeypatch) ->
 
 def test_unsaved_answers_need_confirmation(page, open_form, monkeypatch) -> None:
     answers = iter([False, True])
-    monkeypatch.setattr(review_page, "confirm", lambda *_: next(answers))
+    monkeypatch.setattr(review_page, "confirm", lambda *_, **_options: next(answers))
     page.write_button.click()
     form = open_form()
     form.answers["summary"].setPlainText("Borrador")

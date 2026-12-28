@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
-    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -27,9 +26,10 @@ from money_console.infrastructure.database import (
 from money_console.infrastructure.provisioning import DatabaseRequest, create_database
 from money_console.presentation.formatting import InputError
 from money_console.presentation.help import add_help_key, open_help
+from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Tone, ToneLabel
-from money_console.presentation.widgets import FormDialog
+from money_console.presentation.theme import ToneLabel
+from money_console.presentation.widgets import FormDialog, NumberEdit
 
 ENV_KEY = "MONEY_CONSOLE_DATABASE_URL"
 DEFAULT_HOST = "localhost"
@@ -154,9 +154,7 @@ class DiagnosticDialog(QDialog):
         form = QFormLayout()
 
         self.host_edit = QLineEdit(DEFAULT_HOST, self)
-        self.port_spin = QSpinBox(self)
-        self.port_spin.setRange(1, 65535)
-        self.port_spin.setValue(DEFAULT_PORT)
+        self.port_spin = NumberEdit(1, 65535, DEFAULT_PORT, self)
         self.database_edit = QLineEdit(DEFAULT_DATABASE, self)
         self.user_edit = QLineEdit(DEFAULT_USER, self)
         self.password_edit = QLineEdit(self)

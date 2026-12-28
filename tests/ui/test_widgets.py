@@ -14,8 +14,9 @@ from money_console.application import AccountInput
 from money_console.domain.enums import AccountType, CurrencyUnit, KakeiboGroup, MovementKind
 from money_console.presentation import rates_page
 from money_console.presentation.login_dialogs import LoginDialog, RecoverDialog
+from money_console.presentation.palettes import ThemeName, Tone
 from money_console.presentation.rates_page import RatesPage
-from money_console.presentation.theme import ThemeName, Tone, apply_theme, tone_color
+from money_console.presentation.theme import apply_theme, tone_color
 from money_console.presentation.widgets import Column, EmptyState, PrimaryButton, RecordTable
 
 pytestmark = pytest.mark.ui

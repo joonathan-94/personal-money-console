@@ -36,7 +36,8 @@ from PySide6.QtWidgets import (
 )
 
 from money_console.presentation.matrix_effects import CAPTION_ROLE, CaptionDelegate
-from money_console.presentation.theme import MATRIX_FONTS, Tone, ToneLabel, shown_look
+from money_console.presentation.palettes import Tone
+from money_console.presentation.theme import MATRIX_FONTS, ToneLabel, scaled, shown_look
 
 FOLDER = Path(__file__).with_name("manual")
 LINK_SCHEME = "tema"
@@ -46,7 +47,7 @@ INDEX: Mapping[str, tuple[str, ...]] = {
     "Planificación": ("presupuestos", "metas", "revision", "recurrentes", "plan"),
     "Análisis": ("reportes",),
     "Configuración": ("categorias", "etiquetas", "tasas", "usuarios", "ajustes", "atajos"),
-    "Seguridad y datos": ("acceso", "respaldos", "csv", "conexion"),
+    "Seguridad y datos": ("acceso", "historial", "respaldos", "csv", "conexion"),
 }
 SLUG_ROLE = CAPTION_ROLE + 1
 INDEX_WIDTH = 230
@@ -118,7 +119,8 @@ class HelpWindow(QDialog):
         self.search_edit.setPlaceholderText("Buscar en la ayuda")
         self.search_edit.setClearButtonEnabled(True)
         self.index = QListWidget(self)
-        self.index.setItemDelegate(CaptionDelegate(self.index))
+        self.index.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.index.setItemDelegate(CaptionDelegate(self.index, indent=8))
         self.index.setObjectName("help_index")
         self.index.setAccessibleName("Temas")
         self.no_results = ToneLabel(Tone.MUTED, "Sin resultados. Prueba con otra palabra.", self)
@@ -133,7 +135,7 @@ class HelpWindow(QDialog):
 
         side = QVBoxLayout()
         for widget in (self.search_edit, self.no_results, self.index):
-            widget.setFixedWidth(INDEX_WIDTH)
+            widget.setFixedWidth(scaled(INDEX_WIDTH))
             side.addWidget(widget)
         side.addWidget(self.back_button)
         side.setStretchFactor(self.index, 1)

@@ -6,7 +6,8 @@ from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
 from money_console.presentation.motion import PageFade, Ripple, motion
-from money_console.presentation.theme import LOOKS, ThemeName, apply_theme
+from money_console.presentation.palettes import LOOKS, ThemeName
+from money_console.presentation.theme import apply_theme
 from money_console.presentation.widgets import ChoiceBox
 
 

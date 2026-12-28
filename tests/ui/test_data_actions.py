@@ -70,7 +70,7 @@ def test_export_csv(window, context, account, choose, settle, tmp_path) -> None:
     assert content.startswith(b"\xef\xbb\xbfnombre;tipo;")
     assert "Caja;Efectivo;CLP;0;2026-01-01" in content.decode("utf-8-sig")
     assert context.settings.ui.last_export_dir == str(tmp_path)
-    assert "guárdalo en un lugar seguro" in window.statusBar().currentMessage()
+    assert "guárdalo en un lugar seguro" in window.toast.text
 
 
 def test_import_csv(window, context, choose, settle, open_form, tmp_path) -> None:
@@ -165,7 +165,7 @@ def test_restore_backup(
     questions = []
 
     def answer(accepted: bool):
-        def confirm(_parent, _title, question, _accept_text) -> bool:
+        def confirm(_parent, _title, question, _accept_text, **_options) -> bool:
             questions.append(question)
             return accepted
 
@@ -270,7 +270,9 @@ def test_restore_an_automatic_backup(
     old.write_text(read_text_file(recent).replace("Caja", "Antigua"), encoding="utf-8")
     questions = []
     monkeypatch.setattr(
-        data_actions, "confirm", lambda _parent, _title, text, _accept: questions.append(text) or 1
+        data_actions,
+        "confirm",
+        lambda _parent, _title, text, _accept, **_: questions.append(text) or 1,
     )
 
     window.data_actions.restore_backup()

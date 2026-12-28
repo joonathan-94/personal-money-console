@@ -56,6 +56,9 @@ class SecuritySettings(BaseModel):
 
 class UiSettings(BaseModel):
     theme: Literal["system", "light", "dark", "matrix"] = "system"
+    text_size: Literal["normal", "large", "extra"] = "normal"
+    high_contrast: bool = False
+    warm_colors: bool = False
     animations: bool = True
     last_export_dir: str | None = None
     last_backup_dir: str | None = None

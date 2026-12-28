@@ -19,7 +19,7 @@ from money_console.domain.enums import (
 from money_console.infrastructure.rate_provider import FakeRateProvider
 from money_console.presentation import app, movements_page, pages, rates_page
 from money_console.presentation.movements_page import MovementsPage
-from money_console.presentation.theme import ThemeName
+from money_console.presentation.palettes import ThemeName
 
 pytestmark = pytest.mark.ui
 
@@ -103,12 +103,12 @@ def test_deactivating_asks_first(window, context, settle, monkeypatch) -> None:
     window.open_section("Etiquetas")
     settle()
     page.table.selectRow(0)
-    monkeypatch.setattr(pages, "confirm", lambda *_: False)
+    monkeypatch.setattr(pages, "confirm", lambda *_, **_options: False)
     page.toggle_button.click()
     settle()
     assert context.services.tags.list_all()[0].is_active
 
-    monkeypatch.setattr(pages, "confirm", lambda *_: True)
+    monkeypatch.setattr(pages, "confirm", lambda *_, **_options: True)
     page.toggle_button.click()
     settle()
     assert page.table.records == ()
@@ -146,7 +146,9 @@ def test_quick_expense(window, context, open_form, settle) -> None:
 
 def test_register_without_accounts_explains_what_is_missing(window, settle, monkeypatch) -> None:
     messages: list[str] = []
-    monkeypatch.setattr(pages, "confirm", lambda *args: messages.append(args[2]) or True)
+    monkeypatch.setattr(
+        pages, "confirm", lambda *args, **_options: messages.append(args[2]) or True
+    )
     window.register(MovementKind.INCOME)
     settle()
     assert "cuenta" in messages[0]
@@ -179,7 +181,7 @@ def test_edit_adjustment_keeps_its_direction(window, context, open_form, settle)
 
 def test_delete_and_restore_movement(window, context, settle, monkeypatch) -> None:
     movement = _expense(context)
-    monkeypatch.setattr(movements_page, "confirm", lambda *_: True)
+    monkeypatch.setattr(movements_page, "confirm", lambda *_, **_options: True)
     page = window.page(MovementsPage)
     page.reload()
     settle()
@@ -251,7 +253,7 @@ def test_fetched_rate_is_saved_only_when_confirmed(
     window.open_section("Tasas")
     settle()
     for accepted in (False, True):
-        monkeypatch.setattr(rates_page, "confirm", lambda *_, answer=accepted: answer)
+        monkeypatch.setattr(rates_page, "confirm", lambda *_, answer=accepted, **_options: answer)
         page.fetch_button.click()
         open_form().submit()
         settle()

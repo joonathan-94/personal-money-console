@@ -218,7 +218,7 @@ class TransferDialog(FormDialog):
         amount = self.amount_edit.value()
         fee_amount = self.fee_edit.value_or_none()
         if fee_amount is not None and self.fee_category_box.value() is None:
-            raise InputError("Selecciona una categoría para la comisión.")
+            raise InputError("Selecciona una categoría para la comisión.", self.fee_category_box)
         data = TransferInput(
             from_account_id=self.from_box.value(),
             to_account_id=self.to_box.value(),

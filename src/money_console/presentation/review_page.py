@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from html import escape
 from typing import Any
 
+from PySide6.QtCore import QSize
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -39,6 +40,9 @@ from money_console.presentation.widgets import (
     RecordTable,
     confirm,
 )
+
+ANSWER_HEIGHT = 72
+MIN_ANSWER_HEIGHT = 48
 
 QUESTIONS = {
     "summary": "¿Cómo fue el mes?",
@@ -94,6 +98,16 @@ def _exceeded(summary: PeriodSummaryDTO) -> str:
     return f"{summary.exceeded_budgets} de {summary.budget_count}"
 
 
+class _AnswerEdit(QPlainTextEdit):
+    """A few lines; the size Qt suggests makes the form taller than many screens."""
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(super().sizeHint().width(), ANSWER_HEIGHT)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return QSize(super().minimumSizeHint().width(), MIN_ANSWER_HEIGHT)
+
+
 class ReviewDialog(FormDialog):
     help_topic = "revision"
 
@@ -114,7 +128,7 @@ class ReviewDialog(FormDialog):
             self.form.addRow(Note(f"Tu plan era ahorrar {view.planned_savings}.", self))
         self.answers: dict[str, QPlainTextEdit] = {}
         for name in REVIEW_FIELDS:
-            edit = QPlainTextEdit(getattr(view.review, name) if view.review else "", self)
+            edit = _AnswerEdit(getattr(view.review, name) if view.review else "", self)
             edit.setTabChangesFocus(True)
             self.answers[name] = edit
             self.form.addRow(QUESTIONS[name], edit)
@@ -129,6 +143,7 @@ class ReviewDialog(FormDialog):
             "Descartar cambios",
             "¿Cerrar sin guardar lo que escribiste?",
             "Descartar",
+            danger=True,
         ):
             return
         super().reject()
@@ -258,6 +273,7 @@ class ReviewPage(MonthlyPage):
             f"¿Eliminar la revisión de {format_period(period)}?\n\n"
             "Lo que escribiste no se podrá recuperar. Tus movimientos no cambiarán.",
             "Eliminar",
+            danger=True,
         ):
             self.run(lambda: service.delete(period), self._finish_delete)
 

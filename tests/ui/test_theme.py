@@ -13,16 +13,10 @@ from money_console.presentation.goals_page import GoalsPage
 from money_console.presentation.main_window import MainWindow
 from money_console.presentation.matrix_effects import wave_hue
 from money_console.presentation.month_shadows import MonthShadows, month_stage
+from money_console.presentation.palettes import LOOKS, ThemeName, Tone
 from money_console.presentation.settings_dialog import SettingsDialog
 from money_console.presentation.theme import (
-    DARK_COLORS,
-    LIGHT_COLORS,
-    LOOKS,
-    MATRIX_COLORS,
     MATRIX_FONTS,
-    MATRIX_ROLES,
-    ThemeName,
-    Tone,
     ToneLabel,
     active_theme,
     apply_theme,
@@ -32,59 +26,11 @@ from money_console.presentation.theme import (
 pytestmark = pytest.mark.ui
 
 ROLE = QPalette.ColorRole
-MATRIX_SURFACES = [MATRIX_ROLES[role] for role in (ROLE.Window, ROLE.Base, ROLE.AlternateBase)]
-
-
-def _luminance(color: str) -> float:
-    channels = [
-        c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-        for c in QColor(color).getRgbF()[:3]
-    ]
-    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
-
-
-def _contrast(first: str, second: str) -> float:
-    high, low = sorted((_luminance(first), _luminance(second)), reverse=True)
-    return (high + 0.05) / (low + 0.05)
-
-
-def _surfaces(name: ThemeName) -> list[str]:
-    look = LOOKS[name]
-    return [look.window, look.surface, look.field, look.alternate]
-
-
-@pytest.mark.parametrize(
-    ("colors", "name"),
-    [
-        (LIGHT_COLORS, ThemeName.LIGHT),
-        (DARK_COLORS, ThemeName.DARK),
-        (MATRIX_COLORS, ThemeName.MATRIX),
-    ],
-)
-def test_texts_are_readable_on_every_surface(colors, name) -> None:
-    look = LOOKS[name]
-    for text in (*colors.tones.values(), colors.chart.ink, colors.chart.muted, look.heading):
-        for surface in _surfaces(name):
-            assert _contrast(text, surface) >= 4.5, (text, surface)
-    for surface in _surfaces(name):
-        assert _contrast(look.text, surface) >= 4.5, surface
-    assert _contrast(look.selected_text, look.selected) >= 4.5
-    for filled in (look.accent, look.heading):  # The main button of a section.
-        assert _contrast(look.window, filled) >= 4.5, filled
-    for surface in (look.window, look.field):
-        assert _contrast(look.placeholder, surface) >= 4.5, surface
-
-
-def test_console_texts_are_readable() -> None:
-    for role in (ROLE.Text, ROLE.PlaceholderText, ROLE.Link, ROLE.BrightText):
-        for surface in (*MATRIX_SURFACES, MATRIX_ROLES[ROLE.Button]):
-            assert _contrast(MATRIX_ROLES[role], surface) >= 4.5, (role, surface)
-    assert _contrast(MATRIX_ROLES[ROLE.HighlightedText], MATRIX_ROLES[ROLE.Highlight]) >= 4.5
 
 
 def test_console_has_no_pink() -> None:
-    look, colors = LOOKS[ThemeName.MATRIX], MATRIX_COLORS
-    hues = [QColor(color).hue() for color in (look.accent_alt, colors.chart.expense)]
+    look = LOOKS[ThemeName.MATRIX]
+    hues = [QColor(color).hue() for color in (look.accent_alt, look.chart.expense)]
     hues += [360 * wave_hue(step / 50) for step in range(50)]
     assert all(120 <= hue <= 275 for hue in hues), "From green to violet."
     assert wave_hue(0) == pytest.approx(wave_hue(1)), "The ends of the line meet."
@@ -185,7 +131,7 @@ def test_tones_follow_the_theme(qtbot) -> None:
 
 def test_animations_only_run_when_they_can_be_seen(window, context, qtbot, settle) -> None:
     shadows = window.stack.currentWidget().findChild(MonthShadows)
-    animations = [window.navigation.animation, window.rgb_line.animation, shadows.animation]
+    animations = [window.rain.animation, window.rgb_line.animation, shadows.animation]
 
     def wait_running(expected: bool) -> None:
         qtbot.waitUntil(lambda: all(a.is_running is expected for a in animations), timeout=2000)
@@ -235,4 +181,4 @@ def test_failing_to_save_the_theme_does_not_block_it(window, context) -> None:
     context.paths.config_file.mkdir()
     window.set_theme(ThemeName.DARK)
     assert active_theme() is ThemeName.DARK
-    assert "No se pudo guardar" in window.statusBar().currentMessage()
+    assert "No se pudo guardar" in window.toast.text

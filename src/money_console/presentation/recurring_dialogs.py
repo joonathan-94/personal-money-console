@@ -43,8 +43,9 @@ from money_console.presentation.formatting import (
     format_signed,
 )
 from money_console.presentation.movement_dialog import MovementLookups
+from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Tone, ToneLabel
+from money_console.presentation.theme import ToneLabel, text_scale
 from money_console.presentation.widgets import (
     AmountEdit,
     ChoiceBox,
@@ -203,7 +204,7 @@ class RecurringDialog(FormDialog):
         amount = self.amount_edit.value()
         category_id = self.category_box.value() if kind is RecurringKind.EXPENSE else None
         if kind is RecurringKind.EXPENSE and category_id is None:
-            raise InputError("Selecciona una categoría para el gasto.")
+            raise InputError("Selecciona una categoría para el gasto.", self.category_box)
         data = RecurringInput(
             name=self.name_edit.text(),
             kind=kind,
@@ -296,9 +297,7 @@ class HistoryDialog(FormDialog):
         self._sync_button()
 
     def _sync_button(self) -> None:
-        self.buttons.button(QDialogButtonBox.StandardButton.Save).setEnabled(
-            self.table.selected() is not None
-        )
+        self.accept_button.setEnabled(self.table.selected() is not None)
 
     def build_operation(self) -> Callable[[], Any]:
         due_on = self.table.selected().due_on
@@ -385,6 +384,8 @@ class UpcomingStrip(QFrame):
         late = sum(entry.is_late for entry in entries)
         self.count_label.setText(f"{late} sin confirmar" if late else f"{len(entries)} en 30 días")
         self.count_label.set_tone(Tone.WARNING if late else Tone.MUTED)
+        room = SHOWN_DATES if text_scale() == 1 else SHOWN_DATES - 1  # Never cut an amount.
+        entries = entries[:room]
         for number, button in enumerate(self.date_buttons):
             button.setVisible(number < len(entries))
             if number < len(entries):

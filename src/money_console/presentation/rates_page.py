@@ -14,13 +14,14 @@ from money_console.domain.money import Money
 from money_console.presentation.errors import EXPECTED_ERRORS, error_message
 from money_console.presentation.formatting import CURRENCY_LABELS, format_date, format_decimal
 from money_console.presentation.pages import Page
+from money_console.presentation.palettes import Tone
 from money_console.presentation.rate_dialogs import (
     RATE_TYPE_LABELS,
     FetchRateDialog,
     ManualRateDialog,
 )
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Tone, ToneLabel
+from money_console.presentation.theme import ToneLabel
 from money_console.presentation.widgets import (
     AmountEdit,
     ChoiceBox,

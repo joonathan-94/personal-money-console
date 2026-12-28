@@ -62,7 +62,14 @@ _NUMBER = re.compile(r"-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?")
 
 
 class InputError(ValueError):
-    """Raised when the text typed by the user cannot be understood."""
+    """Raised when the text typed by the user cannot be understood.
+
+    `field` is the widget to correct, when it is only one.
+    """
+
+    def __init__(self, message: str, field: object = None) -> None:
+        super().__init__(message)
+        self.field = field
 
 
 def parse_decimal(text: str) -> Decimal:

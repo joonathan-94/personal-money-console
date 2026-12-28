@@ -37,9 +37,10 @@ from money_console.presentation.formatting import (
     missing_rates_notice,
 )
 from money_console.presentation.pages import MonthlyPage
+from money_console.presentation.palettes import Tone
 from money_console.presentation.stat_tile import StatTile
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Tone, ToneLabel
+from money_console.presentation.theme import ToneLabel
 from money_console.presentation.widgets import (
     AmountEdit,
     ChoiceBox,
@@ -341,6 +342,7 @@ class PlanPage(MonthlyPage):
             f"¿Eliminar el plan de {format_period(period)}?\n\n"
             "Tus movimientos y tus recurrentes no cambiarán.",
             "Eliminar",
+            danger=True,
         ):
             self.run(lambda: service.delete(period), self._finish_delete)
 

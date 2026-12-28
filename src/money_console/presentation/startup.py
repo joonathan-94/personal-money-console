@@ -14,8 +14,9 @@ from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QVBoxLa
 from money_console import __version__
 from money_console.config.paths import get_app_paths
 from money_console.presentation.motion import BusyLine, motion
+from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.theme import Heading, ThemeName, Tone, ToneLabel, apply_theme
+from money_console.presentation.theme import Heading, ToneLabel, apply_preferences
 
 ICON_FILE = Path(__file__).with_name("assets") / "icon.ico"
 ICON_SIZE = 56
@@ -39,15 +40,14 @@ def create_application(argv: list[str] | None = None) -> QApplication:
 
 
 def apply_saved_look(app: QApplication, config_file: Path | None = None) -> None:
-    """Use the theme of the last time; a wrong file is reported later, when it is validated."""
+    """Use the look of the last time; a wrong file is reported later, when it is validated."""
     ui: dict[str, object] = {}
     try:
         with (config_file or get_app_paths().config_file).open("rb") as file:
             ui = tomllib.load(file).get("ui", {})
-        theme = ThemeName(ui.get("theme", ThemeName.SYSTEM))
+        apply_preferences(app, ui)
     except (OSError, ValueError, AttributeError):
-        theme = ThemeName.SYSTEM
-    apply_theme(app, theme)
+        apply_preferences(app, {})
     motion().set_enabled(isinstance(ui, dict) and ui.get("animations", True) is not False)
 
 

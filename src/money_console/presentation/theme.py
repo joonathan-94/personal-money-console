@@ -1,17 +1,23 @@
-"""Visual themes: a light one, a dark one and a neon console one.
+"""Applies the look of each theme, whose colors are in `palettes`, and the size of the texts.
 
 Widgets ask here for the colors that carry a meaning, so none of them keeps its own.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
-from enum import Enum, StrEnum, auto
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPointF, Qt, QTemporaryDir
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter, QPalette, QPen
+from PySide6.QtCore import QDate, QEvent, QPointF, QRectF, Qt, QTemporaryDir
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QImage,
+    QPainter,
+    QPalette,
+    QPen,
+    QTextCharFormat,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QCalendarWidget,
@@ -20,159 +26,33 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-
-class ThemeName(StrEnum):
-    SYSTEM = "system"
-    LIGHT = "light"
-    DARK = "dark"
-    MATRIX = "matrix"
-
-
-THEME_LABELS: Mapping[ThemeName, str] = {
-    ThemeName.SYSTEM: "Automático",
-    ThemeName.LIGHT: "Claro",
-    ThemeName.DARK: "Oscuro",
-    ThemeName.MATRIX: "Matrix RGB",
-}
-
-
-class Tone(Enum):
-    """What a color means, whatever the theme."""
-
-    NEGATIVE = auto()
-    POSITIVE = auto()
-    WARNING = auto()
-    MUTED = auto()
-
-
-@dataclass(frozen=True, slots=True)
-class ChartColors:
-    ink: str
-    muted: str
-    grid: str
-    income: str
-    expense: str
-    goal: str
-
-
-@dataclass(frozen=True, slots=True)
-class ThemeColors:
-    """Colors checked for contrast and color blindness on the surfaces of the theme."""
-
-    tones: Mapping[Tone, str]
-    chart: ChartColors
-
-
-LIGHT_COLORS = ThemeColors(
-    tones={
-        Tone.NEGATIVE: "#c4292f",
-        Tone.POSITIVE: "#1d7642",
-        Tone.WARNING: "#9a5200",
-        Tone.MUTED: "#686663",
-    },
-    chart=ChartColors("#191919", "#666666", "#dcdcdc", "#1f73d6", "#de5f1c", "#00b894"),
-)
-DARK_COLORS = ThemeColors(
-    tones={
-        Tone.NEGATIVE: "#ff7b80",
-        Tone.POSITIVE: "#4cc38a",
-        Tone.WARNING: "#f0a040",
-        Tone.MUTED: "#a5a3a0",
-    },
-    chart=ChartColors("#efefef", "#a8a8a8", "#404040", "#338ced", "#e76624", "#00a888"),
-)
-MATRIX_COLORS = ThemeColors(
-    tones={
-        Tone.NEGATIVE: "#ff5f5f",
-        Tone.POSITIVE: "#00e5ff",
-        Tone.WARNING: "#ffd54a",
-        Tone.MUTED: "#5fa67d",
-    },
-    chart=ChartColors("#4dff91", "#5fa67d", "#14402a", "#00b35c", "#a366ff", "#00a5bd"),
+from money_console.presentation.palettes import (
+    TEXT_SCALES,
+    Look,
+    TextSize,
+    ThemeName,
+    Tone,
+    Vision,
+    adapted_look,
 )
 
 MATRIX_FONTS = ("Cascadia Mono", "Consolas", "Courier New")
-
-
-@dataclass(frozen=True, slots=True)
-class Look:
-    """Colors and shape of one theme. All themes share one style sheet built from these."""
-
-    window: str
-    surface: str  # Cards, buttons and headers.
-    field: str  # Inputs and tables.
-    alternate: str
-    border: str
-    text: str
-    faint: str  # Disabled text.
-    placeholder: str
-    accent: str
-    accent_alt: str
-    hover: str
-    selected: str
-    selected_text: str
-    heading: str
-    radius: int
-
-
-_ARROWS = QTemporaryDir()  # Removed when the application ends.
-
-LOOKS: Mapping[ThemeName, Look] = {
-    # Warm paper with a calm green.
-    ThemeName.LIGHT: Look(
-        window="#f6f4ef",
-        surface="#ffffff",
-        field="#ffffff",
-        alternate="#f4f2ec",
-        border="#ddd7ca",
-        text="#22252a",
-        faint="#8a867d",
-        placeholder="#6d6a63",
-        accent="#246b63",
-        accent_alt="#c4773b",
-        hover="#eeeae0",
-        selected="#d8ebe7",
-        selected_text="#10352f",
-        heading="#1d5650",
-        radius=10,
-    ),
-    # Deep blue night with soft violet.
-    ThemeName.DARK: Look(
-        window="#12151d",
-        surface="#1a1f2b",
-        field="#181d28",
-        alternate="#1f2533",
-        border="#2c3347",
-        text="#e8eaf4",
-        faint="#767e96",
-        placeholder="#959db8",
-        accent="#8aa4ff",
-        accent_alt="#b18cff",
-        hover="#232a3b",
-        selected="#2d3862",
-        selected_text="#f2f4ff",
-        heading="#b9c6ff",
-        radius=10,
-    ),
-    # Neon console: square corners, cyan and violet.
-    ThemeName.MATRIX: Look(
-        window="#050a07",
-        surface="#0b1610",
-        field="#08110c",
-        alternate="#0d1a12",
-        border="#1f8f5a",
-        text="#4dff91",
-        faint="#3f7a57",
-        placeholder="#5fa67d",
-        accent="#00e5ff",
-        accent_alt="#b57bff",
-        hover="#062027",
-        selected="#0b4552",
-        selected_text="#d8fbff",
-        heading="#00e5ff",
-        radius=3,
-    ),
-}
+NAVIGATION_INSET = 6  # Space at both sides of the mark of the current section.
+FIELD_HEIGHT = 20
+# Windows has a font of its own for each of these.
+FONT_KINDS = (
+    "QAbstractItemView",
+    "QHeaderView",
+    "QMenu",
+    "QMenuBar",
+    "QMessageBox",
+    "QStatusBar",
+    "QTabBar",
+    "QTipLabel",
+    "QToolButton",
+)
+FONT_FACTOR, FONT_WEIGHT = "text_factor", "text_weight"
+_PICTURES = QTemporaryDir()  # Removed when the application ends.
 
 
 def palette_roles(look: Look) -> Mapping[QPalette.ColorRole, str]:
@@ -202,22 +82,53 @@ def palette_roles(look: Look) -> Mapping[QPalette.ColorRole, str]:
     }
 
 
-def _arrow(color: str) -> str:
-    """Return a picture of a drop down arrow; a style sheet can only read it from a file."""
-    path = Path(_ARROWS.path()) / f"arrow-{color.lstrip('#')}.png"
+def _picture(name: str, size: int, color: str, draw: Callable[[QPainter], None]) -> str:
+    """Save a small drawing; a style sheet can only read pictures from files."""
+    path = Path(_PICTURES.path()) / f"{name}-{color.lstrip('#')}.png"
     if not path.exists():
-        image = QImage(20, 20, QImage.Format.Format_ARGB32_Premultiplied)
+        image = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
         image.fill(Qt.GlobalColor.transparent)
         painter = QPainter(image)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pen = QPen(QColor(color), 2.4)
+        pen = QPen(QColor(color), size * 0.12)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.setPen(pen)
-        painter.drawPolyline([QPointF(4, 7), QPointF(10, 13), QPointF(16, 7)])
+        draw(painter)
         painter.end()
         image.save(str(path))
     return path.as_posix()
+
+
+def _arrow(color: str, *, up: bool = False) -> str:
+    ends, tip = (13, 7) if up else (7, 13)
+    points = [QPointF(4, ends), QPointF(10, tip), QPointF(16, ends)]
+    return _picture("up" if up else "down", 20, color, lambda p: p.drawPolyline(points))
+
+
+def _check(color: str) -> str:
+    points = [QPointF(7, 17), QPointF(13, 23), QPointF(25, 10)]
+    return _picture("check", 32, color, lambda p: p.drawPolyline(points))
+
+
+def _badge(sign: str, color: str) -> str:
+    """Return a round icon for a message, in the colors of the theme instead of Windows' own."""
+
+    def draw(painter: QPainter) -> None:
+        circle = QColor(color)
+        circle.setAlphaF(0.16)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(circle)
+        painter.drawEllipse(QRectF(2, 2, 92, 92))
+        painter.setPen(QColor(color))
+        font = QFont("Segoe UI")
+        font.setPixelSize(54)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.drawText(QRectF(0, 0, 96, 94), Qt.AlignmentFlag.AlignCenter, sign)
+
+    names = {"?": "question", "i": "information", "!": "warning"}
+    return _picture(names[sign], 96, color, draw)
 
 
 def style_sheet(look: Look) -> str:
@@ -225,12 +136,13 @@ def style_sheet(look: Look) -> str:
     r = look.radius
     return f"""
 QPushButton {{
-    background: {look.surface}; border: 1px solid {look.border}; border-radius: {r}px;
+    background: {look.surface}; border: 1px solid {look.outline}; border-radius: {r}px;
     padding: 6px 12px;
 }}
 QPushButton:hover {{ background: {look.hover}; border-color: {look.accent}; }}
 QPushButton:pressed {{ background: {look.selected}; border-color: {look.accent_alt}; }}
-QPushButton:focus, QPushButton:default {{ border-color: {look.accent}; }}
+QPushButton:default {{ border-color: {look.accent}; }}
+QPushButton:focus {{ border: 2px solid {look.accent}; padding: 5px 11px; }}
 QPushButton[primary="true"] {{
     background: {look.accent}; color: {look.window}; border-color: {look.accent};
     font-weight: 600;
@@ -239,20 +151,32 @@ QPushButton[primary="true"]:hover {{
     background: {look.heading}; color: {look.window}; border-color: {look.heading};
 }}
 QPushButton[primary="true"]:focus {{ border-color: {look.accent_alt}; }}
+QPushButton[danger="true"] {{ color: {look.danger}; border-color: {look.danger}; }}
+QPushButton[danger="true"]:hover {{ background: {look.danger}; color: {look.window}; }}
+QPushButton[danger="true"]:focus {{ border-color: {look.accent}; }}
 QPushButton:disabled, QPushButton[primary="true"]:disabled {{
-    background: {look.surface}; color: {look.faint}; border-color: {look.alternate};
+    background: transparent; color: {look.faint}; border-color: {look.border};
 }}
-QLineEdit, QPlainTextEdit, QTextBrowser, QComboBox, QDateEdit {{
-    background: {look.field}; border: 1px solid {look.border}; border-radius: {r}px;
+QLineEdit, QPlainTextEdit, QTextBrowser, QComboBox, QDateEdit, QSpinBox {{
+    background: {look.field}; border: 1px solid {look.outline}; border-radius: {r}px;
     padding: 4px 6px;
 }}
-QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QDateEdit:focus, QComboBox:hover {{
-    border-color: {look.accent};
+QLineEdit, QComboBox, QDateEdit, QSpinBox {{ min-height: {scaled(FIELD_HEIGHT)}px; }}
+QDateEdit, QSpinBox {{ max-height: {scaled(FIELD_HEIGHT)}px; }}
+QTextBrowser {{ border-color: {look.border}; }}
+QLineEdit:hover, QPlainTextEdit:hover, QComboBox:hover, QDateEdit:hover, QSpinBox:hover {{
+    border-color: {look.placeholder};
 }}
-QLineEdit:disabled, QComboBox:disabled, QDateEdit:disabled {{
-    color: {look.faint}; border-color: {look.alternate};
+QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QDateEdit:focus, QSpinBox:focus {{
+    border: 2px solid {look.accent}; padding: 3px 5px;
 }}
-QAbstractSpinBox QLineEdit {{ border: none; padding: 0; }}
+QLineEdit[invalid="true"], QComboBox[invalid="true"] {{ border-color: {look.danger}; }}
+QLineEdit:disabled, QComboBox:disabled, QDateEdit:disabled, QSpinBox:disabled {{
+    background: transparent; color: {look.faint}; border-color: {look.border};
+}}
+QAbstractSpinBox QLineEdit {{
+    background: transparent; border: none; padding: 0; min-height: 0;
+}}
 QComboBox::drop-down, QDateEdit::drop-down {{
     border: none; background: transparent; width: 20px;
 }}
@@ -262,22 +186,64 @@ QComboBox::down-arrow, QDateEdit::down-arrow {{
 QComboBox::down-arrow:disabled, QDateEdit::down-arrow:disabled {{
     image: url("{_arrow(look.faint)}");
 }}
-QCheckBox::indicator, QAbstractItemView::indicator {{
-    width: 11px; height: 11px; background: {look.field}; border: 1px solid {look.faint};
-    border-radius: 2px;
+QSpinBox::up-button, QSpinBox::down-button {{
+    subcontrol-origin: border; background: transparent; border: none; width: 22px;
+    margin-right: 2px;
 }}
-QCheckBox::indicator:hover, QCheckBox::indicator:focus {{ border-color: {look.accent}; }}
+QSpinBox::up-button {{ subcontrol-position: top right; margin-top: 2px; }}
+QSpinBox::down-button {{ subcontrol-position: bottom right; margin-bottom: 2px; }}
+QSpinBox::up-button:hover, QSpinBox::down-button:hover {{
+    background: {look.hover}; border-radius: {min(r, 4)}px;
+}}
+QSpinBox::up-arrow {{ image: url("{_arrow(look.text, up=True)}"); width: 9px; height: 9px; }}
+QSpinBox::down-arrow {{ image: url("{_arrow(look.text)}"); width: 9px; height: 9px; }}
+QSpinBox::up-arrow:off, QSpinBox::up-arrow:disabled {{
+    image: url("{_arrow(look.faint, up=True)}");
+}}
+QSpinBox::down-arrow:off, QSpinBox::down-arrow:disabled {{ image: url("{_arrow(look.faint)}"); }}
+QComboBox {{ combobox-popup: 0; }}
+QComboBox QAbstractItemView {{
+    background: {look.surface}; border: 1px solid {look.border}; border-radius: 0;
+    padding: 4px; outline: 0;
+}}
+QComboBox QAbstractItemView::item {{
+    min-height: {scaled(26)}px; padding: 0 8px; border-radius: {r // 2}px;
+}}
+QComboBox QAbstractItemView::item:selected {{
+    background: {look.selected}; color: {look.selected_text};
+}}
+QCheckBox {{ spacing: 8px; }}
+QCheckBox::indicator, QAbstractItemView::indicator {{
+    width: 15px; height: 15px; background: {look.field}; border: 1px solid {look.outline};
+    border-radius: {min(r, 4)}px;
+}}
+QCheckBox::indicator:hover, QCheckBox::indicator:focus, QAbstractItemView::indicator:hover {{
+    border-color: {look.accent};
+}}
 QCheckBox::indicator:checked, QAbstractItemView::indicator:checked {{
     background: {look.accent}; border-color: {look.accent};
+    image: url("{_check(look.window)}");
 }}
-QCheckBox::indicator:disabled {{ border-color: {look.alternate}; }}
+QCheckBox::indicator:checked:focus {{ border-color: {look.accent_alt}; }}
+QCheckBox::indicator:disabled {{ background: transparent; border-color: {look.border}; }}
+QCheckBox::indicator:checked:disabled {{ image: url("{_check(look.faint)}"); }}
 QTableView, QListWidget {{
     background: {look.field}; border: 1px solid {look.border}; border-radius: {r}px;
 }}
+QTableView, QListWidget {{ outline: 0; }}
+QListWidget::item {{ padding: 2px 4px; }}
+QListWidget::item:selected {{ background: {look.selected}; color: {look.selected_text}; }}
 QTableView::item {{ padding: 0 4px; }}
 QTableView QHeaderView {{ background: transparent; border: none; }}
-QCalendarWidget {{ min-width: 330px; min-height: 230px; }}
+QCalendarWidget {{ min-width: {scaled(330)}px; min-height: {scaled(230)}px; }}
+QCalendarWidget QTableView {{ border: none; border-radius: 0; outline: 0; }}
 QCalendarWidget QTableView::item {{ padding: 0; }}
+QCalendarWidget QWidget#qt_calendar_navigationbar {{ background: {look.surface}; }}
+QCalendarWidget QToolButton {{
+    background: transparent; border: none; border-radius: {min(r, 6)}px; padding: 4px 8px;
+    font-weight: 600;
+}}
+QCalendarWidget QToolButton:hover {{ background: {look.hover}; }}
 QToolButton#qt_calendar_prevmonth {{ qproperty-arrowType: LeftArrow; }}
 QToolButton#qt_calendar_nextmonth {{ qproperty-arrowType: RightArrow; }}
 QHeaderView::section {{
@@ -295,11 +261,11 @@ QListWidget#navigation {{
     background: {look.surface}; border: none; border-radius: 0; outline: 0;
 }}
 QListWidget#navigation::item {{
-    padding: 7px 6px; border-left: 3px solid transparent; border-radius: {r // 2}px;
+    margin: 0 {NAVIGATION_INSET}px; padding: 5px 8px; border-radius: {r // 2}px;
 }}
 QListWidget#navigation::item:hover {{ background: {look.hover}; }}
 QListWidget#navigation::item:selected {{
-    background: {look.selected}; color: {look.selected_text}; border-left-color: {look.accent};
+    background: transparent; color: {look.selected_text};
 }}
 QListWidget#help_index::item {{ padding: 2px 8px; }}
 QListWidget#help_index::item:hover {{ background: {look.hover}; }}
@@ -322,29 +288,48 @@ StatTile {{
     background: {look.surface}; border: 1px solid {look.border};
     border-top: 3px solid {look.accent}; border-radius: {r}px;
 }}
+QFrame#toast {{
+    background: {look.surface}; border: 1px solid {look.accent}; border-radius: {r}px;
+}}
+QFrame#toast[warning="true"] {{ border-color: {look.danger}; }}
+QMenuBar::item {{ padding: 4px 9px; border-radius: {r // 2}px; background: transparent; }}
 QMenuBar::item:selected, QMenu::item:selected {{
     background: {look.selected}; color: {look.selected_text};
 }}
-QMenu {{ background: {look.surface}; border: 1px solid {look.border}; }}
-QMenu::item {{ padding: 5px 24px 5px 16px; }}
+QMenu {{ background: {look.surface}; border: 1px solid {look.border}; padding: 4px; }}
+QMenu::item {{ padding: 5px 24px 5px 26px; border-radius: {r // 2}px; }}
+QMenu::item:disabled {{ color: {look.faint}; background: transparent; }}
+QMenu::separator {{ height: 1px; background: {look.border}; margin: 4px 8px; }}
+QMenu::indicator {{ width: 13px; height: 13px; left: 7px; }}
+QMenu::indicator:checked {{ image: url("{_check(look.accent)}"); }}
 QTabWidget::pane {{ border: 1px solid {look.border}; border-radius: {r}px; }}
+QTabBar {{ qproperty-drawBase: 0; }}
 QTabBar::tab {{
-    background: {look.field}; border: 1px solid {look.border}; border-bottom: none;
-    padding: 6px 14px;
+    background: transparent; border: none; border-bottom: 2px solid transparent;
+    border-top-left-radius: {r // 2}px; border-top-right-radius: {r // 2}px;
+    padding: 6px 14px; margin: 0 2px 4px 2px;
 }}
-QTabBar::tab:selected {{ border-top: 2px solid {look.accent}; }}
+QTabBar::tab:hover {{ background: {look.hover}; }}
+QTabBar::tab:selected {{ color: {look.heading}; border-bottom-color: {look.accent}; }}
+QTabBar::tab:focus {{ background: {look.hover}; }}
+QMessageBox {{
+    messagebox-question-icon: url("{_badge("?", look.accent)}");
+    messagebox-information-icon: url("{_badge("i", look.accent)}");
+    messagebox-warning-icon: url("{_badge("!", look.danger)}");
+}}
 QToolTip {{
     background: {look.surface}; color: {look.text}; border: 1px solid {look.accent};
+    padding: 4px;
 }}
 QScrollBar:vertical {{ width: 10px; background: transparent; margin: 0; }}
 QScrollBar:horizontal {{ height: 10px; background: transparent; margin: 0; }}
-QScrollBar::handle {{ background: {look.border}; border-radius: 4px; }}
-QScrollBar::handle:vertical {{ min-height: 28px; }}
-QScrollBar::handle:horizontal {{ min-width: 28px; }}
+QScrollBar::handle {{ background: {look.border}; border-radius: 3px; margin: 2px; }}
+QScrollBar::handle:vertical {{ min-height: 24px; }}
+QScrollBar::handle:horizontal {{ min-width: 24px; }}
 QScrollBar::handle:hover {{ background: {look.accent}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
-""" + (_console_style(look) if look is LOOKS[ThemeName.MATRIX] else "")
+""" + (_console_style(look) if look.is_console else "")
 
 
 def _console_style(look: Look) -> str:
@@ -354,23 +339,19 @@ def _console_style(look: Look) -> str:
 QWidget {{ font-family: {fonts}, monospace; }}
 QPushButton:hover {{ color: {look.accent}; }}
 QPushButton:focus, QPushButton:default {{ border-color: {look.accent_alt}; }}
+QPushButton[primary="true"]:hover {{ color: {look.window}; }}
 QHeaderView::section {{ color: {look.accent}; border-bottom: 1px solid {look.accent_alt}; }}
-QListWidget#navigation::item:selected {{
-    color: {look.accent}; border-left-color: {look.accent_alt};
-}}
-QTabBar::tab:selected {{ color: {look.accent}; border-top-color: {look.accent_alt}; }}
-StatTile {{ border: 1px solid #0f7f8f; border-top: 2px solid {look.accent_alt}; }}
-QCheckBox::indicator, QAbstractItemView::indicator {{ border-color: #2fae72; }}
-QCheckBox::indicator:checked, QAbstractItemView::indicator:checked {{
-    border-color: {look.accent};
-}}
+QListWidget#navigation::item:selected {{ color: {look.accent}; }}
+QTabBar::tab:selected {{ border-bottom-color: {look.accent_alt}; }}
+StatTile {{ border-top: 2px solid {look.accent_alt}; }}
 """
 
 
-MATRIX_ROLES: Mapping[QPalette.ColorRole, str] = palette_roles(LOOKS[ThemeName.MATRIX])
-
 _active = ThemeName.SYSTEM
-_shown: ThemeName | None = None  # The look on screen; "system" resolves to light or dark.
+_vision = Vision()
+_shown: tuple[ThemeName, Vision] | None = None  # "system" resolves to light or dark.
+_look = adapted_look(ThemeName.LIGHT, _vision)
+_first_points: float | None = None  # The size of the texts that Windows asks for.
 _watching = False
 
 
@@ -378,34 +359,44 @@ def active_theme() -> ThemeName:
     return _active
 
 
+def active_vision() -> Vision:
+    return _vision
+
+
 def shown_look() -> Look:
     """Return the look on screen, once Automatic is resolved."""
-    return LOOKS[_shown or ThemeName.LIGHT]
+    return _look
 
 
 def is_matrix() -> bool:
     return _active is ThemeName.MATRIX
 
 
-def colors() -> ThemeColors:
-    if is_matrix():
-        return MATRIX_COLORS
-    window = QGuiApplication.palette().color(QPalette.ColorRole.Window)
-    return DARK_COLORS if window.lightness() < 128 else LIGHT_COLORS
-
-
 def tone_color(tone: Tone) -> QColor:
-    return QColor(colors().tones[tone])
+    return QColor(_look.tones[tone])
 
 
-def apply_theme(app: QApplication, name: ThemeName) -> None:
-    """Change the look of the whole application, including the windows already open."""
-    global _active, _watching
+def text_scale() -> float:
+    return TEXT_SCALES[_vision.text_size]
+
+
+def scaled(pixels: int) -> int:
+    """Return a size that must grow with the texts."""
+    return round(pixels * text_scale())
+
+
+def apply_theme(app: QApplication, name: ThemeName, vision: Vision | None = None) -> None:
+    """Change the look of the whole application, including the windows already open.
+
+    Without `vision`, what the person chose to read better stays as it is.
+    """
+    global _active, _vision, _watching
     if not _watching:
         _watching = True
         # "Automatic" must follow Windows when it changes between light and dark.
         app.styleHints().colorSchemeChanged.connect(lambda _scheme: _follow_system(app))
     _active = name
+    _vision = vision or _vision
     schemes = {
         ThemeName.SYSTEM: Qt.ColorScheme.Unknown,
         ThemeName.LIGHT: Qt.ColorScheme.Light,
@@ -413,6 +404,16 @@ def apply_theme(app: QApplication, name: ThemeName) -> None:
     # The dark scheme also gives the console theme a dark title bar.
     app.styleHints().setColorScheme(schemes.get(name, Qt.ColorScheme.Dark))
     _show(app, _resolve(app, name))
+
+
+def apply_preferences(app: QApplication, ui: Mapping[str, object]) -> None:
+    """Use the look saved in the preferences; a value that is not valid raises ValueError."""
+    vision = Vision(
+        text_size=TextSize(ui.get("text_size", TextSize.NORMAL)),
+        high_contrast=ui.get("high_contrast") is True,
+        warm=ui.get("warm_colors") is True,
+    )
+    apply_theme(app, ThemeName(ui.get("theme", ThemeName.SYSTEM)), vision)
 
 
 def _resolve(app: QApplication, name: ThemeName) -> ThemeName:
@@ -427,23 +428,77 @@ def _follow_system(app: QApplication) -> None:
         _show(app, _resolve(app, _active))
 
 
-def _show(app: QApplication, look_name: ThemeName) -> None:
-    global _shown
-    if look_name is _shown and app.styleSheet():
+def _show(app: QApplication, name: ThemeName) -> None:
+    global _shown, _look
+    if _shown == (name, _vision) and app.styleSheet():
         return
-    _shown = look_name
-    look = LOOKS[look_name]
+    _shown = (name, _vision)
+    _look = adapted_look(name, _vision)
     app.setStyleSheet("")  # Drop what the previous sheet left on each widget.
     if app.style().name() != "fusion":
         app.setStyle("Fusion")
-    app.setPalette(_palette(look))
-    app.setStyleSheet(style_sheet(look))
-    # A list or calendar already opened would keep the colors of the previous theme.
+    app.setPalette(_palette(_look))
+    resized = _set_font(app)
+    app.setStyleSheet(style_sheet(_look))
+    # What follows goes after the sheet, which gives back to each part the size it had before.
+    if resized or text_scale() > 1:
+        for kind in FONT_KINDS:
+            app.setFont(app.font(), kind)
     for widget in app.allWidgets():
+        if widget.property(FONT_FACTOR) is not None:
+            _resize_font(widget)
+        # A list or calendar already opened would keep the colors of the previous theme.
         if isinstance(widget, QComboBox):
             widget.view().setPalette(QPalette())
         elif isinstance(widget, QCalendarWidget):
-            widget.setPalette(QPalette())
+            style_calendar(widget)
+
+
+def _set_font(app: QApplication) -> bool:
+    """Give the texts their size, and tell whether it changed."""
+    global _first_points
+    font = QFont(app.font())
+    if _first_points is None:
+        _first_points = font.pointSizeF()
+    points = _first_points * text_scale()
+    if abs(font.pointSizeF() - points) < 0.05:
+        return False
+    font.setPointSizeF(points)
+    app.setFont(font)
+    return True
+
+
+def set_text_factor(
+    widget: QWidget, factor: float, weight: QFont.Weight = QFont.Weight.Normal
+) -> None:
+    """Give a text its own size, relative to the others; the family is inherited."""
+    widget.setProperty(FONT_FACTOR, factor)
+    widget.setProperty(FONT_WEIGHT, weight.value)
+    _resize_font(widget)
+
+
+def _resize_font(widget: QWidget) -> None:
+    font = QFont()
+    font.setPointSizeF(font.pointSizeF() * widget.property(FONT_FACTOR))
+    font.setWeight(QFont.Weight(widget.property(FONT_WEIGHT)))
+    if is_matrix():
+        font.setFamilies(MATRIX_FONTS)  # A font set after the sheet loses the one of the sheet.
+    widget.setFont(font)
+
+
+def style_calendar(calendar: QCalendarWidget) -> None:
+    """Mark the weekend and today with the colors of the theme; Qt paints them pure red."""
+    calendar.setPalette(QPalette())
+    weekend = QTextCharFormat()
+    weekend.setForeground(tone_color(Tone.MUTED))
+    for day in (Qt.DayOfWeek.Saturday, Qt.DayOfWeek.Sunday):
+        calendar.setWeekdayTextFormat(day, weekend)
+    today = QTextCharFormat()
+    today.setForeground(QColor(shown_look().accent))
+    today.setFontWeight(QFont.Weight.Bold)
+    today.setFontUnderline(True)
+    calendar.setDateTextFormat(QDate(), QTextCharFormat())  # Another day was today before.
+    calendar.setDateTextFormat(QDate.currentDate(), today)
 
 
 def _palette(look: Look) -> QPalette:
@@ -499,10 +554,7 @@ class Heading(QLabel):
         self._title = title
         self.setObjectName("heading")
         self.setAccessibleName(title)
-        font = QFont()  # Only the size and the weight are its own; the family is inherited.
-        font.setPointSizeF(font.pointSizeF() * 1.6)
-        font.setBold(True)
-        self.setFont(font)
+        set_text_factor(self, 1.6, QFont.Weight.Bold)
         self._sync_text()
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802

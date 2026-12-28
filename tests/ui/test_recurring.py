@@ -207,7 +207,9 @@ def test_pause_history_and_delete(page, add, context, open_form, settle, monkeyp
     assert page.toggle_button.text() == "Pausar"
 
     questions = []
-    monkeypatch.setattr(recurring_page, "confirm", lambda *args: questions.append(args) or True)
+    monkeypatch.setattr(
+        recurring_page, "confirm", lambda *args, **_options: questions.append(args) or True
+    )
     page.delete_button.click()
     settle()
     assert "no cambian" in questions[0][2]
@@ -262,7 +264,7 @@ def test_home_shows_the_next_dates_and_registers_them(
 
 
 def test_it_needs_an_account(page, settle, monkeypatch, window) -> None:
-    monkeypatch.setattr(pages, "confirm", lambda *_args: True)
+    monkeypatch.setattr(pages, "confirm", lambda *_args, **_options: True)
     page.new_button.click()
     settle()
     assert window.stack.currentWidget().title == "Cuentas"
