@@ -15,6 +15,8 @@ class AppPaths:
     env_file: Path
     log_dir: Path
     log_file: Path
+    system_config_file: Path | None = None
+    """Set when config_file holds only the preferences of one user."""
 
     @property
     def backup_dir(self) -> Path:

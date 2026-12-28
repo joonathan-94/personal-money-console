@@ -195,10 +195,33 @@ def load_settings(
         raise SettingsError(f"Invalid application settings: {exc}") from exc
 
 
+USER_SECTIONS = ("general", "budgets", "backups", "ui")
+
+
+def load_user_settings(system: AppSettings, user_file: Path) -> AppSettings:
+    """Return the settings of the system with the preferences of one user.
+
+    A new user starts with the initial preferences, never with those of someone else.
+    """
+    ensure_default_config_file(user_file)
+    try:
+        with user_file.open("rb") as handle:
+            data = tomllib.load(handle)
+        own = {
+            name: AppSettings.model_fields[name].annotation.model_validate(data.get(name, {}))
+            for name in USER_SECTIONS
+        }
+    except (OSError, tomllib.TOMLDecodeError, ValidationError) as exc:
+        raise SettingsError(f"Failed to read config file {user_file}: {exc}") from exc
+    return system.model_copy(update=own)
+
+
 def save_preferences(
     config_file: Path,
     settings: AppSettings,
     changes: Mapping[str, Mapping[str, Any]],
+    *,
+    system_file: Path | None = None,
 ) -> AppSettings:
     """Store changed values per section in config.toml and return the resulting settings.
 
@@ -214,6 +237,17 @@ def save_preferences(
     except ValidationError as exc:
         raise SettingsError(f"Invalid application settings: {exc}") from exc
 
+    # Sections that are not of a user go to the file of the system, when there are two.
+    files: dict[Path, dict[str, Mapping[str, Any]]] = {}
+    for section, values in changes.items():
+        shared = system_file is not None and section not in USER_SECTIONS
+        files.setdefault(system_file if shared else config_file, {})[section] = values
+    for path, sections in files.items():
+        _write_sections(path, sections)
+    return settings.model_copy(update=updated_sections)
+
+
+def _write_sections(config_file: Path, changes: Mapping[str, Mapping[str, Any]]) -> None:
     ensure_default_config_file(config_file)
     try:
         with _SAVE_LOCK:
@@ -223,7 +257,6 @@ def save_preferences(
             temporary.replace(config_file)
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise SettingsError(f"Failed to write config file {config_file}: {exc}") from exc
-    return settings.model_copy(update=updated_sections)
 
 
 def _toml_key(key: str) -> str:
