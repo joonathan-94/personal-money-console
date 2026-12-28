@@ -24,5 +24,7 @@ La aplicación nació para una sola persona. Se requiere que varias la usen en e
 
 - Los repositorios, los respaldos y la importación funcionan sin cambios dentro del espacio de cada usuario.
 - Actualizar recorre un esquema por usuario.
+- Las preferencias de cada usuario van en `users/user_N.toml`; las del primer administrador siguen en `config.toml`, junto con las del sistema.
+- Un administrador puede restablecer la contraseña de otro y entrar con la temporal. La persona lo notará, porque su contraseña deja de servir.
 - El inicio de sesión protege **dentro de la aplicación**. Todos comparten el usuario de PostgreSQL y nada se cifra: quien tenga esa contraseña o la sesión de Windows puede leer los datos por fuera.
 - Una versión anterior a la 0.4.0 abre la base sin pedir contraseña y muestra los datos del primer administrador.
