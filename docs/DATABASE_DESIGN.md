@@ -148,6 +148,7 @@ MONEY_CONSOLE_DATABASE_URL=postgresql+psycopg://money_console:changeme@localhost
 | `kakeibo_reviews` | Revisiones periódicas Kakeibo. |
 | `recurring_items` | Ingresos, gastos y transferencias que se repiten (0.6.0). |
 | `recurring_dates` | Fechas de un recurrente ya confirmadas u omitidas (0.6.0). |
+| `monthly_plans` | Ingresos esperados y ahorro deseado de cada mes (0.6.0). |
 | `audit_events` | Eventos simples de auditoría. |
 
 ---
@@ -457,6 +458,18 @@ Las fechas futuras se calculan; nunca se guardan por adelantado.
 - `uq_recurring_dates_item_id`: `(item_id, due_on)` único; impide registrar dos veces la misma fecha y sirve como índice de acceso.
 - `ck_recurring_dates_record`: una fecha confirmada apunta a un movimiento o a una transferencia; una omitida, a ninguno.
 
+### 6.15 `monthly_plans` (migración `0004`)
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `id` | BIGINT identity | No | PK |
+| `uuid` | UUID | No | Default `gen_random_uuid()`, UNIQUE |
+| `period` | VARCHAR(7) | No | `AAAA-MM`, UNIQUE |
+| `expected_income` | NUMERIC(18,4) | No | CHECK `> 0` |
+| `savings_target` | NUMERIC(18,4) | No | CHECK entre 0 y `expected_income` |
+| `currency` | VARCHAR(3) | No | `CLP`, `USD` o `UF`; ambos montos respetan su precisión |
+| `created_at`, `updated_at` | TIMESTAMPTZ | No | Default `now()` |
+
 ---
 
 ### Usuarios (desde la versión 0.4.0)
@@ -621,7 +634,7 @@ No se usa como restricción automática, sino como chequeo de integridad en prue
 ## 10. Migraciones con Alembic
 
 - Migración inicial `0001_initial_schema.py` crea todas las tablas, restricciones e índices del MVP.
-- `0002_closed_budget_amount.py` conserva el gasto real de los presupuestos cerrados; `0003_recurring_items.py` agrega los recurrentes sin tocar las tablas existentes.
+- `0002_closed_budget_amount.py` conserva el gasto real de los presupuestos cerrados; `0003_recurring_items.py` agrega los recurrentes y `0004_monthly_plans.py` los planes, sin tocar las tablas existentes.
 - No se insertan datos semilla en migraciones.
 - `alembic/env.py` obtiene la URL desde `MONEY_CONSOLE_DATABASE_URL`/configuración; no crea bases.
 - Al arrancar, la aplicación compara la revisión actual contra `head` y ofrece aplicar migraciones pendientes mediante confirmación explícita.
@@ -689,6 +702,7 @@ Datos ficticios, claramente marcados como demostración en descripciones/notas:
 - **Asignaciones**: aportes y retiros trazables; algunas vinculadas a movimientos/transferencias y otras virtuales.
 - **Revisiones Kakeibo**: dos períodos con textos de ejemplo.
 - **Recurrentes**: gastos, sueldo y ahorro, con una fecha atrasada, otra para hoy y las demás por venir.
+- **Planes**: el mes anterior y el actual.
 - **Auditoría**: la que generan los casos de uso al crear los datos.
 
 Reglas de seguridad e idempotencia del `demo_seed`:
@@ -720,9 +734,9 @@ python -m money_console.infrastructure.seeds.demo --database-url "$MONEY_CONSOLE
   3. Confirma explícitamente.
   4. Genera un respaldo de seguridad timestamped del estado actual.
   5. Aplica en una transacción; rollback ante error.
-- Orden de restauración respeta dependencias: `accounts`, `categories`, `tags`, `exchange_rates`, `transfers`, `movements`, `movement_tags`, `budgets`, `savings_goals`, `goal_allocations`, `kakeibo_reviews`, `recurring_items`, `recurring_dates`, `audit_events` (la auditoría también se restaura y se agrega un evento `RESTORE_BACKUP`).
+- Orden de restauración respeta dependencias: `accounts`, `categories`, `tags`, `exchange_rates`, `transfers`, `movements`, `movement_tags`, `budgets`, `savings_goals`, `goal_allocations`, `kakeibo_reviews`, `recurring_items`, `recurring_dates`, `monthly_plans`, `audit_events` (la auditoría también se restaura y se agrega un evento `RESTORE_BACKUP`).
 - Las referencias se guardan por `uuid` (`account_uuid`, `category_uuid`, …). Los `id` internos no se exportan y se asignan de nuevo al restaurar, en el mismo orden.
-- La compatibilidad depende de `schema_version`; `app_version` es informativa. Toda migración que cambie las tablas debe aumentar `BACKUP_SCHEMA_VERSION` y agregar su conversión. La versión 1 corresponde a 0.1.0–0.5.0; la 2 agrega los recurrentes.
+- La compatibilidad depende de `schema_version`; `app_version` es informativa. Toda migración que cambie las tablas debe aumentar `BACKUP_SCHEMA_VERSION` y agregar su conversión. La versión 1 corresponde a 0.1.0–0.5.0; la 2 agrega los recurrentes y la 3, los planes. La 2 no llegó a publicarse.
 - CSV: exportación/importación validada de movimientos, cuentas y categorías; referencias por UUID/nombre y detección de duplicados.
 - TXT: exportación legible; importación de cartolas queda Post-MVP.
 - `pg_dump`/`pg_restore` se documenta como opción manual avanzada; no se automatiza en MVP.

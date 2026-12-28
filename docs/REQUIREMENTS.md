@@ -147,10 +147,11 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-DASH-02 (MVP)**: Accesos rápidos a registro de gasto, ingreso, transferencia y revisión Kakeibo.
 - **RF-DASH-03 (0.5.0)**: El inicio compara ingresos y gastos del mes con los mismos días del mes anterior, y muestra la tasa de ahorro, el gasto diario promedio, el gasto por grupo Kakeibo y las categorías con más gasto.
 - **RF-DASH-04 (0.6.0)**: El inicio muestra los tres próximos pagos recurrentes, con los atrasados primero, y permite registrarlos. Sin recurrentes, se ve igual que antes.
+- **RF-DASH-05 (0.6.0)**: El inicio muestra cuánto se puede gastar hoy según el plan del mes. Sin un plan en este mes ni en el anterior, no aparece.
 - **RF-REP-01 (MVP)**: Reportes filtrables por período, cuenta, grupo Kakeibo y categoría.
 - **RF-REP-02 (MVP)**: Gráficos básicos: evolución de gastos/ingresos, distribución por grupo Kakeibo y avance de metas.
 - **RF-REP-03 (MVP)**: Exportar reportes a CSV, JSON y TXT legible.
-- **RF-REP-04 (Post-MVP)**: Reportes comparativos interanuales y proyecciones.
+- **RF-REP-04 (Post-MVP)**: Reportes comparativos interanuales. La proyección del mes está en 5.16.
 
 ### 5.10 Importación y exportación
 - **RF-IMP-01 (MVP)**: Exportar datos estructurados completos en JSON con versión de esquema y metadatos.
@@ -201,6 +202,15 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-REC-05**: Mostrar las fechas atrasadas de hasta un año y las de los próximos 30 días.
 - **RF-REC-06**: Pausar y reanudar sin acumular las fechas intermedias. Editar o eliminar un recurrente no cambia lo ya registrado.
 - **RF-REC-07**: Conservar el historial de fechas respondidas. Se puede volver a proponer una omitida, o una cuyo movimiento se eliminó.
+
+### 5.16 Plan del mes, colchón y proyección (0.6.0)
+- **RF-PLA-01**: Guardar para cada mes los ingresos esperados y el ahorro deseado, con un solo plan por mes, editable. Al crearlo se proponen montos según los recurrentes o el último plan.
+- **RF-PLA-02**: Calcular lo disponible: ingresos esperados − ahorro − gastos fijos. Los fijos son los recurrentes de tipo gasto, pagados o por pagar; el mes actual incluye los atrasados.
+- **RF-PLA-03**: Repartir lo que queda en partes iguales entre los días que faltan y mostrar cuánto se puede gastar hoy y hasta el domingo, o hasta fin de mes si llega antes. Cada gasto lo ajusta.
+- **RF-PLA-04**: Pagar un gasto fijo no reduce lo que se puede gastar hoy.
+- **RF-PLA-05**: Estimar el gasto del mes desde el día 7: fijos más el ritmo diario del resto. Se presenta como estimación y funciona sin plan.
+- **RF-PLA-06**: Mostrar cuántos meses cubre el dinero propio, descontando deudas, según el promedio de Supervivencia y el de todos los gastos de hasta seis meses completos. Funciona sin ingresos y sin plan.
+- **RF-PLA-07**: Mostrar en la Revisión Kakeibo el ahorro planeado para ese mes.
 
 ---
 
