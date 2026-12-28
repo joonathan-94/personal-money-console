@@ -81,6 +81,8 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-CFG-03 (MVP)**: La aplicación debe informar claramente si la base de datos no está disponible o si faltan migraciones, sin cerrarse de forma abrupta.
 - **RF-CFG-04 (MVP)**: Debe permitir activar/desactivar funciones opcionales de consulta externa de indicadores, siempre de forma explícita.
 - **RF-CFG-05 (0.2.0)**: Elegir entre los temas automático, claro, oscuro y Matrix RGB, con cambio inmediato. La aplicación recuerda el tema y el tamaño de la ventana, y permite apagar las animaciones.
+- **RF-CFG-07 (0.3.0)**: En el primer inicio, la aplicación debe poder crear el usuario, la base de datos y las tablas con la contraseña de administrador de PostgreSQL, sin guardarla ni modificar usuarios o bases existentes.
+- **RF-CFG-08 (0.3.0)**: Transiciones breves al abrir listas y menús, cambiar de sección y pulsar botones, en todos los temas. Se apagan en Ajustes o si Windows desactiva las animaciones.
 - **RF-CFG-06 (Post-MVP)**: Perfiles de configuración avanzados, temas creados por el usuario y exportación/importación de preferencias.
 
 ### 5.2 Cuentas
@@ -170,6 +172,11 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-MAN-02 (MVP)**: Diagnóstico básico de estado de base de datos, migraciones y versión.
 - **RF-MAN-03 (0.3.0)**: Crear respaldos automáticos al abrir la aplicación, cada día o cada semana y solo si hubo cambios. La cantidad de copias que se conservan y la carpeta son configurables, y se pueden desactivar.
 
+### 5.13 Ayuda
+- **RF-AYU-01 (0.5.0)**: Un botón de ayuda y la tecla `F1` deben abrir un manual de usuario dentro de la aplicación, en español, sin conexión, con índice y búsqueda.
+- **RF-AYU-02 (0.5.0)**: El manual debe explicar cómo usar cada sección, el método Kakeibo, los respaldos y los puntos importantes que el usuario debe conocer. Al abrirlo, muestra primero la sección en la que está el usuario.
+- **RF-AYU-03 (0.5.0)**: Cada función nueva debe incluir su explicación en el manual.
+
 ---
 
 ## 6. Requisitos no funcionales
@@ -210,6 +217,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 
 ### 6.7 Portabilidad y empaquetado
 - **RNF-POR-01 (MVP)**: Ejecutable/paquete instalable para Windows mediante PyInstaller o `pyside6-deploy`, documentando requisitos de PostgreSQL local.
+- **RNF-POR-03 (0.3.0)**: Instalador para Windows sin permisos de administrador, que actualiza la versión anterior y conserva los datos al desinstalar.
 - **RNF-POR-02 (Post-MVP)**: Evaluar compatibilidad con otros sistemas operativos sin comprometer el enfoque inicial.
 
 ---

@@ -46,6 +46,12 @@ PostgreSQL local es un prerrequisito externo y no se empaqueta en el MVP. La apl
 - Se requiere probar en un entorno Windows limpio antes de cerrar F8.
 - La firma de código y la distribución formal quedan fuera del MVP.
 
+## Notas de la versión 0.3.0
+
+- Se agrega un instalador con **Inno Setup 6**: es gratuito, permite instalar sin permisos de administrador, trae los textos en español y se define en un solo archivo versionado. La carpeta comprimida se mantiene.
+- PostgreSQL sigue siendo un requisito aparte. El instalador avisa si no lo encuentra y la aplicación crea la base en el primer inicio.
+- El instalador no está firmado. Quitar el aviso de Windows exige un certificado de pago.
+
 ## Alternativas consideradas
 
 - **PyInstaller `--onefile`:** descartado por extracción temporal, arranque más lento y mayores fricciones con antivirus.
