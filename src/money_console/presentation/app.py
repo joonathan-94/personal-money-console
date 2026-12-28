@@ -15,6 +15,7 @@ from money_console.config.settings import SettingsError
 from money_console.presentation.diagnostic_dialog import DiagnosticDialog
 from money_console.presentation.errors import error_message
 from money_console.presentation.main_window import MainWindow
+from money_console.presentation.motion import motion
 from money_console.presentation.theme import ThemeName, apply_theme
 
 logger = logging.getLogger(__name__)
@@ -35,6 +36,7 @@ def create_application(argv: list[str] | None = None) -> QApplication:
     translations = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
     if translator.load("qtbase_es", translations):
         app.installTranslator(translator)
+    motion()
     return app
 
 
