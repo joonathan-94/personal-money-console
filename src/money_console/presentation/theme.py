@@ -239,7 +239,9 @@ QPushButton[primary="true"]:hover {{
     background: {look.heading}; color: {look.window}; border-color: {look.heading};
 }}
 QPushButton[primary="true"]:focus {{ border-color: {look.accent_alt}; }}
-QPushButton:disabled {{ color: {look.faint}; border-color: {look.alternate}; }}
+QPushButton:disabled, QPushButton[primary="true"]:disabled {{
+    background: {look.surface}; color: {look.faint}; border-color: {look.alternate};
+}}
 QLineEdit, QPlainTextEdit, QTextBrowser, QComboBox, QDateEdit {{
     background: {look.field}; border: 1px solid {look.border}; border-radius: {r}px;
     padding: 4px 6px;
@@ -273,6 +275,7 @@ QTableView, QListWidget {{
     background: {look.field}; border: 1px solid {look.border}; border-radius: {r}px;
 }}
 QTableView::item {{ padding: 0 4px; }}
+QTableView QHeaderView {{ background: transparent; border: none; }}
 QCalendarWidget {{ min-width: 330px; min-height: 230px; }}
 QCalendarWidget QTableView::item {{ padding: 0; }}
 QToolButton#qt_calendar_prevmonth {{ qproperty-arrowType: LeftArrow; }}
@@ -281,9 +284,15 @@ QHeaderView::section {{
     background: {look.surface}; border: none; border-bottom: 2px solid {look.border};
     padding: 7px 6px; font-weight: 600;
 }}
+QTableView QHeaderView::section:first, QTableView QHeaderView::section:only-one {{
+    border-top-left-radius: {max(r - 1, 0)}px;
+}}
+QTableView QHeaderView::section:last, QTableView QHeaderView::section:only-one {{
+    border-top-right-radius: {max(r - 1, 0)}px;
+}}
+QWidget#sidebar {{ background: {look.surface}; border-right: 1px solid {look.border}; }}
 QListWidget#navigation {{
-    background: {look.surface}; border: none; border-right: 1px solid {look.border};
-    border-radius: 0; outline: 0;
+    background: {look.surface}; border: none; border-radius: 0; outline: 0;
 }}
 QListWidget#navigation::item {{
     padding: 7px 6px; border-left: 3px solid transparent; border-radius: {r // 2}px;
@@ -298,6 +307,17 @@ QListWidget#help_index::item:selected {{
     background: {look.selected}; color: {look.selected_text};
 }}
 QLabel#heading {{ color: {look.heading}; }}
+QFrame#splash {{
+    background: {look.surface}; border: 1px solid {look.accent}; border-radius: {r}px;
+}}
+QFrame#card {{
+    background: {look.surface}; border: 1px solid {look.border}; border-radius: {r}px;
+}}
+QGroupBox {{
+    background: {look.surface}; border: 1px solid {look.border}; border-radius: {r}px;
+    margin-top: 1.5em; padding: 6px 4px;
+}}
+QGroupBox::title {{ subcontrol-origin: margin; subcontrol-position: top left; padding: 0 2px; }}
 StatTile {{
     background: {look.surface}; border: 1px solid {look.border};
     border-top: 3px solid {look.accent}; border-radius: {r}px;
@@ -414,7 +434,8 @@ def _show(app: QApplication, look_name: ThemeName) -> None:
     _shown = look_name
     look = LOOKS[look_name]
     app.setStyleSheet("")  # Drop what the previous sheet left on each widget.
-    app.setStyle("Fusion")
+    if app.style().name() != "fusion":
+        app.setStyle("Fusion")
     app.setPalette(_palette(look))
     app.setStyleSheet(style_sheet(look))
     # A list or calendar already opened would keep the colors of the previous theme.

@@ -31,7 +31,7 @@ from money_console.presentation.motion import motion
 from money_console.presentation.pages import Page
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import Tone, ToneLabel
-from money_console.presentation.widgets import Column, EmptyState, RecordTable
+from money_console.presentation.widgets import Card, Column, EmptyState, PrimaryButton, RecordTable
 
 COUNT_MS = 600
 
@@ -120,7 +120,7 @@ class DashboardPage(Page):
         self.page_layout.addWidget(self.content, 1)
 
         actions = QHBoxLayout()
-        self.expense_button = QPushButton("Registrar gasto", self)
+        self.expense_button = PrimaryButton("Registrar gasto", self)
         self.income_button = QPushButton("Registrar ingreso", self)
         self.transfer_button = QPushButton("Transferir", self)
         self.review_button = QPushButton("Revisión Kakeibo", self)
@@ -180,7 +180,12 @@ class DashboardPage(Page):
             (
                 Column("Meta", lambda g: g.name),
                 Column("Falta", lambda g: str(g.remaining), numeric=True),
-                Column("Avance", lambda g: format_percent(g.percent), numeric=True),
+                Column(
+                    "Avance",
+                    lambda g: format_percent(g.percent),
+                    numeric=True,
+                    percent=lambda g: g.percent,
+                ),
             ),
             stretch=0,
             empty_text="Ahorra para algo concreto en Metas.",
@@ -188,35 +193,35 @@ class DashboardPage(Page):
         )
         self.categories_table: RecordTable[CategoryTotalDTO] = RecordTable(
             (
-                Column("Mayor gasto", lambda c: c.name),
+                Column("Categoría", lambda c: c.name),
                 Column("Gasto", lambda c: str(c.amount), numeric=True),
-                Column("Parte", lambda c: format_percent(c.percent), numeric=True),
+                Column(
+                    "Parte",
+                    lambda c: format_percent(c.percent),
+                    numeric=True,
+                    percent=lambda c: c.percent,
+                ),
             ),
             stretch=0,
             empty_text="Aquí verás en qué se va más dinero.",
             parent=self,
         )
         self.group_chart = ChartView("Aún no hay gastos este mes.", self)
-        group_box = QVBoxLayout()
-        group_box.addWidget(QLabel("Gasto del mes por grupo Kakeibo", self))
-        group_box.addWidget(self.group_chart, 1)
-        self.chart_title = QLabel("Ingresos y gastos de los últimos meses", self)
+        group_card = Card("Gasto del mes por grupo Kakeibo", self.group_chart, self)
         self.chart = ChartView("Aquí verás la evolución cuando registres ingresos o gastos.", self)
-        chart_box = QVBoxLayout()
-        chart_box.addWidget(self.chart_title)
-        chart_box.addWidget(self.chart, 1)
+        self.chart_card = Card("Ingresos y gastos de los últimos meses", self.chart, self)
 
         grid = QGridLayout()
         grid.setSpacing(12)
         grid.addWidget(self.accounts_table, 0, 0)
-        grid.addLayout(chart_box, 0, 1)
-        grid.addLayout(group_box, 0, 2)
+        grid.addWidget(self.chart_card, 0, 1)
+        grid.addWidget(group_card, 0, 2)
         grid.addWidget(self.goals_table, 1, 0)
         grid.addWidget(self.budgets_table, 1, 1)
         grid.addWidget(self.categories_table, 1, 2)
-        grid.setColumnStretch(0, 5)
+        grid.setColumnStretch(0, 6)
         grid.setColumnStretch(1, 7)
-        grid.setColumnStretch(2, 5)
+        grid.setColumnStretch(2, 6)
         grid.setRowStretch(0, 3)
         grid.setRowStretch(1, 2)
         content_layout.addLayout(grid, 1)
@@ -264,7 +269,7 @@ class DashboardPage(Page):
         self.accounts_table.set_records(overview.accounts)
         self.budgets_table.set_records(view.budgets)
         self.goals_table.set_records(view.goals)
-        self.chart_title.setText(
+        self.chart_card.title_label.setText(
             f"Ingresos y gastos de los últimos {len(overview.months)} meses, "
             f"en {overview.total.unit.value}"
         )

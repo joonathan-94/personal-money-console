@@ -19,6 +19,7 @@ from money_console.presentation.widgets import (
     ChoiceBox,
     Column,
     FormDialog,
+    PrimaryButton,
     RecordTable,
     confirm,
 )
@@ -116,7 +117,7 @@ class UsersPage(Page):
         super().__init__(context, runner, parent)
         self._admin = admin
         toolbar = QHBoxLayout()
-        self.new_button = QPushButton("Nuevo usuario", self)
+        self.new_button = PrimaryButton("Nuevo usuario", self)
         self.password_button = QPushButton("Restablecer contraseña", self)
         self.role_button = QPushButton("Hacer administrador", self)
         self.toggle_button = QPushButton("Desactivar", self)

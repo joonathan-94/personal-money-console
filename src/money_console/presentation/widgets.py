@@ -8,8 +8,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from PySide6.QtCore import QAbstractTableModel, QDate, QModelIndex, QSize, Qt, Signal
-from PySide6.QtGui import QFont, QPainter, QPaintEvent, QPalette
+from PySide6.QtCore import QAbstractTableModel, QDate, QModelIndex, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPalette, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -37,7 +38,10 @@ from money_console.presentation.help import add_help_key
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import Tone, ToneLabel, tone_color
 
-CELL_PADDING = 24
+CELL_PADDING = 20
+BAR_HEIGHT = 3
+PERCENT_ROLE = Qt.ItemDataRole.UserRole
+MEASURED_ROWS = 100  # A whole page; measuring more only makes the window slower.
 EMPTY_TEXT_WIDTH = 460
 NOTE_WIDTH = 300
 
@@ -48,6 +52,7 @@ class Column[T]:
     text: Callable[[T], str]
     numeric: bool = False
     color: Callable[[T], Tone | None] | None = None
+    percent: Callable[[T], Decimal] | None = None  # Draws a bar under the text.
 
 
 class RecordTableModel[T](QAbstractTableModel):
@@ -88,6 +93,8 @@ class RecordTableModel[T](QAbstractTableModel):
             if self._is_muted(record):
                 tone = Tone.MUTED
             return tone_color(tone) if tone else None
+        if role == PERCENT_ROLE and column.percent is not None:
+            return float(column.percent(record))
         return None
 
     def headerData(  # noqa: N802
@@ -110,11 +117,33 @@ class RecordTableModel[T](QAbstractTableModel):
         return None
 
 
-class _PaddedDelegate(QStyledItemDelegate):
-    """Reserve the cell margins the Windows style omits, so values are never cut."""
+class _CellDelegate(QStyledItemDelegate):
+    """Reserves the cell margins, so values are never cut, and draws the bars."""
 
     def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:  # noqa: N802
         return super().sizeHint(option, index) + QSize(CELL_PADDING, 0)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
+        super().paint(painter, option, index)
+        percent = index.data(PERCENT_ROLE)
+        if percent is None:
+            return
+        area = QRectF(option.rect).adjusted(6, 0, -6, -4)
+        area.setTop(area.bottom() - BAR_HEIGHT)
+        tone = index.data(Qt.ItemDataRole.ForegroundRole)
+        color = QColor(tone or option.palette.color(QPalette.ColorRole.Accent))
+        track = QColor(color)
+        track.setAlphaF(0.2)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(track)
+        painter.drawRoundedRect(area, BAR_HEIGHT / 2, BAR_HEIGHT / 2)
+        if percent > 0:
+            area.setWidth(max(area.width() * min(percent, 100) / 100, BAR_HEIGHT))
+            painter.setBrush(color)
+            painter.drawRoundedRect(area, BAR_HEIGHT / 2, BAR_HEIGHT / 2)
+        painter.restore()
 
 
 class RecordTable[T](QTableView):
@@ -135,7 +164,7 @@ class RecordTable[T](QTableView):
         self._empty_text = empty_text
         self._model = RecordTableModel(columns, is_muted, self)
         self.setModel(self._model)
-        self.setItemDelegate(_PaddedDelegate(self))
+        self.setItemDelegate(_CellDelegate(self))
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.setAlternatingRowColors(True)
@@ -146,6 +175,7 @@ class RecordTable[T](QTableView):
         header = self.horizontalHeader()
         header.setHighlightSections(False)
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setResizeContentsPrecision(MEASURED_ROWS)
         for section in (stretch,) if isinstance(stretch, int) else stretch:
             header.setSectionResizeMode(section, QHeaderView.ResizeMode.Stretch)
         self.selectionModel().selectionChanged.connect(lambda *_: self.selection_changed.emit())
@@ -186,6 +216,35 @@ class RecordTable[T](QTableView):
         return self.records[rows[0].row()] if rows else None
 
 
+def make_primary(button: QPushButton) -> None:
+    """Fill the main button of a dialog, whose box may have given it its look already."""
+    button.setProperty("primary", True)
+    button.style().unpolish(button)
+    button.style().polish(button)
+
+
+class PrimaryButton(QPushButton):
+    """What most people come to do in a section, filled with the accent color."""
+
+    def __init__(self, text: str, parent: QWidget) -> None:
+        super().__init__(text, parent)
+        self.setProperty("primary", True)
+
+
+class Card(QFrame):
+    """Framed area with a title above its content."""
+
+    def __init__(self, title: str, content: QWidget, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setObjectName("card")
+        self.title_label = QLabel(title, self)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 4)
+        layout.setSpacing(2)
+        layout.addWidget(self.title_label)
+        layout.addWidget(content, 1)
+
+
 class EmptyState(QWidget):
     """What a section shows when it has nothing yet: what it is for and how to begin."""
 
@@ -212,8 +271,7 @@ class EmptyState(QWidget):
         row.addStretch()
         self.buttons: list[QPushButton] = []
         for caption, action in actions:
-            button = QPushButton(caption, self)
-            button.setProperty("primary", not self.buttons)
+            button = QPushButton(caption, self) if self.buttons else PrimaryButton(caption, self)
             button.clicked.connect(lambda _checked=False, run=action: run())
             row.addWidget(button)
             self.buttons.append(button)
@@ -349,7 +407,9 @@ class FormDialog(QDialog):
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel, self
         )
-        self.buttons.button(QDialogButtonBox.StandardButton.Save).setText(accept_text)
+        accept_button = self.buttons.button(QDialogButtonBox.StandardButton.Save)
+        accept_button.setText(accept_text)
+        make_primary(accept_button)
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
         self.buttons.accepted.connect(lambda: self.submit())
         self.buttons.rejected.connect(self.reject)
@@ -358,6 +418,27 @@ class FormDialog(QDialog):
     def build_operation(self) -> Callable[[], Any]:
         """Read the widgets and return the use case call to run outside the UI thread."""
         raise NotImplementedError
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
+        super().showEvent(event)
+        # Otherwise Qt chooses the main button, which forces a click before typing.
+        if not event.spontaneous() and self.focusWidget() is None:
+            field = self._first_field()
+            if field is not None:
+                field.setFocus(Qt.FocusReason.TabFocusReason)
+
+    def _first_field(self) -> QWidget | None:
+        for row in range(self.form.rowCount()):
+            item = self.form.itemAt(row, QFormLayout.ItemRole.FieldRole)
+            field = item.widget() if item is not None else None
+            if (
+                field is not None
+                and field.isVisible()
+                and field.isEnabled()
+                and field.focusPolicy() & Qt.FocusPolicy.TabFocus
+            ):
+                return field
+        return None
 
     def offer_another(self) -> None:
         """Add a button that saves and leaves the form ready for the next record."""

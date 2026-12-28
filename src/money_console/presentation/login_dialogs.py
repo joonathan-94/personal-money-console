@@ -22,7 +22,7 @@ from money_console.application.auth_service import MIN_PASSWORD, AuthService
 from money_console.presentation.formatting import InputError
 from money_console.presentation.help import add_help_key, open_help
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.widgets import FormDialog
+from money_console.presentation.widgets import FormDialog, make_primary
 
 APP_NAME = "Personal Money Console"
 
@@ -152,6 +152,8 @@ class RecoverDialog(_AuthForm):
         self.code_edit = self._line("Código:")
         self.password_edit = self._line("Contraseña nueva:", secret=True)
         self.repeat_edit = self._line("Repetir contraseña:", secret=True)
+        if username:
+            self.code_edit.setFocus()
 
     def build_operation(self) -> Callable[[], Any]:
         username, code = self.username_edit.text(), self.code_edit.text()
@@ -256,6 +258,7 @@ class RecoveryCodeDialog(QDialog):
         layout.addWidget(self.saved_check)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok, self)
         self.continue_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        make_primary(self.continue_button)
         self.continue_button.setText("Continuar")
         self.continue_button.setEnabled(False)
         self.saved_check.toggled.connect(self.continue_button.setEnabled)

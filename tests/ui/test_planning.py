@@ -122,7 +122,7 @@ def test_virtual_goal_flow(window, context, open_form, settle, monkeypatch) -> N
         form.submit()
         settle()
     assert _texts(page.table)[1:6] == ["Sin cuenta", "$1.000", "$500", "$500", "50 %"]
-    assert {row[3] for row in map(lambda r: _texts(page.history_table, r), range(2))} == {
+    assert {_texts(page.history_table, row)[3] for row in range(2)} == {
         "+$600",
         "-$100",
     }

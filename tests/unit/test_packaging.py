@@ -6,7 +6,7 @@ from pathlib import Path
 
 from money_console import __version__
 from money_console.bootstrap import resolve_alembic_script_location
-from money_console.presentation.app import ICON_FILE
+from money_console.presentation.startup import ICON_FILE
 
 ROOT = Path(__file__).resolve().parents[2]
 

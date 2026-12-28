@@ -13,6 +13,8 @@ Nada se consulta por su cuenta. Si el botón está desactivado, se activa en [Aj
 
 Una tasa rige desde su fecha hasta que registras otra. Cada movimiento usa la que regía ese día, así que un valor nuevo no cambia lo anterior.
 
+La lista muestra las 500 más recientes. Las anteriores se conservan y se siguen usando.
+
 Si falta una tasa, la aplicación indica qué monto quedó fuera del total.
 
 ## Convertir
