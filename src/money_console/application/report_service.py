@@ -1,21 +1,18 @@
 from __future__ import annotations
 
-from collections import defaultdict
-from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 
 from money_console.application.dto import (
-    CategoryTotalDTO,
     GoalTotalDTO,
-    GroupTotalDTO,
     ReportDTO,
 )
 from money_console.application.errors import NotFoundError, ValidationError
 from money_console.application.period_totals import (
-    ConvertedMovements,
     PeriodConverter,
     convert_movements,
+    total_by_category,
+    total_by_group,
     total_by_month,
 )
 from money_console.application.ports import (
@@ -23,8 +20,7 @@ from money_console.application.ports import (
     UnitOfWork,
     UnitOfWorkFactory,
 )
-from money_console.domain.category import Category
-from money_console.domain.enums import CurrencyUnit, GoalStatus, KakeiboGroup, MovementKind
+from money_console.domain.enums import CurrencyUnit, GoalStatus
 from money_console.domain.money import Money
 from money_console.domain.period import Period
 from money_console.domain.rate_snapshot import RateSnapshot
@@ -83,8 +79,8 @@ class ReportService:
             expense=expense,
             net=income - expense,
             months=months,
-            groups=self._by_group(movements, categories, expense),
-            categories=self._by_category(movements, categories, expense),
+            groups=total_by_group(movements, categories, expense),
+            categories=total_by_category(movements, categories, expense),
             goals=goals,
             rates=tuple(
                 RateSnapshot.from_rate(rate)
@@ -93,42 +89,6 @@ class ReportService:
                 )
             ),
             unconverted=missing,
-        )
-
-    @staticmethod
-    def _by_group(
-        movements: Iterable[ConvertedMovements], categories: Mapping[int, Category], expense: Money
-    ) -> tuple[GroupTotalDTO, ...]:
-        totals = {group: Money(Decimal(0), expense.unit) for group in KakeiboGroup}
-        for movement in movements:
-            if movement.source.kind is MovementKind.EXPENSE:
-                totals[categories[movement.source.category_id].kakeibo_group] += movement.amount
-        return tuple(
-            GroupTotalDTO(group, amount, _share(amount, expense))
-            for group, amount in totals.items()
-        )
-
-    @staticmethod
-    def _by_category(
-        movements: Iterable[ConvertedMovements], categories: Mapping[int, Category], expense: Money
-    ) -> tuple[CategoryTotalDTO, ...]:
-        zero = Money(Decimal(0), expense.unit)
-        totals: defaultdict[int, Money] = defaultdict(lambda: zero)
-        for movement in movements:
-            if movement.source.kind is MovementKind.EXPENSE:
-                totals[movement.source.category_id] += movement.amount
-        ordered = sorted(
-            totals.items(), key=lambda item: (-item[1].amount, categories[item[0]].name)
-        )
-        return tuple(
-            CategoryTotalDTO(
-                id=category_id,
-                name=categories[category_id].name,
-                kakeibo_group=categories[category_id].kakeibo_group,
-                amount=amount,
-                percent=_share(amount, expense),
-            )
-            for category_id, amount in ordered
         )
 
     @staticmethod
@@ -155,7 +115,3 @@ class ReportService:
                 )
             )
         return tuple(result)
-
-
-def _share(amount: Money, total: Money) -> Decimal:
-    return amount.amount * 100 / total.amount if not total.is_zero else Decimal(0)

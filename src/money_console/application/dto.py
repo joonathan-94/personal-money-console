@@ -389,7 +389,22 @@ class ReportDTO:
 
 
 @dataclass(frozen=True, slots=True)
+class InsightsDTO:
+    """What the current month says so far."""
+
+    previous_income: Money
+    """Of the previous month up to the same day, so both periods compare fairly."""
+    previous_expense: Money
+    daily_expense: Money
+    savings_rate: Decimal | None
+    """Percent of the income not spent, or None while there is no income."""
+    groups: tuple[GroupTotalDTO, ...]
+    categories: tuple[CategoryTotalDTO, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class DashboardDTO:
     overview: OverviewDTO
     budgets: tuple[BudgetDTO, ...]
     goals: tuple[GoalDTO, ...]
+    insights: InsightsDTO

@@ -81,16 +81,16 @@ def _open(window, settle, page_type):
     return page
 
 
-def test_dashboard_shows_the_current_situation(window, data, settle) -> None:
+def test_dashboard_shows_the_current_situation(qtbot, window, data, settle) -> None:
     page = window.dashboard_page
     assert window.navigation.currentRow() == 0
     window.pages[0].reload()
     settle()
-    assert page.total_tile.value_label.text() == "$2.999"
+    # The figures count up to their value.
+    tiles = (page.total_tile, page.income_tile, page.expense_tile, page.net_tile)
+    figures = ["$2.999", "$5.000", "$3.001", "$1.999"]
+    qtbot.waitUntil(lambda: [tile.value_label.text() for tile in tiles] == figures)
     assert "Debes $1.801" in page.total_tile.detail_label.text()
-    assert page.income_tile.value_label.text() == "$5.000"
-    assert page.expense_tile.value_label.text() == "$3.001"
-    assert page.net_tile.value_label.text() == "$1.999"
     assert page.accounts_table.model().rowCount() == 2
     assert page.budgets_table.model().rowCount() == 1
     assert page.goals_table.model().rowCount() == 1

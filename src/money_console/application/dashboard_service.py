@@ -1,23 +1,30 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from datetime import date
 from decimal import Decimal
 
 from money_console.application.budget_service import build_budget_period
-from money_console.application.dto import AccountDTO, DashboardDTO, OverviewDTO
+from money_console.application.dto import AccountDTO, DashboardDTO, InsightsDTO, OverviewDTO
 from money_console.application.goal_service import build_goals
 from money_console.application.period_totals import (
+    ConvertedMovements,
     PeriodConverter,
     convert_movements,
+    total_by_category,
+    total_by_group,
     total_by_month,
 )
 from money_console.application.ports import DatedAmount, UnitOfWork, UnitOfWorkFactory
 from money_console.domain.account import Account
 from money_console.domain.budget import DEFAULT_ALERT_THRESHOLD
-from money_console.domain.enums import CurrencyUnit
+from money_console.domain.category import Category
+from money_console.domain.enums import CurrencyUnit, MovementKind
+from money_console.domain.money import Money, round_to_unit
 from money_console.domain.period import Period, business_today
 
 OVERVIEW_MONTHS = 6
+TOP_CATEGORIES = 4
 
 
 class DashboardService:
@@ -35,9 +42,13 @@ class DashboardService:
             accounts = uow.accounts.list_all()
             net_totals = uow.movements.net_totals_by_account()
             goals = build_goals(uow, accounts, net_totals)
+            overview, movements = _build_overview(uow, accounts, net_totals, currency)
+            categories = {category.id: category for category in uow.categories.list_all()}
+            budgets = build_budget_period(uow, Period.current(), alert_threshold, categories)
             return DashboardDTO(
-                overview=_build_overview(uow, accounts, net_totals, currency),
-                budgets=build_budget_period(uow, Period.current(), alert_threshold).budgets,
+                overview=overview,
+                insights=_build_insights(movements, categories, currency, business_today()),
+                budgets=budgets.budgets,
                 goals=tuple(goal for goal in goals if goal.is_open),
             )
 
@@ -47,7 +58,7 @@ def _build_overview(
     accounts: Iterable[Account],
     net_totals: Mapping[int, Decimal],
     currency: CurrencyUnit,
-) -> OverviewDTO:
+) -> tuple[OverviewDTO, list[ConvertedMovements]]:
     """Return balances valued with the latest rates and the evolution of recent months."""
     today = business_today()
     current = Period(today.year, today.month)
@@ -67,7 +78,7 @@ def _build_overview(
     movements, missing = convert_movements(
         converter, uow.movements.period_totals(first.start, current.end), currency
     )
-    return OverviewDTO(
+    overview = OverviewDTO(
         accounts=tuple(items),
         total=assets.total + debts.total,
         assets=assets.total,
@@ -76,4 +87,42 @@ def _build_overview(
         missing_rates=frozenset(
             money.unit for money in (*assets.unconverted, *debts.unconverted, *missing)
         ),
+    )
+    return overview, movements
+
+
+def _build_insights(
+    movements: Iterable[ConvertedMovements],
+    categories: Mapping[int, Category],
+    currency: CurrencyUnit,
+    today: date,
+) -> InsightsDTO:
+    month = Period(today.year, today.month)
+    before = month.shift(-1)
+    # The same day of the previous month, or its last one when it is shorter.
+    limit = min(today.day, before.end.day)
+    zero = Money(Decimal(0), currency)
+    totals = {MovementKind.INCOME: zero, MovementKind.EXPENSE: zero}
+    previous = dict(totals)
+    current = []
+    for movement in movements:
+        day, kind = movement.source.occurred_on, movement.source.kind
+        if kind not in totals:
+            continue
+        if month.start <= day <= month.end:
+            totals[kind] += movement.amount
+            current.append(movement)
+        elif before.start <= day <= before.end and day.day <= limit:
+            previous[kind] += movement.amount
+    income, expense = totals[MovementKind.INCOME], totals[MovementKind.EXPENSE]
+    spent_by_category = total_by_category(current, categories, expense)
+    return InsightsDTO(
+        previous_income=previous[MovementKind.INCOME],
+        previous_expense=previous[MovementKind.EXPENSE],
+        daily_expense=Money(round_to_unit(expense.amount / today.day, currency), currency),
+        savings_rate=(
+            (income.amount - expense.amount) * 100 / income.amount if income.is_positive else None
+        ),
+        groups=total_by_group(current, categories, expense),
+        categories=spent_by_category[:TOP_CATEGORIES],
     )
