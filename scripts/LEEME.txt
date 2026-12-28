@@ -32,6 +32,8 @@ una tiene sus propias finanzas.
 Para empezar, crea una cuenta en "Cuentas" y pulsa "Agregar sugeridas" en
 "Categorías".
 
+El botón "Ayuda" de cada sección, o la tecla F1, abre el manual.
+
 Si prefieres crear la base a mano, ejecuta esto en pgAdmin o "SQL Shell (psql)"
 con el usuario postgres, y luego escribe los datos en la ventana de conexión:
 

@@ -196,6 +196,7 @@ personal-money-console/
 - Las tareas de solo lectura rápidas también pueden ejecutarse mediante el mismo mecanismo para mantener uniformidad y fluidez.
 - Los gráficos se dibujan con `QPainter` en el hilo de UI (ADR-0007): reciben datos ya calculados por un worker.
 - Las transiciones son breves (hasta 0,6 s) y se omiten si las animaciones están apagadas. Los colores de cada tema salen de un solo lugar (`presentation/theme.py`).
+- El manual de ayuda es un archivo Markdown por tema en `presentation/manual/`, y `presentation/help.py` define el índice. Cada sección y cada formulario indican su tema en `help_topic`. Las pruebas exigen que todos lo tengan, que los enlaces funcionen, que los atajos estén al día y que los textos en negrita existan en la interfaz.
 - Solo el tema Matrix RGB usa un temporizador de animación permanente (unos 12 cuadros por segundo), que se detiene con la ventana oculta o minimizada.
 
 ### 8.3 Sesiones por hilo
