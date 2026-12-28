@@ -83,6 +83,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-CFG-05 (0.2.0)**: Elegir entre los temas automático, claro, oscuro y Matrix RGB, con cambio inmediato. La aplicación recuerda el tema y el tamaño de la ventana, y permite apagar las animaciones.
 - **RF-CFG-07 (0.3.0)**: En el primer inicio, la aplicación debe poder crear el usuario, la base de datos y las tablas con la contraseña de administrador de PostgreSQL, sin guardarla ni modificar usuarios o bases existentes.
 - **RF-CFG-08 (0.3.0)**: Transiciones breves al abrir listas y menús, cambiar de sección y pulsar botones, en todos los temas. Se apagan en Ajustes o si Windows desactiva las animaciones.
+- **RF-CFG-09 (0.5.0)**: Cada tema tiene una apariencia propia (colores, bordes y detalles) con las mismas funciones; los textos cumplen un contraste mínimo de 4,5:1. El cambio de tema se anima y no deja colores del tema anterior.
 - **RF-CFG-06 (Post-MVP)**: Perfiles de configuración avanzados, temas creados por el usuario y exportación/importación de preferencias.
 
 ### 5.2 Cuentas
@@ -143,6 +144,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 ### 5.9 Dashboard y reportes
 - **RF-DASH-01 (MVP)**: Dashboard inicial con saldos por cuenta, consolidado en CLP, ingresos/gastos del período, avance de presupuestos y metas.
 - **RF-DASH-02 (MVP)**: Accesos rápidos a registro de gasto, ingreso, transferencia y revisión Kakeibo.
+- **RF-DASH-03 (0.5.0)**: El inicio compara ingresos y gastos del mes con los mismos días del mes anterior, y muestra la tasa de ahorro, el gasto diario promedio, el gasto por grupo Kakeibo y las categorías con más gasto.
 - **RF-REP-01 (MVP)**: Reportes filtrables por período, cuenta, grupo Kakeibo y categoría.
 - **RF-REP-02 (MVP)**: Gráficos básicos: evolución de gastos/ingresos, distribución por grupo Kakeibo y avance de metas.
 - **RF-REP-03 (MVP)**: Exportar reportes a CSV, JSON y TXT legible.

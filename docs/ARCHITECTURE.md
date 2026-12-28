@@ -195,7 +195,8 @@ personal-money-console/
 - Un helper de presentación (`TaskRunner` o similar) envuelve la ejecución de un caso de uso en un worker, gestiona el ciclo de vida y evita que la ventana se cierre durante tareas críticas o muestra confirmación.
 - Las tareas de solo lectura rápidas también pueden ejecutarse mediante el mismo mecanismo para mantener uniformidad y fluidez.
 - Los gráficos se dibujan con `QPainter` en el hilo de UI (ADR-0007): reciben datos ya calculados por un worker.
-- Solo el tema Matrix RGB usa un temporizador de animación (unos 12 cuadros por segundo), que se detiene con la ventana oculta o minimizada.
+- Las transiciones son breves (hasta 0,6 s) y se omiten si las animaciones están apagadas. Los colores de cada tema salen de un solo lugar (`presentation/theme.py`).
+- Solo el tema Matrix RGB usa un temporizador de animación permanente (unos 12 cuadros por segundo), que se detiene con la ventana oculta o minimizada.
 
 ### 8.3 Sesiones por hilo
 - Cada worker crea su propia `Session` a partir del `sessionmaker` global; la sesión se abre y cierra dentro del worker.

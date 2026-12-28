@@ -37,7 +37,7 @@ Principios clave:
 ## 2. Funciones
 
 Todas estas áreas están disponibles en el MVP:
-- **Dashboard principal:** resumen de saldos por cuenta, ingresos, gastos, ahorro, presupuestos y accesos rápidos.
+- **Dashboard principal:** saldos por cuenta; ingresos, gastos y ahorro del mes comparados con los mismos días del mes anterior; tasa de ahorro, gasto diario promedio, gasto por grupo Kakeibo, mayores categorías, presupuestos, metas y accesos rápidos.
 - **Movimientos y cuentas:** registro, edición, eliminación, filtros, retiros de efectivo y transferencias entre cuentas (p. ej., cuenta corriente/vista, efectivo, ahorro o cuentas de ahorro previsional/voluntaria como Cuenta 2).
 - **Categorías y método Kakeibo:** clasificación articulada con los cuatro grupos Kakeibo (*Survival*, *Optional*, *Culture*, *Extra*) y categorías personalizables.
 - **Presupuestos y metas de ahorro:** planificación mensual, seguimiento de límites y aportes/retiros hacia metas.
@@ -158,7 +158,7 @@ Primeros pasos en la aplicación: crea una cuenta, agrega categorías y registra
 
 Los montos se escriben con punto para los miles y coma para los decimales (`1.234,56`).
 
-El tema se elige con el botón al pie del menú lateral o en **Ver > Tema**, cambia al instante y se recuerda. Las transiciones de listas, menús, botones y secciones, y las animaciones de Matrix RGB, se apagan en **Ajustes**; tampoco se muestran si Windows tiene desactivados los efectos de animación.
+El tema se elige con el botón al pie del menú lateral o en **Ver > Tema**, cambia al instante y se recuerda. Las transiciones (listas, menús, botones, secciones, cambio de tema, cifras y gráficos) y las animaciones de Matrix RGB se apagan en **Ajustes**; tampoco se muestran si Windows tiene desactivados los efectos de animación.
 
 ### 6.4 Probar con datos de demostración
 
