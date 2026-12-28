@@ -364,12 +364,43 @@ Demostrables en GitHub, sin esperar al final:
 | 0.3.0 | Respaldos automáticos e instalador para Windows | Publicada |
 | 0.4.0 | Usuarios con finanzas separadas, roles e inicio de sesión | Publicada |
 | 0.5.0 | Nuevo diseño, animaciones, primeros pasos guiados y manual de ayuda integrado | Publicada |
-| 0.6.0 | Movimientos recurrentes, plan del mes, tarjetas con corte y pago, sugerencias | Pendiente |
-| 1.0.0 | Prueba con 500.000 movimientos y ajustes finales | Pendiente |
+| 0.6.0 | Optimización general (9.2), movimientos recurrentes, plan del mes, tarjetas con corte y pago, sugerencias | En curso |
+| 1.0.0 | Ajustes finales y revisión completa | Pendiente |
 
 Cada versión es utilizable por sí sola, por lo que el orden puede cambiar al terminar cualquiera.
 
-### 9.2 Ideas sin planificación
+### 9.2 Prueba con 500.000 movimientos
+
+Se adelantó desde la 1.0.0 para corregir los límites antes de agregar funciones. Diciembre de 2026: 500.143 movimientos, 9.208 tasas y PostgreSQL 18 local. Compara la 0.5.0 con la versión optimizada, ejecutadas por turnos en el mismo equipo (mediana de tres rondas).
+
+| Pantalla | 0.5.0 | Optimizada |
+|---|---|---|
+| Inicio | 195 ms | 187 ms |
+| Inicio en USD | 191 ms | 150 ms |
+| Movimientos: última página | 390 ms | 69 ms |
+| Movimientos: búsqueda de texto | 229 ms | 103 ms |
+| Reporte de 12 meses | 100 ms | 53 ms |
+| Reporte de 36 meses | 305 ms | 152 ms |
+| Reporte de 36 meses: un grupo | 91 ms | 52 ms |
+| Reporte de 36 meses en USD | 354 ms | 267 ms |
+
+Sin cambios apreciables: la primera página de Movimientos (60 a 150 ms, según cómo cuente PostgreSQL), el filtro por grupo y monto (unos 90 ms) y la Revisión Kakeibo (unos 25 ms). Solo el reporte de 36 meses en USD supera la meta de 200 ms.
+
+| Archivos y ventana | 0.5.0 | Optimizada |
+|---|---|---|
+| Crear respaldo: tiempo | 16,7 s | 9,4 s |
+| Crear respaldo: mayor pausa de la ventana | 1.327 ms | 34 ms |
+| Crear respaldo: memoria | unos 2 GB | 138 MB |
+| Respaldo automático: tamaño | 424 MB | 36 MB |
+| Exportar movimientos a CSV: memoria | 543 MB | 172 MB |
+| Cambiar de tema con todas las tasas | 2,4 a 3,4 s | 0,3 a 0,5 s |
+| Abrir: tiempo hasta ver algo en pantalla | unos 2 s | unos 0,4 s |
+
+**Límites conocidos** con ese volumen: restaurar un respaldo tarda unos 130 s, revisarlo usa unos 2 GB de memoria y la ventana puede detenerse hasta 3 s. No se agregaron índices ni saldos acumulados: con 50.000 movimientos todas las pantallas tardan menos de 80 ms.
+
+Se repite con `demo_seed --extra-movements 500000` y `scripts/measure_performance.py` (con `--files`, respaldo y CSV). Las tasas adicionales se cargaron aparte.
+
+### 9.3 Ideas sin planificación
 
 - Importación asistida de cartolas bancarias en TXT/CSV con mapeo.
 - Consulta externa programada de tasas con opt-in explícito y múltiples fuentes.
