@@ -30,12 +30,13 @@ from money_console.presentation.formatting import (
     format_period,
 )
 from money_console.presentation.help import open_help
-from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.task_runner import Task, TaskRunner
 from money_console.presentation.theme import Heading, Tone
 from money_console.presentation.widgets import (
     Column,
     EmptyState,
     FormDialog,
+    PrimaryButton,
     RecordTable,
     confirm,
     show_failure,
@@ -54,7 +55,7 @@ class Page(QWidget):
         super().__init__(parent)
         self._context = context
         self._runner = runner
-        self._last_request = 0
+        self._loading: Task | None = None
 
         self.page_layout = QVBoxLayout(self)
         self.page_layout.setContentsMargins(20, 16, 20, 16)
@@ -86,19 +87,19 @@ class Page(QWidget):
         if not event.spontaneous():
             self.reload()
 
-    def run(self, operation: Callable[[], Any], on_success: Callable[[Any], None]) -> None:
-        self._runner.run(operation, on_success, self._show_failure, owner=self)
+    def run(self, operation: Callable[[], Any], on_success: Callable[[Any], None]) -> Task:
+        return self._runner.run(operation, on_success, self._show_failure, owner=self)
 
     def load(self, operation: Callable[[], Any], on_success: Callable[[Any], None]) -> None:
         """Like run(), but a newer load makes the results of older ones irrelevant."""
-        self._last_request += 1
-        request = self._last_request
+        if self._loading is not None:
+            self._runner.forget(self._loading)
 
         def deliver(result: Any) -> None:
-            if request == self._last_request:
+            if task is self._loading:
                 on_success(result)
 
-        self.run(operation, deliver)
+        task = self._loading = self.run(operation, deliver)
 
     def open_form(self, dialog: FormDialog, message: str) -> None:
         def completed(_result: object) -> None:
@@ -152,7 +153,7 @@ class CatalogPage[T: (AccountDTO, CategoryDTO, TagDTO)](Page):
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)
         self.toolbar = QHBoxLayout()
-        self.new_button = QPushButton(self.new_text, self)
+        self.new_button = PrimaryButton(self.new_text, self)
         self.edit_button = QPushButton("Editar", self)
         self.toggle_button = QPushButton("Desactivar", self)
         self.inactive_check = QCheckBox("Mostrar inactivas", self)

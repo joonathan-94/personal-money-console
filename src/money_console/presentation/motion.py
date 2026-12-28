@@ -16,8 +16,11 @@ from PySide6.QtCore import (
     QPoint,
     QPointF,
     QPropertyAnimation,
+    QRectF,
     Qt,
+    QTimer,
     QVariantAnimation,
+    Signal,
 )
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget, QToolButton, QWidget
@@ -26,6 +29,8 @@ POPUP_MS = 150
 PAGE_MS = 220
 RIPPLE_MS = 420
 REVEAL_MS = 550
+BUSY_MS = 1100
+BUSY_DELAY_MS = 250  # Most loads end before, and a flash would only distract.
 SLIDE = 8
 _POPUP_ANIMATION = "popup_transition"
 _SPI_GETCLIENTAREAANIMATION = 0x1042
@@ -128,6 +133,66 @@ class Ripple(_Overlay):
         painter.setBrush(color)
         radius = (self.width() + self.height()) * self.progress
         painter.drawEllipse(self._center, radius, radius)
+
+
+class BusyLine(QWidget):
+    """Thin line that moves while something is taking long enough to be noticed."""
+
+    shown = Signal(bool)
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self._position = 0.0
+        self.is_moving = False
+        self.setFixedHeight(3)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._delay = QTimer(self)
+        self._delay.setSingleShot(True)
+        self._delay.timeout.connect(self._start)
+        self._animation = QVariantAnimation(self)
+        self._animation.setStartValue(0.0)
+        self._animation.setEndValue(1.0)
+        self._animation.setDuration(BUSY_MS)
+        self._animation.setLoopCount(-1)
+        self._animation.setEasingCurve(QEasingCurve.Type.InOutSine)
+        self._animation.valueChanged.connect(self._advance)
+
+    def set_busy(self, busy: bool, *, delay: int = BUSY_DELAY_MS) -> None:
+        if busy:
+            if not self.is_moving:
+                self._delay.start(delay) if delay else self._start()
+            return
+        self._delay.stop()
+        self._animation.stop()
+        if self.is_moving:
+            self.is_moving = False
+            self.shown.emit(False)
+            self.update()
+
+    def _start(self) -> None:
+        self.is_moving = True
+        self.shown.emit(True)
+        if motion().enabled:
+            self._animation.start()
+        self.update()
+
+    def _advance(self, value: float) -> None:
+        self._position = value
+        self.update()
+
+    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
+        if not self.is_moving:
+            return  # The space stays, so the content does not jump.
+        painter = QPainter(self)
+        accent = self.palette().color(QPalette.ColorRole.Accent)
+        faint = QColor(accent)
+        faint.setAlphaF(0.25)
+        painter.fillRect(self.rect(), faint)
+        if self._animation.state() != QAbstractAnimation.State.Running:
+            return  # Without motion, the line itself is the notice.
+        length = self.width() * 0.35
+        start = (self.width() + length) * self._position - length
+        painter.fillRect(QRectF(start, 0, length, self.height()), accent)
 
 
 class Motion(QObject):

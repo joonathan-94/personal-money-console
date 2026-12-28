@@ -15,6 +15,10 @@ Aquí anotas lo que entra y lo que sale.
 
 Usa punto para los miles y coma para los decimales: `1.234,56`. Los pesos no llevan decimales.
 
+## Fechas y descripciones
+
+La fecha puede ir desde 1970 hasta un año después de hoy. Si no se acepta, revisa el año. La descripción admite hasta 500 caracteres.
+
 ## Buscar
 
 Escribe parte de la descripción, o elige una cuenta o una categoría. **Más filtros** permite buscar por tipo, grupo, monto y fechas. Un número en ese botón indica cuántos filtros ocultos están activos. **Limpiar filtros** los quita todos.

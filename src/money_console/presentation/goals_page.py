@@ -23,6 +23,7 @@ from money_console.presentation.theme import Tone, ToneLabel
 from money_console.presentation.widgets import (
     Column,
     EmptyState,
+    PrimaryButton,
     RecordTable,
     confirm,
 )
@@ -46,7 +47,7 @@ class GoalsPage(Page):
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)
         toolbar = QHBoxLayout()
-        self.new_button = QPushButton("Nueva meta", self)
+        self.new_button = PrimaryButton("Nueva meta", self)
         self.contribute_button = QPushButton("Aportar", self)
         self.withdraw_button = QPushButton("Retirar", self)
         self.edit_button = QPushButton("Editar", self)
@@ -75,7 +76,12 @@ class GoalsPage(Page):
                 Column("Objetivo", lambda g: str(g.target), numeric=True),
                 Column("Ahorrado", lambda g: str(g.saved), numeric=True),
                 Column("Falta", lambda g: str(g.remaining), numeric=True),
-                Column("Avance", lambda g: format_percent(g.percent), numeric=True),
+                Column(
+                    "Avance",
+                    lambda g: format_percent(g.percent),
+                    numeric=True,
+                    percent=lambda g: g.percent,
+                ),
                 Column(
                     "Fecha objetivo", lambda g: format_date(g.target_date) if g.target_date else "—"
                 ),

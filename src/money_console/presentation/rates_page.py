@@ -20,14 +20,19 @@ from money_console.presentation.rate_dialogs import (
     ManualRateDialog,
 )
 from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.theme import Tone, ToneLabel
 from money_console.presentation.widgets import (
     AmountEdit,
     ChoiceBox,
     Column,
     DateEdit,
+    PrimaryButton,
     RecordTable,
     confirm,
 )
+
+# A daily rate adds up to thousands of rows, which would make the window slow.
+MAX_SHOWN_RATES = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +48,7 @@ class RatesPage(Page):
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)
         toolbar = QHBoxLayout()
-        self.manual_button = QPushButton("Ingresar tasa", self)
+        self.manual_button = PrimaryButton("Ingresar tasa", self)
         self.fetch_button = QPushButton("Consultar en línea…", self)
         self.type_filter = ChoiceBox({None: "Todas las monedas"} | RATE_TYPE_LABELS, self)
         toolbar.addWidget(self.manual_button)
@@ -69,6 +74,11 @@ class RatesPage(Page):
             parent=self,
         )
         self.page_layout.addWidget(self.table)
+        self.limit_label = ToneLabel(
+            Tone.MUTED, f"Se muestran las {MAX_SHOWN_RATES} tasas más recientes.", self
+        )
+        self.limit_label.hide()
+        self.page_layout.addWidget(self.limit_label)
         self.page_layout.addWidget(self._build_converter())
 
         self.manual_button.clicked.connect(lambda: self.open_manual_form())
@@ -107,7 +117,7 @@ class RatesPage(Page):
             today = date.today()
             effective = (service.get_effective(unit, today) for unit in RATE_TYPE_LABELS)
             return _RatesView(
-                history=service.list_all(rate_type=rate_type),
+                history=service.list_all(rate_type=rate_type, limit=MAX_SHOWN_RATES + 1),
                 current=[rate for rate in effective if rate is not None],
             )
 
@@ -155,7 +165,8 @@ class RatesPage(Page):
         self.reload()
 
     def _show_rates(self, view: _RatesView) -> None:
-        self.table.set_records(view.history)
+        self.table.set_records(view.history[:MAX_SHOWN_RATES])
+        self.limit_label.setVisible(len(view.history) > MAX_SHOWN_RATES)
         if view.current:
             rates = " · ".join(
                 f"1 {rate.rate_type.value} = ${format_decimal(rate.value_clp, 2)} "

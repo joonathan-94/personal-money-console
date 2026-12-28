@@ -28,6 +28,7 @@ from money_console.presentation.widgets import (
     EmptyState,
     FormDialog,
     Note,
+    PrimaryButton,
     RecordTable,
     confirm,
 )
@@ -126,7 +127,7 @@ class BudgetsPage(MonthlyPage):
         self._view: BudgetPeriodDTO | None = None
 
         toolbar = QHBoxLayout()
-        self.new_button = QPushButton("Nuevo presupuesto", self)
+        self.new_button = PrimaryButton("Nuevo presupuesto", self)
         self.edit_button = QPushButton("Editar", self)
         self.delete_button = QPushButton("Eliminar", self)
         self.close_button = QPushButton("Cerrar mes", self)
@@ -150,7 +151,13 @@ class BudgetsPage(MonthlyPage):
                     numeric=True,
                     color=lambda b: Tone.NEGATIVE if b.remaining.is_negative else None,
                 ),
-                Column("Uso", lambda b: format_percent(b.percent), numeric=True),
+                Column(
+                    "Uso",
+                    lambda b: format_percent(b.percent),
+                    numeric=True,
+                    color=_alert_color,
+                    percent=lambda b: b.percent,
+                ),
                 Column("Estado", lambda b: ALERT_LABELS[b.alert], color=_alert_color),
             ),
             stretch=0,

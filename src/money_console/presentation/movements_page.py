@@ -37,6 +37,7 @@ from money_console.presentation.widgets import (
     Column,
     DateEdit,
     EmptyState,
+    PrimaryButton,
     RecordTable,
     confirm,
 )
@@ -124,7 +125,7 @@ class MovementsPage(Page):
 
     def _build_toolbar(self) -> None:
         toolbar = QHBoxLayout()
-        self.expense_button = QPushButton("Nuevo gasto", self)
+        self.expense_button = PrimaryButton("Nuevo gasto", self)
         self.income_button = QPushButton("Nuevo ingreso", self)
         self.adjustment_button = QPushButton("Nuevo ajuste", self)
         self.transfer_button = QPushButton("Transferir", self)

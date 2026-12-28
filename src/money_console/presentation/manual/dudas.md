@@ -24,6 +24,10 @@ Si tienes montos en dólares o UF sin una tasa para su fecha, no se pueden conve
 
 No se borran, para no perder tu historial. Pulsa **Desactivar** y dejarán de ofrecerse en los movimientos nuevos.
 
+## Dice que la operación tardó demasiado
+
+La aplicación detiene lo que pasa de un minuto para no quedarse esperando. Tus datos no cambiaron. En un reporte, elige menos meses; en Movimientos, usa más filtros.
+
 ## Olvidé mi contraseña
 
 En la ventana de entrada pulsa **Olvidé mi contraseña** y escribe tu código de recuperación. Más en [Contraseña y bloqueo](tema:acceso).

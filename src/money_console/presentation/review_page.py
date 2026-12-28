@@ -34,6 +34,7 @@ from money_console.presentation.widgets import (
     Column,
     DateEdit,
     FormDialog,
+    PrimaryButton,
     RecordTable,
     confirm,
 )
@@ -139,7 +140,7 @@ class ReviewPage(MonthlyPage):
         self._view: ReviewPeriodDTO | None = None
 
         toolbar = QHBoxLayout()
-        self.write_button = QPushButton("Escribir revisión", self)
+        self.write_button = PrimaryButton("Escribir revisión", self)
         self.delete_button = QPushButton("Eliminar", self)
         toolbar.addWidget(self.write_button)
         toolbar.addWidget(self.delete_button)

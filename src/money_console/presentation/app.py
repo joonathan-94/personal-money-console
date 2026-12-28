@@ -4,11 +4,8 @@ import logging
 import sys
 from collections.abc import Callable
 from dataclasses import replace
-from pathlib import Path
 from types import TracebackType
 
-from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
-from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from money_console.application.auth_service import AuthService
@@ -32,30 +29,11 @@ from money_console.presentation.login_dialogs import (
     SetupDialog,
 )
 from money_console.presentation.main_window import MainWindow
-from money_console.presentation.motion import motion
+from money_console.presentation.startup import Splash, create_application
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import ThemeName, apply_theme
 
 logger = logging.getLogger(__name__)
-
-ICON_FILE = Path(__file__).with_name("assets") / "icon.ico"
-
-
-def create_application(argv: list[str] | None = None) -> QApplication:
-    app = QApplication.instance()
-    if app is None:
-        app = QApplication(sys.argv if argv is None else argv)
-    app.setApplicationName("Personal Money Console")
-    app.setOrganizationName("money_console")
-    app.setWindowIcon(QIcon(str(ICON_FILE)))
-
-    QLocale.setDefault(QLocale(QLocale.Language.Spanish, QLocale.Country.Chile))
-    translator = QTranslator(app)
-    translations = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
-    if translator.load("qtbase_es", translations):
-        app.installTranslator(translator)
-    motion()
-    return app
 
 
 def _handle_uncaught(
@@ -108,15 +86,17 @@ def _keep_saved_settings(current: AppContext, session: AppContext) -> None:
         current.settings = current.settings.model_copy(update=system)
 
 
-def _run_sessions(app: QApplication, current: AppContext) -> int:
+def _run_sessions(app: QApplication, current: AppContext, splash: Splash) -> int:
     """Open the main window of whoever signs in, again after each sign out."""
     if current.engine is None:
         window = MainWindow(current)
+        splash.leave()
         window.show()
         return app.exec()
     store = SqlUserStore(current.engine, script_location=resolve_alembic_script_location())
     auth = AuthService(store)
     while True:
+        splash.leave()
         try:
             user = _sign_in(auth)
         except ApplicationError as exc:
@@ -127,9 +107,11 @@ def _run_sessions(app: QApplication, current: AppContext) -> int:
         session = open_session(current, user)
         try:
             apply_theme(app, ThemeName(session.settings.ui.theme))
+            splash.say("Preparando tu espacio…")
             admin = UserAdminService(store, user) if user.role is Role.ADMIN else None
             window = MainWindow(session, auth=auth, admin=admin)
             window.show()
+            splash.leave()
             code = app.exec()
             _keep_saved_settings(current, session)
             apply_theme(app, ThemeName(current.settings.ui.theme))
@@ -145,24 +127,32 @@ def run_app(
     *,
     bootstrap_fn: Callable[[], AppContext] = bootstrap,
     argv: list[str] | None = None,
+    splash: Splash | None = None,
 ) -> int:
-    app = create_application(argv)
+    app = QApplication.instance() or create_application(argv)
+    splash = splash or Splash()
+
+    def connect() -> AppContext:
+        return splash.wait_for(bootstrap_fn, "Conectando con tus datos…")
+
     sys.excepthook = _handle_uncaught
     try:
-        current = bootstrap_fn()
+        current = connect()
         apply_theme(app, ThemeName(current.settings.ui.theme))
         while not _is_ready(current):
+            splash.leave()
             dialog = DiagnosticDialog(current)
             accepted = dialog.exec() == QDialog.DialogCode.Accepted
             _dispose_engine(current)
             if not accepted:
                 return 0
-            current = bootstrap_fn()
+            current = connect()
     except SettingsError as exc:
+        splash.leave()
         QMessageBox.critical(None, "Configuración no válida", error_message(exc))
         return 1
 
     try:
-        return _run_sessions(app, current)
+        return _run_sessions(app, current, splash)
     finally:
         _dispose_engine(current)

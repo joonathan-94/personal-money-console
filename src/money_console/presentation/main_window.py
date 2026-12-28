@@ -34,7 +34,7 @@ from money_console.presentation.icons import section_icon
 from money_console.presentation.idle_monitor import IdleMonitor
 from money_console.presentation.login_dialogs import ChangePasswordDialog, LockDialog
 from money_console.presentation.matrix_effects import Navigation, RgbLine
-from money_console.presentation.motion import motion
+from money_console.presentation.motion import BusyLine, motion
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.movements_page import MovementsPage
 from money_console.presentation.pages import AccountsPage, CategoriesPage, Page, TagsPage
@@ -97,16 +97,26 @@ class MainWindow(QMainWindow):
         self.theme_button.setToolTip("Cambiar el tema (Ctrl+Shift+T pasa al siguiente)")
         self.rgb_line = RgbLine(self)
         sidebar = QWidget(self)
+        sidebar.setObjectName("sidebar")
+        sidebar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         sidebar.setFixedWidth(SIDEBAR_WIDTH)
         sidebar_layout = QVBoxLayout(sidebar)
-        sidebar_layout.setContentsMargins(0, 0, 0, 0)
+        sidebar_layout.setContentsMargins(0, 0, 1, 0)  # The border on the right stays visible.
         sidebar_layout.setSpacing(6)
         sidebar_layout.addWidget(self.navigation, 1)
-        sidebar_layout.addWidget(self.theme_button)
+        footer = QHBoxLayout()
+        footer.setContentsMargins(8, 0, 9, 8)
+        footer.addWidget(self.theme_button)
+        sidebar_layout.addLayout(footer)
         body = QHBoxLayout()
         body.setSpacing(0)
         body.addWidget(sidebar)
-        body.addWidget(self.stack, 1)
+        self.busy_line = BusyLine(self)
+        content = QVBoxLayout()
+        content.setSpacing(0)
+        content.addWidget(self.busy_line)
+        content.addWidget(self.stack, 1)
+        body.addLayout(content, 1)
         central = QWidget(self)
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -118,7 +128,8 @@ class MainWindow(QMainWindow):
         self.busy_label = QLabel("Trabajando…", self)
         self.busy_label.hide()
         self.statusBar().addPermanentWidget(self.busy_label)
-        self.runner.busy_changed.connect(self.busy_label.setVisible)
+        self.runner.busy_changed.connect(self.busy_line.set_busy)
+        self.busy_line.shown.connect(self.busy_label.setVisible)
         self.backup_label = ToneLabel(Tone.WARNING, "Sin respaldo automático", self)
         self.backup_label.setWordWrap(False)
         self.backup_label.hide()
