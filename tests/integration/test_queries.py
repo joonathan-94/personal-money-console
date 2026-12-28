@@ -11,7 +11,12 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import Engine, event, text
 
-from money_console.application import AccountInput, AppServices, MovementInput
+from money_console.application import (
+    AccountInput,
+    AppServices,
+    MovementInput,
+    RecurringInput,
+)
 from money_console.application.csv_service import CsvKind
 from money_console.application.errors import ConflictError, OperationStoppedError
 from money_console.application.ports import MovementFilter, MovementTotal, ReportFilter
@@ -19,9 +24,11 @@ from money_console.domain.enums import (
     AccountType,
     AuditAction,
     CurrencyUnit,
+    Frequency,
     KakeiboGroup,
     MovementDirection,
     MovementKind,
+    RecurringKind,
 )
 from money_console.domain.exchange_rate import ExchangeRate
 from money_console.domain.money import Money
@@ -72,6 +79,17 @@ def add_days(services, account_id, category_id) -> Callable[[range], None]:
                     tag_ids=frozenset([tag_id]),
                 )
             )
+            item_id = services.recurring.create(
+                RecurringInput(
+                    f"Pago {number}",
+                    RecurringKind.INCOME,
+                    Decimal(1000),
+                    account_id,
+                    Frequency.WEEKLY,
+                    day,
+                )
+            )
+            services.recurring.skip(item_id, day)
 
     return add
 
@@ -92,7 +110,8 @@ def _watch(engine: Engine) -> Iterator[list[int]]:
 
 
 @pytest.mark.parametrize(
-    ("name", "limit"), [("home", 9), ("movements", 6), ("review", 7), ("report", 5)]
+    ("name", "limit"),
+    [("home", 11), ("movements", 6), ("recurring", 4), ("review", 7), ("report", 5)],
 )
 def test_opening_a_section_takes_a_fixed_number_of_queries(
     integration_engine, services, add_days, name, limit
@@ -100,6 +119,7 @@ def test_opening_a_section_takes_a_fixed_number_of_queries(
     open_section = {
         "home": lambda: services.dashboard.get(USD),
         "movements": services.movements.search,
+        "recurring": services.recurring.get_page,
         "review": lambda: services.reviews.get_period(CURRENT, USD),
         "report": lambda: services.reports.generate(
             ReportFilter(CURRENT.shift(-1).start, CURRENT.end), USD

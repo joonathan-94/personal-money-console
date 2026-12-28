@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -13,8 +13,10 @@ from money_console.application import (
     AllocationInput,
     AppServices,
     BudgetInput,
+    ConfirmInput,
     GoalInput,
     MovementInput,
+    RecurringInput,
     ReviewInput,
     TransferInput,
 )
@@ -24,10 +26,12 @@ from money_console.domain.enums import (
     AccountType,
     AllocationDirection,
     CurrencyUnit,
+    Frequency,
     KakeiboGroup,
     MovementKind,
+    RecurringKind,
 )
-from money_console.domain.period import Period
+from money_console.domain.period import Period, business_today
 from money_console.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
 
 pytestmark = pytest.mark.integration
@@ -82,6 +86,26 @@ def data(services) -> dict[str, int]:
         AllocationInput(AllocationDirection.CONTRIBUTION, Decimal(20_000), DAY, movement_id=income),
     )
     services.reviews.save(period, ReviewInput(date(2026, 3, 1), summary="Bien"))
+    first, monthly = business_today() - timedelta(days=40), Frequency.MONTHLY
+    rent = services.recurring.create(
+        RecurringInput(
+            "Arriendo", RecurringKind.EXPENSE, Decimal(300), pesos, monthly, first, category_id=food
+        )
+    )
+    saving = services.recurring.create(
+        RecurringInput(
+            "Ahorro",
+            RecurringKind.TRANSFER,
+            Decimal(9000),
+            pesos,
+            Frequency.WEEKLY,
+            first,
+            to_account_id=dollars,
+        )
+    )
+    services.recurring.confirm(rent, first, ConfirmInput(Decimal(300), DAY))
+    services.recurring.confirm(saving, first, ConfirmInput(Decimal(9000), DAY))
+    services.recurring.skip(saving, first + timedelta(days=7))
     return {"pesos": pesos, "food": food}
 
 
@@ -107,6 +131,7 @@ def test_restoring_brings_everything_back(session_factory, services, data) -> No
     assert all(original.values()), "Every table must take part in this test."
     assert "account_id" not in original["movements"][0]
     balances = {a.name: a.balance for a in services.accounts.list_all()}
+    recurring = services.recurring.get_page().upcoming
 
     _clear(session_factory)
     new_account = AccountInput("Otra", AccountType.CASH, CurrencyUnit.CLP, Decimal(0), DAY)
@@ -115,6 +140,8 @@ def test_restoring_brings_everything_back(session_factory, services, data) -> No
     services.backups.restore(backup, lambda pieces: copies.append("".join(pieces)))
     assert [a["name"] for a in _tables(copies[0])["accounts"]] == ["Otra"]
     assert {a.name: a.balance for a in services.accounts.list_all()} == balances
+    proposed = services.recurring.get_page().upcoming
+    assert [(d.name, d.due_on) for d in proposed] == [(d.name, d.due_on) for d in recurring]
 
     # Restoring again leaves the same data, without duplicates (CA-07).
     result = services.backups.restore(backup, lambda pieces: copies.append("".join(pieces)))
@@ -123,13 +150,31 @@ def test_restoring_brings_everything_back(session_factory, services, data) -> No
     assert events == original.pop("audit_events")
     assert last["action"] == "RESTORE_BACKUP"
     assert restored == original
-    assert result.info.counts["movements"] == 6
+    assert result.info.counts["movements"] == 9
 
     # The ids generated from now on do not clash, and the latest rate is still the same.
     created = services.accounts.create(new_account)
     dollars = next(a.id for a in services.accounts.list_all() if a.name == "USD")
     transfer = services.transfers.create(TransferInput(created.id, dollars, Decimal(9500), DAY))
     assert transfer.destination_amount.amount == Decimal(10)
+
+
+def test_a_backup_of_the_first_versions_can_still_be_restored(
+    session_factory, services, data
+) -> None:
+    """Up to 0.5.0 there was nothing recurring; everything else is the same."""
+    content = json.loads("".join(services.backups.create()))
+    del content["data"]["recurring_items"], content["data"]["recurring_dates"]
+    content |= {"schema_version": 1, "app_version": "0.5.0"}
+    balances = {a.name: a.balance for a in services.accounts.list_all()}
+
+    result = services.backups.restore(json.dumps(content), "".join)
+    assert result.info.counts["recurring_items"] == 0
+    assert services.recurring.get_page().items == ()
+    assert {a.name: a.balance for a in services.accounts.list_all()} == balances
+    restored = _tables("".join(services.backups.create()), with_audit=False)
+    del restored["recurring_items"], restored["recurring_dates"], content["data"]["audit_events"]
+    assert restored == content["data"]
 
 
 def test_a_backup_does_not_stop_the_user(services, data) -> None:
@@ -206,6 +251,14 @@ def _wrong_currency(tables) -> None:
     movement["currency"] = "USD"
 
 
+def _wrong_currency_of_what_repeats(tables) -> None:
+    tables["recurring_items"][0]["currency"] = "UF"
+
+
+def _answer_of_nothing(tables) -> None:
+    tables["recurring_dates"][0]["item_uuid"] = "6f2c1f6e-0d5c-4c39-9a44-3a1f6a3e9f10"
+
+
 @pytest.mark.parametrize(
     "damage",
     [
@@ -220,6 +273,8 @@ def _wrong_currency(tables) -> None:
         _missing_table,
         _incomplete_transfer,
         _wrong_currency,
+        _wrong_currency_of_what_repeats,
+        _answer_of_nothing,
     ],
 )
 def test_damaged_backups_are_rejected_before_restoring(
@@ -254,15 +309,15 @@ def test_csv_files_move_the_data_to_another_database(session_factory, services, 
         assert services.csv.import_text(kind, exported[kind]).issues == ()
         assert "".join(services.csv.export(kind)) == exported[kind]
     summary = services.csv.import_text(CsvKind.MOVEMENTS, exported[CsvKind.MOVEMENTS])
-    # The fee, the income and the expense; the transfer itself only travels in a backup.
-    assert (summary.new, summary.skipped, summary.errors) == (3, 2, 0)
+    # The fee, the income and both expenses; the transfers only travel in a backup.
+    assert (summary.new, summary.skipped, summary.errors) == (4, 4, 0)
     transfers_out = [
         line for line in exported[CsvKind.MOVEMENTS].splitlines() if "Transferencia" not in line
     ]
     assert "".join(services.csv.export(CsvKind.MOVEMENTS)).splitlines() == transfers_out
 
     again = services.csv.import_text(CsvKind.MOVEMENTS, exported[CsvKind.MOVEMENTS])
-    assert (again.new, again.skipped) == (0, 5)
+    assert (again.new, again.skipped) == (0, 8)
     with session_factory() as session:
         actions = session.scalars(
             text("SELECT DISTINCT action FROM audit_events WHERE entity_type = 'Movement'")

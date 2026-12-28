@@ -3,8 +3,6 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-import httpx
-
 from money_console.application.ports.rate_provider import (
     RateFetchResult,
     RateProvider,
@@ -40,6 +38,8 @@ class MindicadorRateProvider(RateProvider):
         self.timeout_seconds = timeout_seconds
 
     def fetch_rate(self, rate_type: CurrencyUnit, target_date: date) -> RateFetchResult:
+        import httpx  # Slow to load, and most sessions never ask for a rate.
+
         if rate_type not in (CurrencyUnit.USD, CurrencyUnit.UF):
             raise RateProviderError(f"Unsupported rate type for mindicador: {rate_type.value}")
 

@@ -22,6 +22,7 @@ from money_console.domain.kakeibo_review import KakeiboReview
 from money_console.domain.money import Money
 from money_console.domain.movement import Movement
 from money_console.domain.period import Period
+from money_console.domain.recurring import RecurringItem, ResolvedDate
 from money_console.domain.savings_goal import GoalAllocation, SavingsGoal
 from money_console.domain.tag import Tag
 from money_console.domain.transfer import Transfer
@@ -274,6 +275,48 @@ class KakeiboReviewRepositoryPort(Protocol):
 
     def list_all(self) -> Sequence[KakeiboReview]:
         """Return the reviews from the newest period to the oldest."""
+        ...
+
+
+class ResolvedRecord(NamedTuple):
+    """An answered date with the money it registered, if any."""
+
+    resolved: ResolvedDate
+    amount: Money | None
+    is_deleted: bool
+
+
+class RecurringRepositoryPort(Protocol):
+    def save(
+        self, item: RecurringItem, *, audit_action: AuditAction | None = None
+    ) -> RecurringItem: ...
+
+    def delete(self, item: RecurringItem) -> None:
+        """Delete the item and its answers, never the movements they registered."""
+        ...
+
+    def get_by_id(self, item_id: int) -> RecurringItem | None: ...
+
+    def list_all(self, *, active_only: bool = False) -> Sequence[RecurringItem]: ...
+
+    def exists_for_account(self, account_id: int) -> bool: ...
+
+    def resolve(self, resolved: ResolvedDate) -> ResolvedDate:
+        """Store the answer to a date. The database rejects a second one for the same date."""
+        ...
+
+    def reopen(self, resolved: ResolvedDate) -> None:
+        """Forget the answer to a date."""
+        ...
+
+    def resolved_dates(
+        self, item_ids: Collection[int], since: date
+    ) -> Mapping[int, Collection[date]]:
+        """Return the answered dates of each item since a day."""
+        ...
+
+    def list_records(self, item_id: int) -> Sequence[ResolvedRecord]:
+        """Return the answered dates of an item, from the newest."""
         ...
 
 

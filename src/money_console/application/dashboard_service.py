@@ -16,6 +16,7 @@ from money_console.application.period_totals import (
     total_by_month,
 )
 from money_console.application.ports import DatedAmount, UnitOfWork, UnitOfWorkFactory
+from money_console.application.recurring_service import list_upcoming
 from money_console.domain.account import Account
 from money_console.domain.budget import DEFAULT_ALERT_THRESHOLD
 from money_console.domain.category import Category
@@ -50,6 +51,7 @@ class DashboardService:
                 insights=_build_insights(movements, categories, currency, business_today()),
                 budgets=budgets.budgets,
                 goals=tuple(goal for goal in goals if goal.is_open),
+                upcoming=list_upcoming(uow, accounts, categories.values(), business_today()),
             )
 
 
