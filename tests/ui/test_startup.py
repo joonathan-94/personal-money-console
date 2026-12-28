@@ -9,6 +9,7 @@ import pytest
 from PySide6.QtCore import QTimer
 
 from money_console.presentation.motion import BusyLine, motion
+from money_console.presentation.review_page import ReviewPage
 from money_console.presentation.startup import Splash, apply_saved_look
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import ThemeName, active_theme
@@ -120,7 +121,7 @@ def test_what_nobody_needs_does_not_run(qtbot) -> None:
 
 
 def test_changing_the_month_many_times_only_loads_the_last_one(window, settle, monkeypatch) -> None:
-    page = window.review_page
+    page = window.page(ReviewPage)
     asked = []
     service, original = page.services.reviews, page.services.reviews.get_period
     monkeypatch.setattr(

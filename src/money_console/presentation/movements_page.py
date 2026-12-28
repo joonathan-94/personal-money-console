@@ -331,14 +331,14 @@ class MovementsPage(Page):
 
         def open_dialog(lookups: MovementLookups) -> None:
             if movement is None and not lookups.accounts_for(kind):
-                self._explain_missing("una cuenta activa", "Cuentas")
+                self.explain_missing("una cuenta activa", "Cuentas")
                 return
             if (
                 movement is None
                 and kind is MovementKind.EXPENSE
                 and not lookups.active_categories()
             ):
-                self._explain_missing("una categoría activa", "Categorías")
+                self.explain_missing("una categoría activa", "Categorías")
                 return
             dialog = MovementDialog(
                 services.movements,
@@ -361,9 +361,9 @@ class MovementsPage(Page):
         def open_dialog(lookups: MovementLookups) -> None:
             sources, destinations = transfer_accounts(lookups, withdrawal=withdrawal)
             if withdrawal and not (sources and destinations):
-                self._explain_missing("una cuenta bancaria y una de efectivo", "Cuentas")
+                self.explain_missing("una cuenta bancaria y una de efectivo", "Cuentas")
             elif len(destinations) < 2 and not withdrawal:
-                self._explain_missing("dos cuentas", "Cuentas")
+                self.explain_missing("dos cuentas", "Cuentas")
             else:
                 self._show_transfer_form(lookups, None, withdrawal=withdrawal)
 
@@ -389,10 +389,6 @@ class MovementsPage(Page):
             withdrawal=withdrawal,
         )
         self.open_form(dialog, "Retiro guardado" if withdrawal else "Transferencia guardada")
-
-    def _explain_missing(self, what: str, section: str) -> None:
-        if confirm(self, "Falta un dato", f"Primero necesitas {what}.", f"Ir a {section}"):
-            self.section_requested.emit(section)
 
     def _apply_filters(self) -> None:
         self._typing_timer.stop()

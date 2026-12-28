@@ -17,8 +17,8 @@ pytestmark = pytest.mark.ui
 
 
 def _open(window, settle, page_type):
-    page = next(page for page in window.pages if isinstance(page, page_type))
-    window.navigation.setCurrentRow(window.pages.index(page))
+    page = window.page(page_type)
+    window.open_section(page.title)
     settle()
     return page
 

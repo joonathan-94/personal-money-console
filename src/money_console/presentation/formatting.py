@@ -11,7 +11,12 @@ from money_console.application.labels import ACCOUNT_TYPE_LABELS as ACCOUNT_TYPE
 from money_console.application.labels import KAKEIBO_GROUP_HINTS as KAKEIBO_GROUP_HINTS
 from money_console.application.labels import KAKEIBO_GROUP_LABELS as KAKEIBO_GROUP_LABELS
 from money_console.application.labels import MOVEMENT_KIND_LABELS as MOVEMENT_KIND_LABELS
-from money_console.domain.enums import AccountNature, MovementDirection
+from money_console.domain.enums import (
+    AccountNature,
+    Frequency,
+    MovementDirection,
+    RecurringKind,
+)
 from money_console.domain.money import CurrencyUnit, Money
 from money_console.domain.period import Period
 
@@ -23,6 +28,16 @@ CURRENCY_LABELS = {
     CurrencyUnit.CLP: "CLP (pesos)",
     CurrencyUnit.USD: "USD (dólares)",
     CurrencyUnit.UF: "UF",
+}
+RECURRING_KIND_LABELS = {
+    RecurringKind.EXPENSE: "Gasto",
+    RecurringKind.INCOME: "Ingreso",
+    RecurringKind.TRANSFER: "Transferencia",
+}
+FREQUENCY_LABELS = {
+    Frequency.WEEKLY: "Cada semana",
+    Frequency.MONTHLY: "Cada mes",
+    Frequency.YEARLY: "Cada año",
 }
 
 MONTH_NAMES = (
@@ -39,6 +54,8 @@ MONTH_NAMES = (
     "noviembre",
     "diciembre",
 )
+
+WEEKDAY_NAMES = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
 DATE_FORMAT = "%d-%m-%Y"
 _NUMBER = re.compile(r"-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?")
@@ -71,6 +88,14 @@ def format_decimal(value: Decimal, min_decimals: int = 0) -> str:
 
 def format_date(value: date) -> str:
     return value.strftime(DATE_FORMAT)
+
+
+def format_days_left(days: int) -> str:
+    """Say how far a date is, such as «Hoy», «En 3 días» or «Atrasado 1 día»."""
+    if days in (0, 1):
+        return ("Hoy", "Mañana")[days]
+    unit = "día" if abs(days) == 1 else "días"
+    return f"En {days} {unit}" if days > 0 else f"Atrasado {-days} {unit}"
 
 
 def format_period(period: Period) -> str:

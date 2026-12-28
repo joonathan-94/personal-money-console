@@ -14,7 +14,7 @@
 
 | Atajo | Acción |
 |---|---|
-| `Ctrl+0` a `Ctrl+9` | Abrir una sección, en el orden del menú |
+| `Ctrl+0` a `Ctrl+9` | Abrir una de las diez primeras secciones, en el orden del menú |
 | `F5` | Actualizar la sección |
 | `F1` | Abrir esta ayuda en el tema de la pantalla actual |
 

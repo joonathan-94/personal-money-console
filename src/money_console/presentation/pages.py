@@ -30,6 +30,7 @@ from money_console.presentation.formatting import (
     format_period,
 )
 from money_console.presentation.help import open_help
+from money_console.presentation.month_shadows import MonthShadows
 from money_console.presentation.task_runner import Task, TaskRunner
 from money_console.presentation.theme import Heading, Tone
 from money_console.presentation.widgets import (
@@ -65,6 +66,7 @@ class Page(QWidget):
         self.help_button.clicked.connect(self.open_help)
         header = QHBoxLayout()
         header.addWidget(Heading(self.title, self), 1)
+        header.addWidget(MonthShadows(self))
         header.addWidget(self.help_button)
         self.page_layout.addLayout(header)
 
@@ -108,6 +110,11 @@ class Page(QWidget):
 
         dialog.completed.connect(completed)
         dialog.open()
+
+    def explain_missing(self, what: str, section: str) -> None:
+        """Offer to go where the user can create what a form needs."""
+        if confirm(self, "Falta un dato", f"Primero necesitas {what}.", f"Ir a {section}"):
+            self.section_requested.emit(section)
 
     def _show_failure(self, exc: Exception) -> None:
         show_failure(self, exc)

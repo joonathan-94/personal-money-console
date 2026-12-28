@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from money_console.presentation.motion import motion
 from money_console.presentation.theme import is_matrix
 
 FRAME_MS = 80
@@ -25,18 +26,18 @@ MIN_RAIN_HEIGHT = 48
 GLYPHS = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉ0123456789$"
 CAPTION_HEIGHT = 24
 CAPTION_ROLE = Qt.ItemDataRole.UserRole
-HUE_STEP = 0.004  # A full turn of the colors takes about 20 seconds.
+FIRST_HUE, LAST_HUE = 0.38, 0.76  # From green to violet, through cyan and blue.
+WAVE_STEP = 0.004  # A full turn of the colors takes about 20 seconds.
 
 
 class Animation(QObject):
     """Calls `advance` while its widget is visible, the theme is on and motion is allowed."""
 
-    def __init__(self, widget: QWidget, advance: object) -> None:
+    def __init__(self, widget: QWidget, advance: object, interval: int = FRAME_MS) -> None:
         super().__init__(widget)
         self._widget = widget
-        self._enabled = True
         self._timer = QTimer(self)
-        self._timer.setInterval(FRAME_MS)
+        self._timer.setInterval(interval)
         self._timer.timeout.connect(advance)
         widget.installEventFilter(self)
 
@@ -44,18 +45,10 @@ class Animation(QObject):
     def is_running(self) -> bool:
         return self._timer.isActive()
 
-    @property
-    def is_enabled(self) -> bool:
-        return self._enabled
-
-    def set_enabled(self, enabled: bool) -> None:
-        self._enabled = enabled
-        self.sync()
-
     def sync(self) -> None:
         window = self._widget.window()
         visible = self._widget.isVisible() and not window.isMinimized()
-        if self._enabled and is_matrix() and visible:
+        if motion().enabled and is_matrix() and visible:
             if not self._timer.isActive():
                 self._timer.start()
         else:
@@ -130,7 +123,7 @@ class Navigation(QListWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         super().paintEvent(event)
         area = self.rain_area()
-        if is_matrix() and self.animation.is_enabled and event.rect().intersects(area):
+        if is_matrix() and motion().enabled and event.rect().intersects(area):
             painter = QPainter(self.viewport())
             painter.setClipRect(area)
             self._draw_rain(painter, area)
@@ -171,12 +164,18 @@ class Navigation(QListWidget):
                 )
 
 
+def wave_hue(position: float) -> float:
+    """Go from the first hue to the last one and back, so the ends of the line always meet."""
+    there_and_back = 1 - abs(2 * (position % 1.0) - 1)
+    return FIRST_HUE + (LAST_HUE - FIRST_HUE) * there_and_back
+
+
 class RgbLine(QWidget):
     """Thin line whose colors move slowly from one end to the other."""
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
-        self._hue = 0.0
+        self._offset = 0.0
         self.setFixedHeight(3)
         self.animation = Animation(self, self._advance)
         self.sync_theme()
@@ -186,11 +185,12 @@ class RgbLine(QWidget):
 
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
         gradient = QLinearGradient(0, 0, self.width(), 0)
-        for step in range(7):
-            position = step / 6
-            gradient.setColorAt(position, QColor.fromHsvF((self._hue + position) % 1.0, 0.85, 1.0))
+        for step in range(9):
+            position = step / 8
+            hue = wave_hue(self._offset + position)
+            gradient.setColorAt(position, QColor.fromHsvF(hue, 0.7, 1.0))
         QPainter(self).fillRect(self.rect(), gradient)
 
     def _advance(self) -> None:
-        self._hue = (self._hue + HUE_STEP) % 1.0
+        self._offset = (self._offset + WAVE_STEP) % 1.0
         self.update()

@@ -9,6 +9,7 @@ from unittest.mock import create_autospec
 
 import pytest
 from PySide6.QtCore import QSize
+from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QFileDialog
 
 from money_console.application import (
@@ -36,8 +37,10 @@ from money_console.presentation.charts import (
     goals_chart,
     group_chart,
 )
+from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.report_export import to_csv, to_json, to_text
 from money_console.presentation.reports_page import CUSTOM_RANGE, ReportsPage, range_dates
+from money_console.presentation.review_page import ReviewPage
 from money_console.presentation.theme import colors
 from money_console.presentation.widgets import confirm
 
@@ -75,16 +78,16 @@ def data(context) -> dict[str, int]:
 
 
 def _open(window, settle, page_type):
-    page = next(page for page in window.pages if isinstance(page, page_type))
-    window.navigation.setCurrentRow(window.pages.index(page))
+    page = window.page(page_type)
+    window.open_section(page.title)
     settle()
     return page
 
 
 def test_dashboard_shows_the_current_situation(qtbot, window, data, settle) -> None:
-    page = window.dashboard_page
+    page = window.page(DashboardPage)
     assert window.navigation.currentRow() == 0
-    window.pages[0].reload()
+    page.reload()
     settle()
     # The figures count up to their value.
     tiles = (page.total_tile, page.income_tile, page.expense_tile, page.net_tile)
@@ -99,14 +102,14 @@ def test_dashboard_shows_the_current_situation(qtbot, window, data, settle) -> N
 
 
 def test_quick_actions(window, data, settle, open_form) -> None:
-    page = window.dashboard_page
+    page = window.page(DashboardPage)
     for button in (page.expense_button, page.income_button, page.transfer_button):
         button.click()
         open_form().reject()
         settle()
     page.review_button.click()
     settle()
-    assert window.pages[window.navigation.currentRow()] is window.review_page
+    assert window.stack.currentWidget() is window.page(ReviewPage)
 
 
 def test_reports_follow_the_filters(window, data, settle) -> None:
@@ -233,12 +236,8 @@ def test_charts_use_the_colors_of_the_theme(qtbot, context, data, months, size) 
         image = view.grab().toImage()
         if size.width() < 200:
             continue  # Too small for a chart: it only must not fail.
-        used = {
-            image.pixelColor(x, y).name()
-            for x in range(image.width())
-            for y in range(image.height())
-        }
-        assert expected <= used
+        pixels = image.convertToFormat(QImage.Format.Format_RGB32).constBits().cast("I")
+        assert expected <= {QColor(pixel).name() for pixel in set(pixels)}
         assert view.accessibleName() == chart.description
 
 

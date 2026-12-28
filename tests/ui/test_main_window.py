@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication
 
 from money_console.application import AccountInput, AppServices, MovementInput
 from money_console.config.settings import SettingsError, load_settings
@@ -17,6 +18,8 @@ from money_console.domain.enums import (
 )
 from money_console.infrastructure.rate_provider import FakeRateProvider
 from money_console.presentation import app, movements_page, pages, rates_page
+from money_console.presentation.movements_page import MovementsPage
+from money_console.presentation.theme import ThemeName
 
 pytestmark = pytest.mark.ui
 
@@ -28,7 +31,7 @@ def _account(context, name="Efectivo", currency=CurrencyUnit.CLP):
 
 
 def _page(window, title):
-    return next(page for page in window.pages if page.title == title)
+    return window.page(next(section for section in window.sections if section.title == title))
 
 
 def _expense(context):
@@ -45,11 +48,26 @@ def _expense(context):
     )
 
 
-def test_every_section_loads(window, settle) -> None:
-    for row in range(window.navigation.count()):
+def test_every_section_is_created_when_it_is_opened(window, settle) -> None:
+    for row, section in enumerate(window.sections):
+        assert window.stack.count() == row or row == 0
         window.navigation.setCurrentRow(row)
         settle()
-        assert window.stack.currentWidget() is window.pages[row]
+        assert window.stack.currentWidget() is window.page(section)
+    assert window.stack.count() == window.navigation.count()
+
+
+@pytest.mark.parametrize("theme", [ThemeName.LIGHT, ThemeName.MATRIX])
+def test_opening_a_section_never_resizes_the_window(window, settle, theme) -> None:
+    if QGuiApplication.platformName() != "windows":
+        pytest.skip("The sizes are for the fonts of Windows.")
+    window.set_theme(theme)
+    window.resize(1, 1)  # It stays as small as it can be.
+    size = window.size()
+    for section in window.sections:
+        window.open_section(section.title)
+        settle()
+    assert window.size() == size
 
 
 def test_credit_account_debt_is_stored_as_negative(window, context, open_form, settle) -> None:
@@ -121,14 +139,14 @@ def test_quick_expense(window, context, open_form, settle) -> None:
     form.tag_list.item(0).setCheckState(Qt.CheckState.Checked)
     form.submit()
     settle()
-    movement = window.movements_page.table.records[0]
+    movement = window.page(MovementsPage).table.records[0]
     assert (str(movement.amount), movement.description) == ("$1.500", "Café")
     assert movement.tags == (tag,)
 
 
 def test_register_without_accounts_explains_what_is_missing(window, settle, monkeypatch) -> None:
     messages: list[str] = []
-    monkeypatch.setattr(movements_page, "confirm", lambda *args: messages.append(args[2]) or True)
+    monkeypatch.setattr(pages, "confirm", lambda *args: messages.append(args[2]) or True)
     window.register(MovementKind.INCOME)
     settle()
     assert "cuenta" in messages[0]
@@ -146,7 +164,7 @@ def test_edit_adjustment_keeps_its_direction(window, context, open_form, settle)
             direction=MovementDirection.OUTFLOW,
         )
     )
-    page = window.movements_page
+    page = window.page(MovementsPage)
     page.reload()
     settle()
     page.table.selectRow(0)
@@ -162,7 +180,7 @@ def test_edit_adjustment_keeps_its_direction(window, context, open_form, settle)
 def test_delete_and_restore_movement(window, context, settle, monkeypatch) -> None:
     movement = _expense(context)
     monkeypatch.setattr(movements_page, "confirm", lambda *_: True)
-    page = window.movements_page
+    page = window.page(MovementsPage)
     page.reload()
     settle()
     page.table.selectRow(0)
@@ -182,8 +200,8 @@ def test_delete_and_restore_movement(window, context, settle, monkeypatch) -> No
 
 
 def test_filters(window, qtbot) -> None:
-    page = window.movements_page
-    window.navigation.setCurrentRow(window.pages.index(page))
+    page = window.page(MovementsPage)
+    window.open_section(page.title)
     page.min_edit.setText("10.50")
     qtbot.waitUntil(page.filter_error.isVisible)
     page.min_edit.setText("1.000")
@@ -208,7 +226,7 @@ def test_pages_of_movements(window, context, settle) -> None:
         context.services.movements.create(
             MovementInput(account.id, MovementKind.INCOME, Decimal(1), date(2026, 1, 2))
         )
-    page = window.movements_page
+    page = window.page(MovementsPage)
     page.reload()
     settle()
     assert page.total_label.text() == "1 a 100 de 101"

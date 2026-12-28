@@ -12,8 +12,11 @@ from money_console.config.settings import load_settings
 from money_console.domain.enums import AccountType, CurrencyUnit, KakeiboGroup, MovementKind
 from money_console.infrastructure.files import read_text_file
 from money_console.presentation import data_actions
+from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.data_actions import BusyDialog, ImportDialog, RestoreDialog
+from money_console.presentation.movements_page import MovementsPage
 from money_console.presentation.pages import CategoriesPage
+from money_console.presentation.review_page import ReviewPage
 
 
 @pytest.fixture
@@ -155,7 +158,7 @@ def test_restore_backup(
         stored[50] = moved
 
     uow.backups.on_replace = change_ids
-    old_page = window.movements_page
+    old_page = window.page(MovementsPage)
     window.navigation.setCurrentRow(1)
     settle()
 
@@ -182,16 +185,16 @@ def test_restore_backup(
     assert window.findChildren(BusyDialog) == [] or not any(
         dialog.isVisible() for dialog in window.findChildren(BusyDialog)
     )
-    assert window.movements_page is not old_page
-    assert window.stack.count() == len(window.pages)
-    assert window.stack.currentWidget() is window.dashboard_page
+    assert window.stack.count() == 1  # The others are created again when they are opened.
+    assert window.page(MovementsPage) is not old_page
+    assert window.stack.currentWidget() is window.page(DashboardPage)
     assert window.navigation.currentRow() == 0
     saved = load_settings(context.paths, env_files=(), environ={}).ui
     assert (saved.default_account_id, saved.default_category_id) == (50, None)
 
     # Quick actions work on the new pages.
-    window.dashboard_page.review_button.click()
-    assert window.stack.currentWidget() is window.review_page
+    window.page(DashboardPage).review_button.click()
+    assert window.stack.currentWidget() is window.page(ReviewPage)
 
 
 @pytest.fixture

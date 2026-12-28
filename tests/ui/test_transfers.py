@@ -7,7 +7,8 @@ import pytest
 
 from money_console.application import AccountInput
 from money_console.domain.enums import AccountType, CurrencyUnit, KakeiboGroup, MovementKind
-from money_console.presentation import movements_page
+from money_console.presentation import movements_page, pages
+from money_console.presentation.movements_page import MovementsPage
 
 pytestmark = pytest.mark.ui
 
@@ -43,7 +44,7 @@ def test_withdrawal_edit_delete_and_restore(
     settle()
     assert _balances(context) == {"Banco": "$79.500", "Billetera": "$120.000"}
 
-    page = window.movements_page
+    page = window.page(MovementsPage)
     row = next(i for i, m in enumerate(page.table.records) if m.kind is MovementKind.TRANSFER_IN)
     page.table.selectRow(row)
     assert "Desde Banco" in page.detail_label.text()
@@ -102,14 +103,14 @@ def test_cross_currency_form_shows_the_calculated_amount(
     settle()
     assert _balances(context)["Dólares"] == "USD 100.020,50"
 
-    window.movements_page.table.selectRow(0)
-    window.movements_page.edit_button.click()
+    window.page(MovementsPage).table.selectRow(0)
+    window.page(MovementsPage).edit_button.click()
     assert open_form().received_edit.text() == "20,5"
 
 
 def test_transfer_needs_two_accounts(window, context, settle, monkeypatch) -> None:
     messages: list[str] = []
-    monkeypatch.setattr(movements_page, "confirm", lambda *args: messages.append(args[2]))
+    monkeypatch.setattr(pages, "confirm", lambda *args: messages.append(args[2]))
     _account(context, "Banco", AccountType.CHECKING)
     window.register_transfer()
     settle()

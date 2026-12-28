@@ -23,7 +23,8 @@ pytestmark = pytest.mark.ui
 
 def test_at_most_one_button_stands_out_in_each_section(window) -> None:
     found = {}
-    for page in window.pages:
+    for section in window.sections:
+        page = window.page(section)
         buttons = page.findChildren(PrimaryButton)
         found[page.title] = [
             b.text() for b in buttons if not isinstance(b.parentWidget(), EmptyState)
@@ -77,7 +78,7 @@ def test_bars_show_the_percentage_with_the_color_of_the_text(qtbot, qapp) -> Non
 
 def test_only_the_latest_rates_are_listed(window, context, settle, monkeypatch) -> None:
     monkeypatch.setattr(rates_page, "MAX_SHOWN_RATES", 3)
-    page = next(page for page in window.pages if isinstance(page, RatesPage))
+    page = window.page(RatesPage)
     for number, is_cut in ((3, False), (4, True)):
         while len(context.services.rates.list_all()) < number:
             context.services.rates.register_manual(CurrencyUnit.USD, Decimal(9), date(2026, 1, 1))

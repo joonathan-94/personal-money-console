@@ -33,4 +33,4 @@ Sirve cualquier respaldo de la aplicación, también los de versiones anteriores
 - Cada usuario respalda solo sus finanzas.
 - No incluye los ajustes, los usuarios ni las contraseñas.
 - El archivo no está cifrado: guárdalo en un lugar seguro.
-- Los archivos `.json.gz` no se abren en las versiones 0.5.0 y anteriores. Para llevar tus datos a una de ellas usa **Crear respaldo**.
+- Un respaldo solo se abre en la versión que lo creó o en una más nueva.

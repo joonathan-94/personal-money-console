@@ -20,6 +20,7 @@ from money_console.application.dto import (
     CategoryTotalDTO,
     DashboardDTO,
     GoalDTO,
+    UpcomingDTO,
 )
 from money_console.bootstrap import AppContext
 from money_console.domain.enums import CurrencyUnit
@@ -29,6 +30,7 @@ from money_console.presentation.charts import ChartView, evolution_chart, group_
 from money_console.presentation.formatting import MONTH_NAMES, format_percent, missing_rates_notice
 from money_console.presentation.motion import motion
 from money_console.presentation.pages import Page
+from money_console.presentation.recurring_dialogs import ConfirmDateDialog, UpcomingStrip
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import Tone, ToneLabel
 from money_console.presentation.widgets import Card, Column, EmptyState, PrimaryButton, RecordTable
@@ -143,6 +145,14 @@ class DashboardPage(Page):
             tiles.addWidget(tile, 1)
         content_layout.addLayout(tiles)
 
+        self.upcoming_strip = UpcomingStrip(self)
+        self.upcoming_strip.hide()
+        self.upcoming_strip.chosen.connect(self._confirm_date)
+        self.upcoming_strip.all_button.clicked.connect(
+            lambda: self.section_requested.emit("Recurrentes")
+        )
+        content_layout.addWidget(self.upcoming_strip)
+
         self.notice_label = QLabel(self)
         self.notice_label.setWordWrap(True)
         self.notice_label.hide()
@@ -235,6 +245,10 @@ class DashboardPage(Page):
             lambda: services.dashboard.get(currency, alert_threshold=threshold), self._show_view
         )
 
+    def _confirm_date(self, entry: UpcomingDTO) -> None:
+        dialog = ConfirmDateDialog(self.services.recurring, self._runner, self, entry)
+        self.open_form(dialog, dialog.done_text)
+
     def _show_view(self, view: DashboardDTO) -> None:
         overview, insights = view.overview, view.insights
         self.welcome.setVisible(not overview.accounts)
@@ -266,6 +280,7 @@ class DashboardPage(Page):
         )
         self.notice_label.setText(missing_rates_notice(overview.missing_rates))
         self.notice_label.setVisible(bool(overview.missing_rates))
+        self.upcoming_strip.show_entries(view.upcoming)
         self.accounts_table.set_records(overview.accounts)
         self.budgets_table.set_records(view.budgets)
         self.goals_table.set_records(view.goals)

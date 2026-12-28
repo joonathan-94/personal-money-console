@@ -1,12 +1,18 @@
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from PySide6.QtCore import QSize
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication, QComboBox, QLabel
 
 from money_console.config.settings import load_settings
+from money_console.presentation.dashboard_page import DashboardPage
+from money_console.presentation.goals_page import GoalsPage
 from money_console.presentation.main_window import MainWindow
+from money_console.presentation.matrix_effects import wave_hue
+from money_console.presentation.month_shadows import MonthShadows, month_stage
 from money_console.presentation.settings_dialog import SettingsDialog
 from money_console.presentation.theme import (
     DARK_COLORS,
@@ -76,16 +82,52 @@ def test_console_texts_are_readable() -> None:
     assert _contrast(MATRIX_ROLES[ROLE.HighlightedText], MATRIX_ROLES[ROLE.Highlight]) >= 4.5
 
 
+def test_console_has_no_pink() -> None:
+    look, colors = LOOKS[ThemeName.MATRIX], MATRIX_COLORS
+    hues = [QColor(color).hue() for color in (look.accent_alt, colors.chart.expense)]
+    hues += [360 * wave_hue(step / 50) for step in range(50)]
+    assert all(120 <= hue <= 275 for hue in hues), "From green to violet."
+    assert wave_hue(0) == pytest.approx(wave_hue(1)), "The ends of the line meet."
+
+
+@pytest.mark.parametrize(
+    ("day", "stage"),
+    [
+        (date(2026, 12, 1), 0),
+        (date(2026, 12, 11), 0),
+        (date(2026, 12, 12), 1),
+        (date(2026, 12, 31), 2),
+        (date(2027, 2, 10), 0),
+        (date(2027, 2, 28), 2),
+    ],
+)
+def test_each_third_of_the_month_has_its_shadow(day, stage) -> None:
+    assert month_stage(day) == stage
+
+
+def test_shadows_belong_to_the_console_theme(window) -> None:
+    home, later = window.page(DashboardPage), GoalsPage
+    shadows = home.findChild(MonthShadows)
+    assert shadows.isHidden()
+    window.set_theme(ThemeName.MATRIX)
+    assert shadows.isVisible()
+    assert f"Día {date.today().day} de" in shadows.toolTip()
+    window.open_section(later.title)
+    assert window.page(later).findChild(MonthShadows).isVisible()
+    window.set_theme(ThemeName.DARK)
+    assert shadows.isHidden() and window.page(later).findChild(MonthShadows).isHidden()
+
+
 def test_theme_follows_the_system_until_it_is_changed(window, context) -> None:
     assert active_theme() is ThemeName.SYSTEM
     assert window.theme_button.text() == "Tema: Automático"
     assert window.rgb_line.isHidden()
-    assert window.pages[0].findChild(QLabel, "heading").text() == "Inicio"
+    assert window.stack.currentWidget().findChild(QLabel, "heading").text() == "Inicio"
 
     window.theme_actions[ThemeName.MATRIX].trigger()
     assert window.theme_button.text() == "Tema: Matrix RGB"
     assert window.rgb_line.isVisible()
-    assert window.pages[0].findChild(QLabel, "heading").text() == "> Inicio_"
+    assert window.stack.currentWidget().findChild(QLabel, "heading").text() == "> Inicio_"
     assert load_settings(context.paths, env_files=(), environ={}).ui.theme == "matrix"
 
 
@@ -142,7 +184,8 @@ def test_tones_follow_the_theme(qtbot) -> None:
 
 
 def test_animations_only_run_when_they_can_be_seen(window, context, qtbot, settle) -> None:
-    animations = [window.navigation.animation, window.rgb_line.animation]
+    shadows = window.stack.currentWidget().findChild(MonthShadows)
+    animations = [window.navigation.animation, window.rgb_line.animation, shadows.animation]
 
     def wait_running(expected: bool) -> None:
         qtbot.waitUntil(lambda: all(a.is_running is expected for a in animations), timeout=2000)

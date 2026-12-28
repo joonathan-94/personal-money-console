@@ -25,6 +25,6 @@ El botón al pie del menú cambia el aspecto:
 - **Automático**: claro u oscuro, según Windows.
 - **Claro**: papel cálido y verde.
 - **Oscuro**: azul noche, para descansar la vista.
-- **Matrix RGB**: consola con luces de neón.
+- **Matrix RGB**: consola con luces verdes, celestes y moradas. Tres sombras junto a **Ayuda** acompañan el mes: se ilumina la primera al comienzo, la segunda a la mitad y la tercera al cierre.
 
 `Ctrl+Shift+T` pasa al siguiente.

@@ -28,15 +28,17 @@ class IdleMonitor(QObject):
         self._timer = QTimer(self)
         self._timer.setInterval(CHECK_MS)
         self._timer.timeout.connect(self.check)
-        QApplication.instance().installEventFilter(self)
 
     def set_minutes(self, minutes: int) -> None:
         """Zero turns it off."""
         self._limit = minutes * 60
         self.restart()
+        app = QApplication.instance()
         if minutes:
+            app.installEventFilter(self)  # Again changes nothing: Qt keeps it once.
             self._timer.start()
         else:
+            app.removeEventFilter(self)  # It would go on receiving every event.
             self._timer.stop()
 
     def restart(self) -> None:
