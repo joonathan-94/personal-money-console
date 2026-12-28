@@ -184,7 +184,7 @@ python -m money_console
 
 - Carga seis meses de datos relativos a la fecha actual: cuentas, movimientos, transferencias, tasas inventadas, presupuestos, metas y revisiones.
 - Solo funciona en bases cuyo nombre termina en `_demo` o `_dev`, y se detiene si ya hay cuentas que no son de la demostración. Repetir el comando no duplica nada.
-- Con `--extra-movements 50000` agrega movimientos para probar el rendimiento; `python scripts/measure_performance.py --database-url URL` mide las operaciones principales y cuenta sus consultas sin modificar datos.
+- Con `--extra-movements 50000` agrega movimientos para probar el rendimiento; `python scripts/measure_performance.py --database-url URL` mide las pantallas y cuenta sus consultas sin modificar datos. Con `--files` mide el respaldo y los CSV.
 
 Al terminar, vuelve a poner tu base en `.env`.
 
@@ -194,7 +194,7 @@ Al terminar, vuelve a poner tu base en `.env`.
 
 **Archivo > Restaurar respaldo** valida el archivo, pide confirmación y **reemplaza todos los datos actuales**. Antes guarda una copia de seguridad en la subcarpeta `backups` de la carpeta de configuración (en Windows, `%LOCALAPPDATA%\money_console\backups`) y muestra su ruta. Si algo falla, no cambia nada. Esas copias no se borran solas.
 
-**Respaldos automáticos:** al abrir la aplicación se crea uno al día, solo si hubo cambios, y se conservan los últimos 10. En **Archivo > Ajustes > Respaldos** puedes elegir la frecuencia, la cantidad y la carpeta; una en otro disco también te protege si falla el principal. Los más recientes aparecen en **Archivo > Restaurar respaldo**.
+**Respaldos automáticos:** al abrir la aplicación se crea uno al día, solo si hubo cambios, y se conservan los últimos 10. Se guardan comprimidos (`.json.gz`) y se restauran igual que los demás. En **Archivo > Ajustes > Respaldos** puedes elegir la frecuencia, la cantidad y la carpeta; una en otro disco también te protege si falla el principal. Los más recientes aparecen en **Archivo > Restaurar respaldo**.
 
 Los archivos no están cifrados: guárdalos en un lugar seguro. Como alternativa avanzada, PostgreSQL permite copiar la base completa:
 

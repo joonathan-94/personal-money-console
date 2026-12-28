@@ -198,6 +198,8 @@ personal-money-console/
 - Las transiciones son breves (hasta 0,6 s) y se omiten si las animaciones están apagadas. Los colores de cada tema salen de un solo lugar (`presentation/theme.py`).
 - El manual de ayuda es un archivo Markdown por tema en `presentation/manual/`, y `presentation/help.py` define el índice. Cada sección y cada formulario indican su tema en `help_topic`. Las pruebas exigen que todos lo tengan, que los enlaces funcionen, que los atajos estén al día y que los textos en negrita existan en la interfaz.
 - Solo el tema Matrix RGB usa un temporizador de animación permanente (unos 12 cuadros por segundo), que se detiene con la ventana oculta o minimizada.
+- `presentation/startup.py` muestra la ventana de carga antes de importar el resto del programa, que se carga en otro hilo.
+- `TaskRunner` ejecuta hasta cuatro tareas a la vez y las demás esperan su turno. Si se pide recargar una sección cuya carga anterior aún no empieza, esa carga se descarta. Las tareas de fondo (`quiet=True`), como el respaldo automático, no activan el indicador de actividad.
 
 ### 8.3 Sesiones por hilo
 - Cada worker crea su propia `Session` a partir del `sessionmaker` global; la sesión se abre y cierra dentro del worker.
@@ -315,10 +317,12 @@ El esquema se crea y actualiza con Alembic.
   2. Confirmación explícita del usuario.
   3. Exportación de seguridad automática del estado actual antes de restaurar (archivo timestamped en la carpeta `backups` de la configuración local).
   4. Aplicación en una única transacción; ante error, rollback completo.
+- **Lectura por partes:** el respaldo y los CSV se escriben a medida que se leen, sin cargar todo en memoria. El respaldo lee una instantánea (`REPEATABLE READ`), por lo que es coherente y no bloquea a quien sigue registrando. Restaurar sí bloquea las tablas.
+- **Compresión:** las copias automáticas y las de seguridad usan gzip (`.json.gz`). Las que crea el usuario siguen siendo `.json`. Ambas se restauran igual, porque se reconocen por su contenido.
 - **Respaldos automáticos (0.3.0):**
   - Se revisan al abrir la aplicación y cada hora mientras está abierta. Se crea uno cuando la última copia supera el plazo elegido (un día o una semana) y los datos cambiaron desde entonces.
   - Usan el mismo formato y un worker. Se guardan en `backups\auto\<base de datos>\` o en la carpeta elegida, siempre separados por base.
-  - Solo después de guardar la copia nueva se borran las sobrantes, y únicamente archivos con el nombre `auto_AAAA-MM-DD_HHMMSS.json`.
+  - Solo después de guardar la copia nueva se borran las sobrantes, y únicamente archivos con el nombre `auto_AAAA-MM-DD_HHMMSS.json.gz` (o `.json`, el de versiones anteriores).
   - Un fallo no interrumpe: la barra de estado muestra «Sin respaldo automático» con el motivo, y se reintenta en la siguiente revisión.
 - La restauración reemplaza el contenido de datos de la aplicación según diseño validado; no mezcla silenciosamente datos incompatibles.
 - **`pg_dump`/`pg_restore`:** se documenta como opción manual avanzada para el usuario; no se automatiza en MVP.
@@ -336,6 +340,7 @@ El esquema se crea y actualiza con Alembic.
 - Privacidad en logs: por defecto no registrar montos, descripciones ni datos sensibles; solo identificadores, conteos, duración y códigos de error. Detalle financiero solo en `DEBUG` explícito local.
 
 ### 14.2 Errores y excepciones
+- Cada consulta se detiene a los 60 s y cada espera por un bloqueo, a los 10 s (`infrastructure/database.py`). La unidad de trabajo los convierte, junto con los bloqueos mutuos y el disco lleno, en `OperationStoppedError` con un mensaje claro. Respaldar y restaurar no tienen límite de tiempo.
 - Jerarquía de errores de dominio/aplicación (p. ej. `DomainError`, `ValidationError`, `NotFoundError`, `ConflictError`, `ImportValidationError`, `RateProviderError`, `DatabaseUnavailableError`).
 - `presentation` traduce errores a diálogos claros con causa y acción sugerida.
 - Se instala un manejador global de excepciones no controladas (`sys.excepthook` y manejo en hilo principal Qt) que registra el error y muestra mensaje sin cerrar abruptamente cuando sea posible.

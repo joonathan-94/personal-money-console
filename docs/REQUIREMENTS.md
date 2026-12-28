@@ -174,6 +174,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-MAN-01 (MVP)**: Guía o acción para respaldar la base PostgreSQL local y restaurar desde respaldo validado.
 - **RF-MAN-02 (MVP)**: Diagnóstico básico de estado de base de datos, migraciones y versión.
 - **RF-MAN-03 (0.3.0)**: Crear respaldos automáticos al abrir la aplicación, cada día o cada semana y solo si hubo cambios. La cantidad de copias que se conservan y la carpeta son configurables, y se pueden desactivar.
+- **RF-MAN-04 (0.6.0)**: Las copias automáticas y las de seguridad se guardan comprimidas. Los respaldos sin comprimir de versiones anteriores deben seguir pudiendo restaurarse.
 
 ### 5.13 Ayuda
 - **RF-AYU-01 (0.5.0)**: Un botón de ayuda y la tecla `F1` deben abrir un manual de usuario dentro de la aplicación, en español, sin conexión, con índice y búsqueda.
@@ -209,6 +210,8 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RNF-REN-01 (MVP)**: La interfaz debe permanecer fluida al consultar y filtrar volúmenes crecientes de movimientos; las operaciones costosas no deben bloquear el hilo de UI.
 - **RNF-REN-02 (MVP)**: Las consultas principales del dashboard y listados deben apoyarse en índices y consultas eficientes.
 - **RNF-REN-03 (MVP)**: El sistema debe ser escalable a decenas de miles de movimientos sin degradación inaceptable en uso personal.
+- **RNF-REN-04 (0.6.0)**: Ninguna consulta puede quedar esperando sin fin: las que superan el límite de tiempo se detienen con un mensaje claro y sin cambiar datos.
+- **RNF-REN-05 (0.6.0)**: Respaldar y exportar no debe cargar todos los datos en memoria ni impedir que el usuario siga registrando.
 
 ### 6.4 Usabilidad y experiencia
 - **RNF-UX-01 (MVP)**: Interfaz en español, clara y orientada a registro rápido.
@@ -219,6 +222,9 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RNF-UX-06 (0.5.0)**: Las secciones sin datos explican para qué sirven y ofrecen la acción para empezar.
 - **RNF-UX-07 (0.5.0)**: El menú agrupa las secciones, los filtros menos usados se abren a pedido indicando cuántos están activos, y los grupos Kakeibo se explican donde se eligen.
 - **RNF-UX-08 (0.5.0)**: Los textos evitan la jerga técnica y contable.
+- **RNF-UX-09 (0.6.0)**: Al abrir, una ventana muestra qué se está cargando. Las tareas que tardan más de un cuarto de segundo muestran un indicador de actividad.
+- **RNF-UX-10 (0.6.0)**: Las fechas anteriores a 1970 o más de un año en el futuro y los textos de más de 500 caracteres se rechazan al registrar, con la causa.
+- **RNF-UX-11 (0.6.0)**: Los formularios se abren listos para escribir en su primer campo.
 
 ### 6.5 Mantenibilidad y calidad
 - **RNF-CAL-01 (MVP)**: Arquitectura modular por capas con límites claros.
