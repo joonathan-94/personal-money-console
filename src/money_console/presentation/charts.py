@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from math import ceil, floor, log10
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
@@ -19,6 +19,7 @@ from money_console.presentation.formatting import (
     format_percent,
     format_period,
 )
+from money_console.presentation.motion import motion
 from money_console.presentation.theme import ChartColors, colors
 
 MAX_BAR_PX = 24
@@ -28,6 +29,7 @@ MAX_COLUMN_MONTHS = 18
 MAX_GOALS = 8
 MAX_INTERVALS = 5
 MARGIN = 8
+GROW_MS = 600
 LINE_WIDTH = 2
 
 Draw = Callable[[QPainter, ChartColors, QRectF], None]
@@ -261,6 +263,13 @@ class ChartView(QWidget):
         super().__init__(parent)
         self._empty_text = empty_text
         self._chart: Chart | None = None
+        self._grown = 1.0  # Part of the chart already uncovered.
+        self._growth = QVariantAnimation(self)
+        self._growth.setStartValue(0.0)
+        self._growth.setEndValue(1.0)
+        self._growth.setDuration(GROW_MS)
+        self._growth.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._growth.valueChanged.connect(self._grow)
         self.setMinimumSize(200, 140)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.set_chart(None)
@@ -270,9 +279,18 @@ class ChartView(QWidget):
         return self._chart
 
     def set_chart(self, chart: Chart | None) -> None:
+        previous = self._chart.description if self._chart else None
         self._chart = chart
+        # Grow only with different data: reloading the same page must not flicker.
+        if chart and chart.description != previous and motion().enabled and self.isVisible():
+            self._grown = 0.0
+            self._growth.start()
         self.setAccessibleName(chart.description if chart else self._empty_text)
         self.setToolTip(chart.description if chart else "")
+        self.update()
+
+    def _grow(self, value: float) -> None:
+        self._grown = value
         self.update()
 
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
@@ -280,6 +298,10 @@ class ChartView(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         area = QRectF(self.rect()).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
         if self._chart is not None:
+            # Bars rise from the axis: uncover the drawing from the bottom up.
+            top = area.bottom() - area.height() * self._grown
+            if self._grown < 1.0:
+                painter.setClipRect(QRectF(0, top, self.width(), self.height() - top))
             self._chart.draw(painter, colors().chart, area)
         else:
             painter.drawText(

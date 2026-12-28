@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ctypes
+import math
 import sys
+from collections.abc import Callable
 
 from PySide6.QtCore import (
     QAbstractAnimation,
@@ -17,12 +19,13 @@ from PySide6.QtCore import (
     Qt,
     QVariantAnimation,
 )
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPalette, QPixmap
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget, QToolButton, QWidget
 
 POPUP_MS = 150
 PAGE_MS = 220
 RIPPLE_MS = 420
+REVEAL_MS = 550
 SLIDE = 8
 _POPUP_ANIMATION = "popup_transition"
 _SPI_GETCLIENTAREAANIMATION = 0x1042
@@ -76,6 +79,36 @@ class PageFade(_Overlay):
         painter.drawPixmap(0, 0, self._picture)
 
 
+class ThemeReveal(_Overlay):
+    """The picture of the previous theme, opened by a circle that shows the new one."""
+
+    def __init__(self, window: QWidget, picture: QPixmap, center: QPoint) -> None:
+        self._picture = picture
+        self._center = center
+        super().__init__(window, REVEAL_MS)
+
+    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
+        corners = (self.rect().topLeft(), self.rect().topRight(), self.rect().bottomRight())
+        reach = max(
+            math.dist(self._center.toTuple(), corner.toTuple())
+            for corner in (*corners, self.rect().bottomLeft())
+        )
+        radius = reach * self.progress
+        outside = QPainterPath()
+        outside.addRect(self.rect())
+        circle = QPainterPath()
+        circle.addEllipse(QPointF(self._center), radius, radius)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setClipPath(outside.subtracted(circle))
+        painter.drawPixmap(0, 0, self._picture)
+        painter.setClipping(False)
+        ring = QColor(self.palette().color(QPalette.ColorRole.Accent))
+        ring.setAlphaF(1.0 - self.progress)
+        painter.setPen(QPen(ring, 3))
+        painter.drawEllipse(QPointF(self._center), radius, radius)
+
+
 class Ripple(_Overlay):
     """Circle of the accent color that grows from where a button was pressed."""
 
@@ -111,6 +144,17 @@ class Motion(QObject):
 
     def set_enabled(self, enabled: bool) -> None:
         self.enabled = enabled and self._allowed
+
+    def reveal(self, window: QWidget, center: QPoint, change: Callable[[], None]) -> None:
+        """Apply `change` to the look, uncovering it from `center`."""
+        if not self.enabled or not window.isVisible():
+            change()
+            return
+        for previous in window.findChildren(ThemeReveal):
+            previous.hide()
+        picture = window.grab()
+        change()
+        ThemeReveal(window, picture, center)
 
     def show_page(self, stack: QStackedWidget, index: int) -> None:
         old = stack.currentWidget()

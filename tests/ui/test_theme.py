@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtWidgets import QApplication, QComboBox, QLabel
 
 from money_console.config.settings import load_settings
 from money_console.presentation.main_window import MainWindow
@@ -11,6 +11,7 @@ from money_console.presentation.settings_dialog import SettingsDialog
 from money_console.presentation.theme import (
     DARK_COLORS,
     LIGHT_COLORS,
+    LOOKS,
     MATRIX_COLORS,
     MATRIX_FONTS,
     MATRIX_ROLES,
@@ -41,19 +42,29 @@ def _contrast(first: str, second: str) -> float:
     return (high + 0.05) / (low + 0.05)
 
 
+def _surfaces(name: ThemeName) -> list[str]:
+    look = LOOKS[name]
+    return [look.window, look.surface, look.field, look.alternate]
+
+
 @pytest.mark.parametrize(
-    ("colors", "surfaces"),
+    ("colors", "name"),
     [
-        # Windows 11: page, table and alternate row.
-        (LIGHT_COLORS, ["#f3f3f3", "#ffffff", "#f5f5f5"]),
-        (DARK_COLORS, ["#1e1e1e", "#2d2d2d", "#383838"]),
-        (MATRIX_COLORS, MATRIX_SURFACES),
+        (LIGHT_COLORS, ThemeName.LIGHT),
+        (DARK_COLORS, ThemeName.DARK),
+        (MATRIX_COLORS, ThemeName.MATRIX),
     ],
 )
-def test_texts_are_readable_on_every_surface(colors, surfaces) -> None:
-    for text in (*colors.tones.values(), colors.chart.ink, colors.chart.muted):
-        for surface in surfaces:
+def test_texts_are_readable_on_every_surface(colors, name) -> None:
+    look = LOOKS[name]
+    for text in (*colors.tones.values(), colors.chart.ink, colors.chart.muted, look.heading):
+        for surface in _surfaces(name):
             assert _contrast(text, surface) >= 4.5, (text, surface)
+    for surface in _surfaces(name):
+        assert _contrast(look.text, surface) >= 4.5, surface
+    assert _contrast(look.selected_text, look.selected) >= 4.5
+    for surface in (look.window, look.field):
+        assert _contrast(look.placeholder, surface) >= 4.5, surface
 
 
 def test_console_texts_are_readable() -> None:
@@ -76,27 +87,32 @@ def test_theme_follows_the_system_until_it_is_changed(window, context) -> None:
     assert load_settings(context.paths, env_files=(), environ={}).ui.theme == "matrix"
 
 
-def test_native_look_comes_back_after_the_console_theme(window) -> None:
+def test_no_color_of_another_theme_is_left_after_changing(window, qtbot) -> None:
     app = QApplication.instance()
-    window.set_theme(ThemeName.LIGHT)
-    heading = window.pages[0].findChild(QLabel, "heading")
-
-    def look() -> tuple[object, ...]:
-        return (
-            app.style().name(),
-            app.styleSheet(),
-            app.palette().color(ROLE.Window).name(),
-            app.palette().color(ROLE.Text).name(),
-            heading.font().toString(),
-            heading.text(),
-        )
-
-    before = look()
     window.set_theme(ThemeName.MATRIX)
-    assert app.palette().color(ROLE.Window).name() == MATRIX_ROLES[ROLE.Window]
-    assert {heading.font().family(), window.theme_button.font().family()} <= set(MATRIX_FONTS)
+    assert window.theme_button.font().family() in MATRIX_FONTS
     window.set_theme(ThemeName.LIGHT)
-    assert look() == before
+    assert window.theme_button.font().family() not in MATRIX_FONTS
+    window.navigation.setCurrentRow(1)
+    for combo in window.findChildren(QComboBox):
+        combo.view()  # The lists exist before the other themes paint them.
+    names = (ThemeName.MATRIX, ThemeName.DARK, ThemeName.LIGHT, ThemeName.MATRIX, ThemeName.LIGHT)
+    for name in names:
+        window.set_theme(name)
+        qtbot.wait(20)
+        own = LOOKS[name]
+        foreign = {
+            color
+            for other, look in LOOKS.items()
+            if other is not name
+            for color in (look.text, look.window, look.field)
+        } - {own.text, own.window, own.field}
+        for widget in app.allWidgets():
+            if isinstance(widget, ToneLabel):
+                continue
+            for role in (ROLE.Text, ROLE.Window, ROLE.Base):
+                color = widget.palette().color(role).name()
+                assert color not in foreign, (name, type(widget).__name__, role, color)
 
 
 def test_shortcut_goes_through_every_theme(window) -> None:
@@ -118,10 +134,7 @@ def test_tones_follow_the_theme(qtbot) -> None:
         color = label.palette().color(ROLE.WindowText)
         assert color == tone_color(Tone.NEGATIVE)
         seen.add(color.name())
-        if name is ThemeName.DARK:
-            has_dark = app.styleHints().colorScheme() is Qt.ColorScheme.Dark
-    # Without a desktop, as in the CI, Qt has no dark scheme and stays light.
-    assert len(seen) == (3 if has_dark else 2)
+    assert len(seen) == 3  # The dark theme is our own, so it works without a desktop too.
     label.set_tone(None)
     assert label.palette().color(ROLE.WindowText) == app.palette().color(ROLE.WindowText)
 

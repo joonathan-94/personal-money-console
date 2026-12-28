@@ -71,6 +71,8 @@ class RecordTableModel[T](QAbstractTableModel):
         record, column = self.records[index.row()], self._columns[index.column()]
         if role == Qt.ItemDataRole.DisplayRole:
             return column.text(record)
+        if role == Qt.ItemDataRole.ToolTipRole and not column.numeric:
+            return column.text(record)  # A narrow column cuts it off.
         if role == Qt.ItemDataRole.TextAlignmentRole and column.numeric:
             return Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         if role == Qt.ItemDataRole.ForegroundRole:

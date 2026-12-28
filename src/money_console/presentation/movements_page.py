@@ -5,7 +5,7 @@ from datetime import date
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
-    QGridLayout,
+    QComboBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -127,7 +127,6 @@ class MovementsPage(Page):
         self.delete_button.clicked.connect(self._toggle_deleted)
 
     def _build_filters(self) -> None:
-        grid = QGridLayout()
         self.text_edit = QLineEdit(self)
         self.text_edit.setPlaceholderText("Buscar en la descripción")
         self.text_edit.setClearButtonEnabled(True)
@@ -135,44 +134,51 @@ class MovementsPage(Page):
         self.kind_filter = ChoiceBox({None: "Todos los tipos"} | MOVEMENT_KIND_LABELS, self)
         self.category_filter = ChoiceBox({None: "Todas las categorías"}, self)
         self.group_filter = ChoiceBox({None: "Todos los grupos"} | KAKEIBO_GROUP_LABELS, self)
+        # Long names must not widen the window.
+        for box in (
+            self.account_filter,
+            self.kind_filter,
+            self.category_filter,
+            self.group_filter,
+        ):
+            box.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            )
+            box.setMinimumContentsLength(9)
         self.from_check = QCheckBox("Desde", self)
         self.from_edit = DateEdit(date.today().replace(day=1), self)
         self.to_check = QCheckBox("Hasta", self)
         self.to_edit = DateEdit(parent=self)
         self.min_edit = AmountEdit(self, placeholder="Monto mínimo")
         self.max_edit = AmountEdit(self, placeholder="Monto máximo")
-        self.deleted_check = QCheckBox("Incluir eliminados", self)
-        self.clear_button = QPushButton("Limpiar filtros", self)
+        self.deleted_check = QCheckBox("Ver eliminados", self)
+        self.clear_button = QPushButton("Limpiar", self)
 
-        first_row = (
+        # Two independent rows, so that a wide control in one does not widen the other.
+        choices = QHBoxLayout()
+        for widget in (
             self.text_edit,
             self.account_filter,
             self.kind_filter,
             self.category_filter,
             self.group_filter,
-        )
-        for column, widget in enumerate(first_row):
-            grid.addWidget(widget, 0, column)
-        for column, (check, edit) in enumerate(
-            ((self.from_check, self.from_edit), (self.to_check, self.to_edit))
         ):
-            cell = QHBoxLayout()
-            cell.addWidget(check)
-            cell.addWidget(edit, 1)
-            grid.addLayout(cell, 1, column)
+            choices.addWidget(widget, 1)
+        ranges = QHBoxLayout()
+        for check, edit in ((self.from_check, self.from_edit), (self.to_check, self.to_edit)):
+            ranges.addWidget(check)
+            ranges.addWidget(edit)
             edit.setEnabled(False)
             check.toggled.connect(edit.setEnabled)
             check.toggled.connect(self._apply_filters)
             edit.dateChanged.connect(self._apply_filters)
-        grid.addWidget(self.min_edit, 1, 2)
-        grid.addWidget(self.max_edit, 1, 3)
-        last_cell = QHBoxLayout()
-        last_cell.addWidget(self.deleted_check)
-        last_cell.addWidget(self.clear_button)
-        grid.addLayout(last_cell, 1, 4)
-        for column in range(5):
-            grid.setColumnStretch(column, 1)
-        self.page_layout.addLayout(grid)
+        for amount in (self.min_edit, self.max_edit):
+            amount.setMinimumWidth(100)
+            ranges.addWidget(amount, 1)
+        ranges.addWidget(self.deleted_check)
+        ranges.addWidget(self.clear_button)
+        self.page_layout.addLayout(choices)
+        self.page_layout.addLayout(ranges)
 
         self.filter_error = ToneLabel(Tone.NEGATIVE, parent=self)
         self.filter_error.hide()
@@ -184,7 +190,12 @@ class MovementsPage(Page):
         self._typing_timer.timeout.connect(self._apply_filters)
         for edit in (self.text_edit, self.min_edit, self.max_edit):
             edit.textChanged.connect(lambda _text: self._typing_timer.start())
-        for box in first_row[1:]:
+        for box in (
+            self.account_filter,
+            self.kind_filter,
+            self.category_filter,
+            self.group_filter,
+        ):
             box.currentIndexChanged.connect(self._apply_filters)
         self.deleted_check.toggled.connect(self._apply_filters)
         self.clear_button.clicked.connect(self.clear_filters)
@@ -404,7 +415,7 @@ class MovementsPage(Page):
             accept, action = "Eliminar", service.delete
             question = (
                 f"¿Eliminar {what}? Dejará de afectar los saldos y las metas vinculadas.\n\n"
-                "Podrás recuperarlo con «Incluir eliminados»."
+                "Podrás recuperarlo con «Ver eliminados»."
             )
             message = f"{noun} eliminad{ending}"
         if confirm(self, accept, f"{self._describe(movement)}\n\n{question}", accept):
