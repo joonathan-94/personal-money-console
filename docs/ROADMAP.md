@@ -367,6 +367,8 @@ Demostrables en GitHub, sin esperar al final:
 | 0.6.0 | Optimización general (9.2), movimientos recurrentes, plan del mes, tarjetas con corte y pago, sugerencias | En curso |
 | 1.0.0 | Ajustes finales y revisión completa | Pendiente |
 
+De la 0.6.0 ya están la optimización general y los recurrentes con próximos pagos.
+
 Cada versión es utilizable por sí sola, por lo que el orden puede cambiar al terminar cualquiera.
 
 ### 9.2 Prueba con 500.000 movimientos

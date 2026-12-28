@@ -197,7 +197,8 @@ personal-money-console/
 - Los gráficos se dibujan con `QPainter` en el hilo de UI (ADR-0007): reciben datos ya calculados por un worker.
 - Las transiciones son breves (hasta 0,6 s) y se omiten si las animaciones están apagadas. Los colores de cada tema salen de un solo lugar (`presentation/theme.py`).
 - El manual de ayuda es un archivo Markdown por tema en `presentation/manual/`, y `presentation/help.py` define el índice. Cada sección y cada formulario indican su tema en `help_topic`. Las pruebas exigen que todos lo tengan, que los enlaces funcionen, que los atajos estén al día y que los textos en negrita existan en la interfaz.
-- Solo el tema Matrix RGB usa un temporizador de animación permanente (unos 12 cuadros por segundo), que se detiene con la ventana oculta o minimizada.
+- Solo el tema Matrix RGB usa temporizadores de animación permanentes (hasta 12 cuadros por segundo), que se detienen con la ventana oculta o minimizada y al apagar las animaciones.
+- `MainWindow` crea cada sección la primera vez que se abre (`page()`), no al iniciar. Reserva desde el principio el tamaño mínimo de la mayor, para que la ventana no cambie de tamaño al visitarlas. Una prueba lo comprueba.
 - `presentation/startup.py` muestra la ventana de carga antes de importar el resto del programa, que se carga en otro hilo.
 - `TaskRunner` ejecuta hasta cuatro tareas a la vez y las demás esperan su turno. Si se pide recargar una sección cuya carga anterior aún no empieza, esa carga se descarta. Las tareas de fondo (`quiet=True`), como el respaldo automático, no activan el indicador de actividad.
 
@@ -313,7 +314,7 @@ El esquema se crea y actualiza con Alembic.
 - **Respaldo principal en MVP:** exportación/restauración completa en JSON desde la aplicación.
 - El JSON incluye `schema_version`, `app_version`, `exported_at` y entidades con sus `uuid` públicos para idempotencia y referencias estables.
 - **Restauración:**
-  1. Validación previa de estructura, versión y referencias; si `schema_version` no es compatible, se bloquea con mensaje claro (migración automática de respaldos queda Post-MVP).
+  1. Validación previa de estructura, versión y referencias; un formato anterior se convierte paso a paso (`_UPGRADES`, un paso por versión) y uno más nuevo se bloquea con mensaje claro.
   2. Confirmación explícita del usuario.
   3. Exportación de seguridad automática del estado actual antes de restaurar (archivo timestamped en la carpeta `backups` de la configuración local).
   4. Aplicación en una única transacción; ante error, rollback completo.
@@ -353,7 +354,7 @@ El esquema se crea y actualiza con Alembic.
 ### 15.1 Estrategia de pruebas
 - **Unitarias de dominio:** Python puro, sin BD ni Qt; cubren `Money`, redondeo, saldos firmados, transferencias, presupuestos, metas, tasas y revisión Kakeibo.
 - **Unitarias de aplicación:** con repositorios falsos en memoria; validan casos de uso y orquestación.
-- **Integración:** PostgreSQL real en `money_console_test`; esquema creado con `alembic upgrade head` una vez por sesión de pruebas; cada test en transacción con rollback. Verificación obligatoria de que la base termine en `_test`.
+- **Integración:** PostgreSQL real en `money_console_test`; esquema creado con `alembic upgrade head` una vez por sesión de pruebas; las tablas se vacían antes y después de cada prueba, con `DELETE` porque con pocas filas tarda mucho menos que `TRUNCATE`. Verificación obligatoria de que la base termine en `_test`.
 - **UI:** pruebas mínimas con `pytest-qt` si aportan valor; no se busca cobertura exhaustiva de widgets en MVP.
 - **Import/export/backup:** pruebas con archivos temporales y validación de idempotencia/rollback.
 

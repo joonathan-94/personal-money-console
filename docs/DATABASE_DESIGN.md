@@ -146,6 +146,8 @@ MONEY_CONSOLE_DATABASE_URL=postgresql+psycopg://money_console:changeme@localhost
 | `savings_goals` | Metas de ahorro reales o virtuales. |
 | `goal_allocations` | Aportes/retiros trazables hacia metas. |
 | `kakeibo_reviews` | Revisiones periódicas Kakeibo. |
+| `recurring_items` | Ingresos, gastos y transferencias que se repiten (0.6.0). |
+| `recurring_dates` | Fechas de un recurrente ya confirmadas u omitidas (0.6.0). |
 | `audit_events` | Eventos simples de auditoría. |
 
 ---
@@ -416,6 +418,47 @@ Estas restricciones garantizan a lo más una pierna de salida, una de entrada y 
 
 ---
 
+### 6.13 `recurring_items` (migración `0003`)
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `id` | BIGINT identity | No | PK |
+| `uuid` | UUID | No | Default `gen_random_uuid()`, UNIQUE |
+| `name` | VARCHAR(120) | No | CHECK no vacío |
+| `kind` | VARCHAR(8) | No | `INCOME`, `EXPENSE` o `TRANSFER` |
+| `account_id` | BIGINT | No | FK → `accounts.id`; origen si es transferencia |
+| `to_account_id` | BIGINT | Sí | FK → `accounts.id`; solo y siempre en transferencias, distinta de `account_id` |
+| `category_id` | BIGINT | Sí | FK → `categories.id`; solo y siempre en gastos |
+| `amount` | NUMERIC(18,4) | No | CHECK `> 0` y precisión según `currency` |
+| `currency` | VARCHAR(3) | No | La de `account_id` |
+| `frequency` | VARCHAR(8) | No | `WEEKLY`, `MONTHLY` o `YEARLY` |
+| `starts_on` | DATE | No | Fija el día de la semana o del mes |
+| `ends_on` | DATE | Sí | CHECK `>= starts_on` |
+| `resumed_on` | DATE | Sí | Al reanudar: las fechas anteriores no se proponen |
+| `is_active` | BOOLEAN | No | Default `true`; falso en pausa |
+| `created_at`, `updated_at` | TIMESTAMPTZ | No | Default `now()` |
+
+Las fechas futuras se calculan; nunca se guardan por adelantado.
+
+### 6.14 `recurring_dates` (migración `0003`)
+
+| Columna | Tipo | Nulo | Regla |
+|---|---|---|---|
+| `id` | BIGINT identity | No | PK |
+| `uuid` | UUID | No | Default `gen_random_uuid()`, UNIQUE |
+| `item_id` | BIGINT | No | FK → `recurring_items.id`, `ON DELETE CASCADE` |
+| `due_on` | DATE | No | Fecha propuesta |
+| `status` | VARCHAR(9) | No | `CONFIRMED` o `SKIPPED` |
+| `movement_id` | BIGINT | Sí | FK → `movements.id` |
+| `transfer_id` | BIGINT | Sí | FK → `transfers.id` |
+| `created_at` | TIMESTAMPTZ | No | Default `now()` |
+
+**Restricciones**
+- `uq_recurring_dates_item_id`: `(item_id, due_on)` único; impide registrar dos veces la misma fecha y sirve como índice de acceso.
+- `ck_recurring_dates_record`: una fecha confirmada apunta a un movimiento o a una transferencia; una omitida, a ninguno.
+
+---
+
 ### Usuarios (desde la versión 0.4.0)
 
 Las tablas anteriores existen una vez por usuario, cada vez en su propio esquema (`public` para el primer administrador, `user_N` para los demás). El esquema `app_system` tiene sus migraciones en `alembic/system`:
@@ -447,6 +490,7 @@ Se aplica defensa en profundidad: la base impone `PK`, `FK`, `UNIQUE`, `CHECK` y
 | Presupuesto exclusivo grupo/categoría | `CHECK` + índices únicos parciales |
 | Revisión Kakeibo única por período | `UNIQUE` en BD |
 | Tasas inmutables y no recálculo histórico | Dominio/aplicación + diseño sin `updated_at` |
+| Una fecha recurrente se registra una sola vez, junto con su movimiento | `UNIQUE` en BD + transacción de aplicación |
 | Soft delete coherente en transferencia + piernas + comisión + asignaciones | Transacción de aplicación |
 
 ---
@@ -577,6 +621,7 @@ No se usa como restricción automática, sino como chequeo de integridad en prue
 ## 10. Migraciones con Alembic
 
 - Migración inicial `0001_initial_schema.py` crea todas las tablas, restricciones e índices del MVP.
+- `0002_closed_budget_amount.py` conserva el gasto real de los presupuestos cerrados; `0003_recurring_items.py` agrega los recurrentes sin tocar las tablas existentes.
 - No se insertan datos semilla en migraciones.
 - `alembic/env.py` obtiene la URL desde `MONEY_CONSOLE_DATABASE_URL`/configuración; no crea bases.
 - Al arrancar, la aplicación compara la revisión actual contra `head` y ofrece aplicar migraciones pendientes mediante confirmación explícita.
@@ -643,6 +688,7 @@ Datos ficticios, claramente marcados como demostración en descripciones/notas:
 - **Metas**: una meta asociada a cuenta de ahorro, una meta virtual (p. ej. viaje) y una meta asociada a alcancía.
 - **Asignaciones**: aportes y retiros trazables; algunas vinculadas a movimientos/transferencias y otras virtuales.
 - **Revisiones Kakeibo**: dos períodos con textos de ejemplo.
+- **Recurrentes**: gastos, sueldo y ahorro, con una fecha atrasada, otra para hoy y las demás por venir.
 - **Auditoría**: la que generan los casos de uso al crear los datos.
 
 Reglas de seguridad e idempotencia del `demo_seed`:
@@ -670,13 +716,13 @@ python -m money_console.infrastructure.seeds.demo --database-url "$MONEY_CONSOLE
 - El JSON incluye `schema_version`, `app_version`, `exported_at` y entidades con `uuid`; es una proyección lógica del dominio, no un `pg_dump`.
 - La restauración:
   1. Valida estructura, versión y referencias.
-  2. Bloquea si `schema_version` es incompatible.
+  2. Convierte los formatos anteriores y bloquea si `schema_version` es más nueva que la aplicación.
   3. Confirma explícitamente.
   4. Genera un respaldo de seguridad timestamped del estado actual.
   5. Aplica en una transacción; rollback ante error.
-- Orden de restauración respeta dependencias: `accounts`, `categories`, `tags`, `exchange_rates`, `transfers`, `movements`, `movement_tags`, `budgets`, `savings_goals`, `goal_allocations`, `kakeibo_reviews`, `audit_events` (la auditoría también se restaura y se agrega un evento `RESTORE_BACKUP`).
+- Orden de restauración respeta dependencias: `accounts`, `categories`, `tags`, `exchange_rates`, `transfers`, `movements`, `movement_tags`, `budgets`, `savings_goals`, `goal_allocations`, `kakeibo_reviews`, `recurring_items`, `recurring_dates`, `audit_events` (la auditoría también se restaura y se agrega un evento `RESTORE_BACKUP`).
 - Las referencias se guardan por `uuid` (`account_uuid`, `category_uuid`, …). Los `id` internos no se exportan y se asignan de nuevo al restaurar, en el mismo orden.
-- La compatibilidad depende de `schema_version`; `app_version` es informativa. Toda migración que cambie las tablas debe aumentar `BACKUP_SCHEMA_VERSION`.
+- La compatibilidad depende de `schema_version`; `app_version` es informativa. Toda migración que cambie las tablas debe aumentar `BACKUP_SCHEMA_VERSION` y agregar su conversión. La versión 1 corresponde a 0.1.0–0.5.0; la 2 agrega los recurrentes.
 - CSV: exportación/importación validada de movimientos, cuentas y categorías; referencias por UUID/nombre y detección de duplicados.
 - TXT: exportación legible; importación de cartolas queda Post-MVP.
 - `pg_dump`/`pg_restore` se documenta como opción manual avanzada; no se automatiza en MVP.
