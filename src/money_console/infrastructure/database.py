@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from enum import Enum, auto
 from pathlib import Path
 
 from alembic import command
@@ -8,7 +10,7 @@ from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from alembic.util import CommandError
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
@@ -20,6 +22,14 @@ class MigrationError(Exception):
     """Raised when Alembic migrations fail to apply."""
 
 
+FIRST_SCHEMA = "public"
+SYSTEM_SCHEMA = "app_system"
+_SPACE_NAME = re.compile(r"public|user_\d+")
+
+_NEWER_DATABASE = (
+    "Una versión más nueva de la aplicación ya actualizó esta base de datos. "
+    "Instala la última versión para abrirla; tus datos no se modificaron."
+)
 _BAD_LOGIN = "El usuario o la contraseña no son correctos."
 _MISSING_DATABASE = "La base de datos no existe en ese servidor. Créala o revisa el nombre."
 
@@ -52,8 +62,12 @@ def validate_database_url(database_url: str) -> str:
     return database_url
 
 
-def create_engine_from_url(database_url: str, *, echo: bool = False) -> Engine:
+def create_engine_from_url(
+    database_url: str, *, echo: bool = False, schema: str = FIRST_SCHEMA
+) -> Engine:
+    """Return an engine that only sees the tables of one schema."""
     validated_url = validate_database_url(database_url)
+    _check_space_name(schema)
     return create_engine(
         validated_url,
         echo=echo,
@@ -64,12 +78,18 @@ def create_engine_from_url(database_url: str, *, echo: bool = False) -> Engine:
         connect_args={
             "application_name": "money_console",
             "connect_timeout": 3,
+            "options": f"-csearch_path={schema}",
         },
     )
 
 
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+def _check_space_name(schema: str) -> None:
+    if not _SPACE_NAME.fullmatch(schema):
+        raise ValueError(f"Invalid schema name: {schema!r}")
 
 
 def _resolve_script_location(script_location: Path | str | None) -> Path:
@@ -102,6 +122,7 @@ def check_database_diagnostics(
     engine: Engine,
     *,
     script_location: Path | str | None = None,
+    check_users: bool = True,
 ) -> DatabaseDiagnostics:
     try:
         with engine.connect() as connection:
@@ -147,13 +168,28 @@ def check_database_diagnostics(
     if is_newer:
         return DatabaseDiagnostics(
             available=False,
-            message=(
-                "Una versión más nueva de la aplicación ya actualizó esta base de datos. "
-                "Instala la última versión para abrirla; tus datos no se modificaron."
-            ),
+            message=_NEWER_DATABASE,
             alembic_current=current_rev,
             alembic_head=head_rev,
         )
+
+    if check_users and current_rev == head_rev:
+        try:
+            spaces = _check_spaces(engine, resolved_script_location, script)
+        except Exception as exc:
+            return DatabaseDiagnostics(
+                available=False,
+                message="No se pudo comprobar el estado de los usuarios.",
+                details=str(exc),
+            )
+        if spaces is _SpaceState.NEWER:
+            return DatabaseDiagnostics(available=False, message=_NEWER_DATABASE)
+        if spaces is _SpaceState.PENDING:
+            return DatabaseDiagnostics(
+                available=True,
+                message="Conexión correcta. Hay migraciones pendientes por aplicar.",
+                pending_migrations=True,
+            )
 
     pending = current_rev != head_rev
     message = (
@@ -168,6 +204,46 @@ def check_database_diagnostics(
         alembic_head=head_rev,
         pending_migrations=pending,
     )
+
+
+class _SpaceState(Enum):
+    CURRENT = auto()
+    PENDING = auto()
+    NEWER = auto()
+
+
+def _check_spaces(engine: Engine, location: Path, finances: ScriptDirectory) -> _SpaceState:
+    """Compare the revision of the users and of each of their spaces with the program."""
+    system_location = location / "system"
+    if not system_location.is_dir():
+        return _SpaceState.CURRENT
+    config = Config()
+    config.set_main_option("script_location", str(system_location))
+    system = ScriptDirectory.from_config(config)
+    with engine.connect() as connection:
+        revision = _revision_of(connection, SYSTEM_SCHEMA)
+        checked = [(system, revision)]
+        if revision is not None:
+            checked += [
+                (finances, _revision_of(connection, schema)) for schema in _user_spaces(connection)
+            ]
+    if any(not _knows_revision(script, current) for script, current in checked):
+        return _SpaceState.NEWER
+    if any(current != script.get_current_head() for script, current in checked):
+        return _SpaceState.PENDING
+    return _SpaceState.CURRENT
+
+
+def _revision_of(connection: Connection, schema: str) -> str | None:
+    options = {"version_table_schema": schema}
+    return MigrationContext.configure(connection, opts=options).get_current_revision()
+
+
+def _user_spaces(connection: Connection) -> list[str]:
+    """Spaces of the users other than the first one, whose data is in "public"."""
+    query = "SELECT schema_name FROM app_system.users WHERE schema_name LIKE 'user\\_%'"
+    rows = connection.execute(text(query))
+    return [row[0] for row in rows]
 
 
 def _knows_revision(script: ScriptDirectory, revision: str | None) -> bool:
@@ -185,15 +261,48 @@ def apply_migrations(
     script_location: Path | str = "alembic",
     alembic_config_path: Path | str | None = None,
 ) -> None:
-    resolved_script_location = _resolve_script_location(script_location)
-    if not resolved_script_location.is_dir():
-        raise MigrationError(f"Alembic script directory not found: {resolved_script_location}")
+    """Update the finances of every user and the users themselves."""
+    location = _resolve_script_location(script_location)
+    _upgrade(database_url, location, alembic_config_path=alembic_config_path)
+    if not (location / "system").is_dir():
+        return
+    _upgrade(database_url, location / "system")
+    try:
+        engine = create_engine_from_url(database_url)
+        try:
+            with engine.connect() as connection:
+                spaces = _user_spaces(connection)
+        finally:
+            engine.dispose()
+    except Exception as exc:
+        raise MigrationError(f"Failed to read the users: {exc}") from exc
+    for schema in spaces:
+        apply_space_migrations(database_url, script_location=location, schema=schema)
+
+
+def apply_space_migrations(database_url: str, *, script_location: Path, schema: str) -> None:
+    """Create or update the tables of one user."""
+    _check_space_name(schema)
+    _upgrade(database_url, script_location, schema=schema)
+
+
+def _upgrade(
+    database_url: str,
+    script_location: Path,
+    *,
+    schema: str | None = None,
+    alembic_config_path: Path | str | None = None,
+) -> None:
+    if not script_location.is_dir():
+        raise MigrationError(f"Alembic script directory not found: {script_location}")
     try:
         config = Config(str(alembic_config_path)) if alembic_config_path else Config()
-        config.set_main_option("script_location", str(resolved_script_location))
+        config.set_main_option("script_location", str(script_location))
         # ConfigParser treats "%" as interpolation; URL-encoded passwords contain it.
         escaped_url = validate_database_url(database_url).replace("%", "%%")
         config.set_main_option("sqlalchemy.url", escaped_url)
+        if schema:
+            config.attributes["schema"] = schema
         command.upgrade(config, "head")
     except Exception as exc:
         raise MigrationError(f"Failed to apply migrations: {exc}") from exc

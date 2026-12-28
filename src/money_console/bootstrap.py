@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from sqlalchemy import Engine
@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from money_console.application import AppServices
 from money_console.config.paths import AppPaths, ensure_app_directories, get_app_paths
 from money_console.config.settings import AppSettings, load_settings
+from money_console.domain.user import User
 from money_console.infrastructure.database import (
     DatabaseDiagnostics,
     check_database_diagnostics,
@@ -30,6 +31,7 @@ class AppContext:
     session_factory: sessionmaker[Session] | None
     diagnostics: DatabaseDiagnostics
     services: AppServices | None = None
+    user: User | None = None
 
 
 def build_services(session_factory: sessionmaker[Session], settings: AppSettings) -> AppServices:
@@ -47,6 +49,20 @@ def apply_settings(context: AppContext, settings: AppSettings) -> None:
     context.settings = settings
     if context.session_factory is not None:
         context.services = build_services(context.session_factory, settings)
+
+
+def open_session(context: AppContext, user: User) -> AppContext:
+    """Return the context of one user, which only reaches the finances of that user."""
+    url = context.engine.url.render_as_string(hide_password=False)
+    engine = create_engine_from_url(url, schema=user.schema)
+    session_factory = create_session_factory(engine)
+    return replace(
+        context,
+        engine=engine,
+        session_factory=session_factory,
+        services=build_services(session_factory, context.settings),
+        user=user,
+    )
 
 
 def is_packaged() -> bool:

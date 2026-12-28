@@ -443,7 +443,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             return 2
         diagnostics = check_database_diagnostics(
-            engine, script_location=resolve_alembic_script_location()
+            engine,
+            script_location=resolve_alembic_script_location(),
+            check_users=False,  # The demo data only needs the tables of the finances.
         )
         if not diagnostics.available or diagnostics.pending_migrations:
             print(f"{diagnostics.message} No se cargó nada.", file=sys.stderr)
