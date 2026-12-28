@@ -346,7 +346,9 @@ def _plan_movements(
         if row.text("moneda") and row.choice("moneda", CURRENCY_CODES) is not account.currency:
             raise CellError(f"La cuenta «{account.name}» usa {account.currency.value}.")
         if kind is MovementKind.INCOME and account.nature is not AccountNature.ASSET:
-            raise CellError("Los ingresos solo se registran en cuentas de activo.")
+            raise CellError(
+                "Los ingresos solo se registran en cuentas con dinero tuyo, no en deudas."
+            )
         category = _resolve(row, "categoria", "la categoría", categories)
         if category is not None and kind is not MovementKind.EXPENSE:
             raise CellError("Solo los gastos llevan categoría.")

@@ -167,7 +167,7 @@ class DiagnosticDialog(QDialog):
 
         buttons = QHBoxLayout()
         self.test_button = QPushButton("Probar conexión", self)
-        self.apply_migrations_button = QPushButton("Aplicar migraciones", self)
+        self.apply_migrations_button = QPushButton("Preparar tablas", self)
         self.apply_migrations_button.setEnabled(False)
         self.save_button = QPushButton("Guardar y reintentar", self)
         self.save_button.setDefault(True)
@@ -305,7 +305,7 @@ class DiagnosticDialog(QDialog):
         except ValueError as exc:
             self._set_status(str(exc), error=True)
             return
-        self._set_busy(True, "Aplicando migraciones…")
+        self._set_busy(True, "Preparando las tablas…")
         self._runner.run(
             lambda: apply_migrations(url, script_location=resolve_alembic_script_location()),
             self._finish_migrations,
@@ -329,13 +329,15 @@ class DiagnosticDialog(QDialog):
 
     def _finish_migrations(self, _result: object) -> None:
         self._set_busy(False)
-        QMessageBox.information(self, "Migraciones", "Migraciones aplicadas correctamente.")
+        QMessageBox.information(
+            self, "Tablas preparadas", "Las tablas están al día. Pulsa «Guardar y reintentar»."
+        )
         self._test_connection()
 
     def _show_migration_failure(self, exc: Exception) -> None:
         self._set_busy(False)
         self._set_status(str(exc), error=True)
-        QMessageBox.critical(self, "Migraciones", str(exc))
+        QMessageBox.critical(self, "No se pudieron preparar las tablas", str(exc))
 
     def _set_busy(self, busy: bool, status: str = "") -> None:
         for button in (

@@ -225,7 +225,9 @@ class GoalService:
             uow, data.account_id, current_id=current.account_id if current else None
         )
         if account.nature is not AccountNature.ASSET:
-            raise ValidationError("Una meta de ahorro necesita una cuenta de activo.")
+            raise ValidationError(
+                "Una meta de ahorro necesita una cuenta con dinero tuyo, no una deuda."
+            )
         if account.currency is not data.currency:
             raise ValidationError(
                 f"La meta debe estar en {account.currency.value}, la moneda de su cuenta."

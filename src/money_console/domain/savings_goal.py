@@ -92,7 +92,7 @@ class SavingsGoal:
             raise SavingsGoalValidationError("The allocation must use the goal currency.")
         if self.is_virtual:
             if movement is not None:
-                raise SavingsGoalValidationError("Una meta virtual no se vincula a movimientos.")
+                raise SavingsGoalValidationError("Una meta sin cuenta no se vincula a movimientos.")
             return
         if movement is None:
             raise SavingsGoalValidationError("Elige el movimiento de la cuenta que lo respalda.")

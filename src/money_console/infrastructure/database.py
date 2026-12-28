@@ -142,7 +142,7 @@ def check_database_diagnostics(
     if not resolved_script_location.is_dir():
         return DatabaseDiagnostics(
             available=True,
-            message="Conexión correcta, pero no se encontraron los scripts de migración.",
+            message="Faltan archivos de la aplicación. Vuelve a instalarla.",
             alembic_current=current_rev,
             alembic_head=None,
             pending_migrations=True,
@@ -158,7 +158,7 @@ def check_database_diagnostics(
     except Exception as exc:
         return DatabaseDiagnostics(
             available=True,
-            message="Conexión correcta, pero no se pudo comprobar el estado de las migraciones.",
+            message="Conexión correcta, pero no se pudo comprobar el estado de las tablas.",
             alembic_current=current_rev,
             alembic_head=None,
             pending_migrations=True,
@@ -187,15 +187,15 @@ def check_database_diagnostics(
         if spaces is _SpaceState.PENDING:
             return DatabaseDiagnostics(
                 available=True,
-                message="Conexión correcta. Hay migraciones pendientes por aplicar.",
+                message="Conexión correcta. Falta preparar las tablas para esta versión.",
                 pending_migrations=True,
             )
 
     pending = current_rev != head_rev
     message = (
-        "Conexión correcta. Hay migraciones pendientes por aplicar."
+        "Conexión correcta. Falta preparar las tablas para esta versión."
         if pending
-        else "Conexión correcta. El esquema está actualizado."
+        else "Conexión correcta. Las tablas están al día."
     )
     return DatabaseDiagnostics(
         available=True,

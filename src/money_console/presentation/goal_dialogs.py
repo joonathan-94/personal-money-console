@@ -42,7 +42,7 @@ class GoalDialog(FormDialog):
         self.name_edit = QLineEdit(self)
         self.name_edit.setMaxLength(120)
         self.account_box = ChoiceBox(
-            {None: "Ninguna (meta virtual)"}
+            {None: "Ninguna: la llevo aparte"}
             | {
                 account.id: f"{account.name} ({account.currency.value})"
                 for account in self._accounts.values()

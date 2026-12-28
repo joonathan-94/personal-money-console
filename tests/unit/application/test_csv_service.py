@@ -113,7 +113,7 @@ def test_import_movements(services, data) -> None:
         ("2026-02-10;Gasto;Caja;1;Comida;nueva;;", "No existe la etiqueta «nueva»"),
         ("2026-02-10;Gasto;Caja;1;Comida;;;Entrada", "no coincide"),
         ("2026-02-10;Ingreso;Caja;1;Comida;;;", "Solo los gastos"),
-        ("2026-02-10;Ingreso;Tarjeta;1;;;;", "cuentas de activo"),
+        ("2026-02-10;Ingreso;Tarjeta;1;;;;", "dinero tuyo"),
         ("2026-02-10;Ajuste;Caja;1;;;;", "Entrada o Salida"),
         (";Gasto;Caja;1;Comida;;;", "Falta el valor de «fecha»"),
     ],
