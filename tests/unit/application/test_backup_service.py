@@ -52,12 +52,17 @@ def test_incompatible_backups(services, changes, expected) -> None:
 
 @pytest.mark.parametrize(
     ("version", "added_later"),
-    [(1, ("recurring_items", "recurring_dates", "monthly_plans")), (2, ("monthly_plans",))],
+    [
+        (1, ("recurring_items", "recurring_dates", "monthly_plans")),
+        (2, ("monthly_plans",)),
+        (3, ()),
+    ],
 )
 def test_backups_of_older_versions_are_brought_up_to_date(
     services, uow, version, added_later
 ) -> None:
     uow.backups.tables["accounts"] = [{"name": "Caja"}]
+    uow.backups.tables["audit_events"] = [{"summary": "Created."}]
     content = json.loads("".join(services.backups.create()))
     for added in added_later:
         del content["data"][added]
@@ -71,8 +76,10 @@ def test_backups_of_older_versions_are_brought_up_to_date(
     services.backups.restore(older, lambda pieces: "".join(pieces))
     assert uow.backups.tables["accounts"] == [{"name": "Caja"}]
     assert all(uow.backups.tables[added] == [] for added in added_later)
-    with pytest.raises(ImportValidationError):
-        services.backups.inspect(json.dumps(content))
+    assert uow.backups.tables["audit_events"] == [{"summary": "Created.", "changes": None}]
+    if added_later:
+        with pytest.raises(ImportValidationError):
+            services.backups.inspect(json.dumps(content))
 
 
 def test_nothing_changes_without_a_safety_copy(services, uow) -> None:
@@ -122,4 +129,4 @@ def test_every_table_is_in_the_backup() -> None:
     assert set(backup_service._UPGRADES) == set(range(1, BACKUP_SCHEMA_VERSION))
     assert {table.name for table in TABLES} == set(Base.metadata.tables)
     columns = sum(len(table.columns) for table in TABLES)
-    assert (BACKUP_SCHEMA_VERSION, len(TABLES), columns) == (3, 15, 146)
+    assert (BACKUP_SCHEMA_VERSION, len(TABLES), columns) == (4, 15, 147)

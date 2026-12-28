@@ -29,6 +29,7 @@ from sqlalchemy import (
     select,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Session
 from sqlalchemy.types import TypeEngine
@@ -239,11 +240,27 @@ def _invalid(table: str, number: int, problem: str) -> ImportValidationError:
     return ImportValidationError(f"Respaldo inválido: el elemento {number} de {table} {problem}.")
 
 
+def _parse_changes(value: Any) -> dict[str, Any]:
+    """Check the values before and after each field that changed; none when it is private."""
+    if not isinstance(value, dict):
+        raise TypeError("changes")
+    for values in value.values():
+        if values is not None and not (
+            isinstance(values, list)
+            and len(values) == 2
+            and all(text is None or isinstance(text, str) for text in values)
+        ):
+            raise TypeError("changes")
+    return value
+
+
 def _from_json(value: Any, column: Column[Any]) -> Any:
     if value is None:
         if column.nullable:
             return None
         raise ValueError(column.name)
+    if isinstance(column.type, JSONB):
+        return _parse_changes(value)
     expected = bool if isinstance(column.type, Boolean) else str
     if not isinstance(value, expected):
         raise TypeError(column.name)

@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import Engine, text
 
 from money_console.application import passwords
-from money_console.application.auth_service import AuthService
+from money_console.application.auth_service import AuthenticationError, AuthService
 from money_console.application.errors import ConflictError
 from money_console.application.user_admin_service import UserAdminService
 from money_console.bootstrap import resolve_alembic_script_location
@@ -107,6 +107,21 @@ def test_outdated_space_of_a_user_is_detected_and_updated(store, integration_eng
 
     assert not diagnose().pending_migrations
     assert _account_names(url, other.schema) == []
+
+
+def test_accesses_never_show_a_name_that_is_not_a_user(store) -> None:
+    auth = AuthService(store)
+    admin, _ = auth.create_first_admin("ana", "clave-segura")
+    auth.create_user("beto", "clave-segura", Role.USER)
+    # Someone in a hurry may write the password where the name goes.
+    for name, password in (("mi-clave-secreta", "x"), ("BETO", "equivocada")):
+        with pytest.raises(AuthenticationError):
+            auth.sign_in(name, password)
+
+    everyone = UserAdminService(store, admin).recent_access()
+    assert [event.username for event in everyone[:2]] == ["beto", None]
+    assert "mi-clave-secreta" not in str(everyone)
+    assert {event.username for event in auth.recent_access("beto")} == {"beto"}
 
 
 def test_failed_space_leaves_no_user_behind(store, monkeypatch, integration_engine) -> None:

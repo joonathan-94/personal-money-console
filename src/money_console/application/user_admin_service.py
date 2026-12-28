@@ -6,10 +6,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from money_console.application.auth_service import AuthService, check_password
+from money_console.application.auth_service import ACCESS_EVENTS_SHOWN, AuthService, check_password
 from money_console.application.errors import NotFoundError, ValidationError
 from money_console.application.passwords import hash_secret, new_recovery_code
-from money_console.application.ports.user_store import UserRecord, UserStore
+from money_console.application.ports.user_store import AccessEvent, UserRecord, UserStore
 from money_console.domain.user import Role, User
 
 
@@ -86,6 +86,11 @@ class UserAdminService:
         target = self._other(user_id)
         self._store.set_role(user_id, role)
         self._record(target, f"ROLE_{role.value}")
+
+    def recent_access(self) -> list[AccessEvent]:
+        """Return the sign-ins and changes of every user, never what they do with their money."""
+        self._require_admin()
+        return self._store.list_events(ACCESS_EVENTS_SHOWN)
 
     def _require_admin(self) -> None:
         record = self._store.find(self._actor.username)

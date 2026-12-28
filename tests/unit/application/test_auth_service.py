@@ -8,7 +8,7 @@ import pytest
 from money_console.application import passwords
 from money_console.application.auth_service import AuthenticationError, AuthService
 from money_console.application.errors import ConflictError, ValidationError
-from money_console.application.ports.user_store import UserRecord
+from money_console.application.ports.user_store import AccessEvent, UserRecord
 from money_console.domain.user import Role, User
 
 
@@ -65,6 +65,14 @@ class FakeUserStore:
 
     def record_event(self, username: str, event: str) -> None:
         self.events.append((username, event))
+
+    def list_events(self, limit: int, *, username: str | None = None) -> list[AccessEvent]:
+        found = [
+            AccessEvent(number, Clock().now, name, event)
+            for number, (name, event) in enumerate(self.events)
+            if username in (None, name)
+        ]
+        return found[::-1][:limit]
 
     def _change(self, user_id: int, **values: object) -> None:
         for key, record in self.records.items():

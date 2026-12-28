@@ -17,6 +17,15 @@ class UserRecord:
     locked_until: datetime | None
 
 
+@dataclass(frozen=True, slots=True)
+class AccessEvent:
+    id: int
+    occurred_at: datetime
+    username: str | None
+    """None when nobody has that name: it could be a password typed in the wrong field."""
+    event: str
+
+
 class UserStore(Protocol):
     def has_users(self) -> bool: ...
 
@@ -47,3 +56,6 @@ class UserStore(Protocol):
     def set_failures(self, user_id: int, attempts: int, locked_until: datetime | None) -> None: ...
 
     def record_event(self, username: str, event: str) -> None: ...
+
+    def list_events(self, limit: int, *, username: str | None = None) -> list[AccessEvent]:
+        """Return the newest events first, of one user or of everyone."""

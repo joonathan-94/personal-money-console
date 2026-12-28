@@ -107,6 +107,7 @@ def test_only_an_active_administrator_manages_users(store, auth, admin) -> None:
         lambda: as_user.create("carla", "temporal-1", Role.ADMIN),
         lambda: as_user.set_role(1, Role.USER),
         lambda: as_user.reset_password(1, "temporal-9"),
+        as_user.recent_access,
     ):
         with pytest.raises(PermissionDeniedError):
             attempt()
