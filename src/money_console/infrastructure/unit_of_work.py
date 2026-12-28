@@ -18,6 +18,7 @@ from money_console.infrastructure.budget_repository import BudgetRepository
 from money_console.infrastructure.category_repository import CategoryRepository
 from money_console.infrastructure.exchange_rate_repository import ExchangeRateRepository
 from money_console.infrastructure.kakeibo_review_repository import KakeiboReviewRepository
+from money_console.infrastructure.monthly_plan_repository import MonthlyPlanRepository
 from money_console.infrastructure.movement_repository import MovementRepository
 from money_console.infrastructure.recurring_repository import RecurringRepository
 from money_console.infrastructure.savings_goal_repository import SavingsGoalRepository
@@ -54,6 +55,7 @@ class SqlAlchemyUnitOfWork:
         self.goals = SavingsGoalRepository(self._session)
         self.reviews = KakeiboReviewRepository(self._session)
         self.recurring = RecurringRepository(self._session)
+        self.plans = MonthlyPlanRepository(self._session)
         self.backups = BackupRepository(self._session)
         return self
 

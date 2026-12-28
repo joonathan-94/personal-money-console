@@ -56,6 +56,8 @@ def screen_cases(services: AppServices, total: int) -> dict[str, Callable[[], ob
             MovementFilter(kakeibo_group=KakeiboGroup.OPTIONAL, min_amount=Decimal(5000))
         ),
         "Recurrentes": services.recurring.get_page,
+        "Plan del mes": lambda: services.plans.get_period(current),
+        "Plan del mes en USD": lambda: services.plans.get_period(current, usd),
         "Presupuestos del mes": lambda: services.budgets.get_period(current),
         "Revisión Kakeibo": lambda: services.reviews.get_period(current),
         "Revisión Kakeibo en USD": lambda: services.reviews.get_period(current, usd),

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -98,7 +98,7 @@ class RecurringService:
             account = _check_references(uow, data, current)
             schedule = (current.starts_on, current.resumed_on)
             today = business_today()
-            shown = current.next_date(today, _resolved(uow, [current], today).get(item_id, ()))
+            shown = current.next_date(today, read_answers(uow, [current], today).get(item_id, ()))
             if (data.next_on, data.frequency) != (shown, current.frequency):
                 # Only then: the first date remembers the 31st when the next one is a 28th.
                 _check_first_date(data.next_on)
@@ -146,7 +146,7 @@ class RecurringService:
             items = uow.recurring.list_all()
             if not items:
                 return RecurringPageDTO((), ())
-            resolved = _resolved(uow, items, today)
+            resolved = read_answers(uow, items, today)
             names = _Names.build(uow.accounts.list_all(), uow.categories.list_all())
         return RecurringPageDTO(
             items=tuple(
@@ -237,7 +237,7 @@ class RecurringService:
         """Return the item when that date still waits for an answer."""
         item = _get(uow, item_id)
         today = business_today()
-        if due_on in _resolved(uow, [item], today).get(item_id, ()):
+        if due_on in read_answers(uow, [item], today).get(item_id, ()):
             raise ConflictError("Esa fecha ya está resuelta. Actualiza la pantalla con F5.")
         if not item.proposes(due_on, today):
             raise ConflictError("Esa fecha ya no se propone. Actualiza la pantalla con F5.")
@@ -268,34 +268,46 @@ def list_upcoming(
     if not items:
         return ()
     names = _Names.build(accounts, categories)
-    return _merge_upcoming(items, _resolved(uow, items, today), names, today)
+    return _merge_upcoming(items, read_answers(uow, items, today), names, today)
 
 
 def _merge_upcoming(
     items: Sequence[RecurringItem],
-    resolved: Mapping[int, Iterable[date]],
+    resolved: Mapping[int, Collection[date]],
     names: _Names,
     today: date,
 ) -> tuple[UpcomingDTO, ...]:
-    """Join the dates of every item in order, calculating only those that are shown."""
     until = today + timedelta(days=DAYS_AHEAD)
 
-    def upcoming(item: RecurringItem) -> Iterator[UpcomingDTO]:
-        for due_on in item.open_dates(today, until, resolved.get(item.id, ())):
-            yield UpcomingDTO(
-                item_id=item.id,
-                name=item.name,
-                kind=item.kind,
-                amount=item.amount,
-                due_on=due_on,
-                days_left=(due_on - today).days,
-                account_name=names.accounts[item.account_id],
-                to_account_name=names.accounts.get(item.to_account_id),
-                category_name=names.categories.get(item.category_id),
-            )
+    return tuple(
+        UpcomingDTO(
+            item_id=item.id,
+            name=item.name,
+            kind=item.kind,
+            amount=item.amount,
+            due_on=due_on,
+            days_left=(due_on - today).days,
+            account_name=names.accounts[item.account_id],
+            to_account_name=names.accounts.get(item.to_account_id),
+            category_name=names.categories.get(item.category_id),
+        )
+        for item, due_on in list_open_dates(items, resolved, today, until)
+    )
 
-    dates = (upcoming(item) for item in items if item.is_active)
-    return tuple(merge(*dates, key=lambda entry: entry.due_on))
+
+def list_open_dates(
+    items: Iterable[RecurringItem],
+    answers: Mapping[int, Collection[date]],
+    today: date,
+    until: date,
+) -> Iterator[tuple[RecurringItem, date]]:
+    """Join the dates of every item in order, calculating only those that are used."""
+
+    def dates(item: RecurringItem) -> Iterator[tuple[RecurringItem, date]]:
+        for due_on in item.open_dates(today, until, answers.get(item.id, ())):
+            yield item, due_on
+
+    return merge(*(dates(item) for item in items if item.is_active), key=lambda entry: entry[1])
 
 
 def _to_dto(item: RecurringItem, names: _Names, next_on: date | None) -> RecurringDTO:
@@ -317,9 +329,9 @@ def _to_dto(item: RecurringItem, names: _Names, next_on: date | None) -> Recurri
     )
 
 
-def _resolved(
+def read_answers(
     uow: UnitOfWork, items: Sequence[RecurringItem], today: date
-) -> Mapping[int, Iterable[date]]:
+) -> Mapping[int, Collection[date]]:
     """Return the answers that matter now, not those of every past year."""
     since = today - timedelta(days=MAX_DAYS_LATE)
     return uow.recurring.resolved_dates([item.id for item in items], since)

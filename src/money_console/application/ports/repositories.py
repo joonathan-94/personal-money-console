@@ -20,6 +20,7 @@ from money_console.domain.enums import (
 from money_console.domain.exchange_rate import ExchangeRate
 from money_console.domain.kakeibo_review import KakeiboReview
 from money_console.domain.money import Money
+from money_console.domain.monthly_plan import MonthlyPlan
 from money_console.domain.movement import Movement
 from money_console.domain.period import Period
 from money_console.domain.recurring import RecurringItem, ResolvedDate
@@ -75,6 +76,13 @@ class MovementTotal(DatedAmount):
 
     kind: MovementKind
     category_id: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PaidExpense(DatedAmount):
+    """An expense registered by confirming a date of something that repeats."""
+
+    name: str
 
 
 class MovementRow(NamedTuple):
@@ -315,9 +323,25 @@ class RecurringRepositoryPort(Protocol):
         """Return the answered dates of each item since a day."""
         ...
 
+    def paid_expenses(self, start_date: date, end_date: date) -> Sequence[PaidExpense]:
+        """Return the expenses in force between two days that came from a recurring item."""
+        ...
+
     def list_records(self, item_id: int) -> Sequence[ResolvedRecord]:
         """Return the answered dates of an item, from the newest."""
         ...
+
+
+class MonthlyPlanRepositoryPort(Protocol):
+    def save(self, plan: MonthlyPlan) -> MonthlyPlan: ...
+
+    def delete(self, plan: MonthlyPlan) -> None: ...
+
+    def find(self, periods: Collection[Period]) -> Mapping[Period, MonthlyPlan]:
+        """Return the plans of those months, leaving out the months without one."""
+        ...
+
+    def get_last_before(self, period: Period) -> MonthlyPlan | None: ...
 
 
 type BackupTables = Mapping[str, Sequence[Mapping[str, Any]]]

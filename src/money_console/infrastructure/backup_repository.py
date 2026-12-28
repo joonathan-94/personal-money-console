@@ -56,6 +56,7 @@ TABLES: tuple[Table, ...] = tuple(
         "kakeibo_reviews",
         "recurring_items",
         "recurring_dates",
+        "monthly_plans",
         "audit_events",
     )
 )

@@ -85,6 +85,7 @@ class ReviewService:
         """Return the review of a month and its figures next to those of the previous one."""
         with self._uow_factory() as uow:
             review = uow.reviews.get_by_period(period)
+            plan = uow.plans.find([period]).get(period)
             previous = period.shift(-1)
             months = _Months(
                 categories={category.id: category for category in uow.categories.list_all()},
@@ -100,6 +101,7 @@ class ReviewService:
                 review=ReviewDTO.from_entity(review) if review else None,
                 current=self._summarize(uow, period, currency, months),
                 previous=self._summarize(uow, previous, currency, months),
+                planned_savings=plan.savings_target if plan else None,
             )
 
     @staticmethod

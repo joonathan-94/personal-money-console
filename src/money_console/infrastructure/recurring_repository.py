@@ -7,11 +7,12 @@ from datetime import UTC, date, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from money_console.application.ports import ResolvedRecord
+from money_console.application.ports import PaidExpense, ResolvedRecord
 from money_console.domain.enums import (
     AuditAction,
     CurrencyUnit,
     Frequency,
+    MovementKind,
     RecurringKind,
     ResolutionStatus,
 )
@@ -111,6 +112,34 @@ class RecurringRepository:
         for item_id, due_on in self._session.execute(stmt):
             found[item_id].add(due_on)
         return found
+
+    def paid_expenses(self, start_date: date, end_date: date) -> Sequence[PaidExpense]:
+        stmt = (
+            select(
+                DBItem.name,
+                DBMovement.amount,
+                DBMovement.currency,
+                DBMovement.occurred_on,
+                DBMovement.exchange_rate_id,
+            )
+            .join(DBDate, DBDate.movement_id == DBMovement.id)
+            .join(DBItem, DBDate.item_id == DBItem.id)
+            .where(
+                DBMovement.kind == MovementKind.EXPENSE.value,
+                DBMovement.deleted_at.is_(None),
+                DBMovement.occurred_on.between(start_date, end_date),
+            )
+            .order_by(DBMovement.occurred_on, DBMovement.id)
+        )
+        return [
+            PaidExpense(
+                name=name,
+                amount=Money(amount, CurrencyUnit(currency)),
+                occurred_on=occurred_on,
+                exchange_rate_id=rate_id,
+            )
+            for name, amount, currency, occurred_on, rate_id in self._session.execute(stmt)
+        ]
 
     def list_records(self, item_id: int) -> Sequence[ResolvedRecord]:
         stmt = (

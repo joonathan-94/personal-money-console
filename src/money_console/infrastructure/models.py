@@ -645,6 +645,44 @@ class KakeiboReview(Base):
     )
 
 
+class MonthlyPlan(Base):
+    __tablename__ = "monthly_plans"
+    __table_args__ = (
+        UniqueConstraint("uuid"),
+        UniqueConstraint("period"),
+        CheckConstraint(r"period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'", name="period_format"),
+        CheckConstraint("currency IN ('CLP', 'USD', 'UF')", name="currency"),
+        CheckConstraint(
+            "expected_income > 0 AND savings_target BETWEEN 0 AND expected_income",
+            name="amounts",
+        ),
+        CheckConstraint(
+            "(currency = 'CLP' AND expected_income = round(expected_income, 0) "
+            "AND savings_target = round(savings_target, 0)) "
+            "OR (currency = 'USD' AND expected_income = round(expected_income, 2) "
+            "AND savings_target = round(savings_target, 2)) "
+            "OR (currency = 'UF' AND expected_income = round(expected_income, 4) "
+            "AND savings_target = round(savings_target, 4))",
+            name="precision",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=False), primary_key=True)
+    uuid: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), nullable=False, server_default=text("gen_random_uuid()")
+    )
+    period: Mapped[str] = mapped_column(String(7), nullable=False)
+    expected_income: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    savings_target: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class AuditEvent(Base):
     __tablename__ = "audit_events"
     __table_args__ = (

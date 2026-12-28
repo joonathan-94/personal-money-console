@@ -22,7 +22,7 @@ from money_console.domain.account import Account
 from money_console.domain.category import Category
 
 # Increase it whenever a migration changes the tables, and say in _UPGRADES what changed.
-BACKUP_SCHEMA_VERSION = 2
+BACKUP_SCHEMA_VERSION = 3
 ROWS_PER_PIECE = 1000
 _LAST_CHANGE = re.compile(r'"last_change": "([^"]*)"')
 
@@ -161,8 +161,15 @@ def _add_recurring(tables: BackupTables) -> BackupTables:
     return {"recurring_items": [], "recurring_dates": [], **tables}
 
 
+def _add_plans(tables: BackupTables) -> BackupTables:
+    return {"monthly_plans": [], **tables}
+
+
 # How to read what each older version saved: one step per version, applied in order.
-_UPGRADES: Mapping[int, Callable[[BackupTables], BackupTables]] = {1: _add_recurring}
+_UPGRADES: Mapping[int, Callable[[BackupTables], BackupTables]] = {
+    1: _add_recurring,
+    2: _add_plans,
+}
 
 
 def _match_ids[T: (Account, Category)](before: Sequence[T], after: Sequence[T]) -> dict[int, int]:
