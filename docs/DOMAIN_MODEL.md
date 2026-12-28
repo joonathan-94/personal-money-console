@@ -44,6 +44,8 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 | **Meta de ahorro** | Objetivo de ahorro con monto y fecha objetivo opcional. Puede asociarse a una cuenta real o ser una meta virtual. |
 | **Asignación de meta** | Aporte o retiro registrado contra una meta. Si la meta está asociada a cuenta, se vincula a movimientos/transferencias; si es virtual, es informativa y trazable. |
 | **Revisión Kakeibo** | Instancia periódica de reflexión con plantilla fija en MVP. |
+| **Recurrente** | Ingreso, gasto o transferencia que se repite. Propone fechas; no registra dinero por sí solo. |
+| **Fecha respondida** | Fecha de un recurrente que el usuario confirmó u omitió. No vuelve a proponerse. |
 | **Tasa/indicador** | Registro histórico e inmutable de valor CLP por UF o USD, con fuente y fechas. |
 | **Etiqueta** | Clasificación transversal opcional mediante relación muchos-a-muchos con movimientos. |
 | **Período** | Mes calendario `YYYY-MM` en zona `America/Santiago`. |
@@ -402,6 +404,27 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 
 ---
 
+### 5.11 Agregado `RecurringItem` (0.6.0)
+
+**Raíz:** `RecurringItem`. **Entidad interna:** `ResolvedDate`.
+
+| Campo | Tipo de dominio | Regla |
+|---|---|---|
+| `name`, `amount` | texto, `Money` | Obligatorios; monto mayor que cero en la moneda de la cuenta |
+| `kind` | `RecurringKind` | Un gasto lleva categoría; una transferencia, segunda cuenta |
+| `frequency`, `starts_on` | `Frequency`, fecha | Definen todas las fechas |
+| `ends_on` | fecha opcional | Incluida; no anterior a `starts_on` |
+| `resumed_on`, `is_active` | fecha, booleano | Pausa sin acumular fechas |
+
+**Invariantes**
+- Las fechas se calculan siempre desde `starts_on`: un mes corto usa su último día y no altera los siguientes.
+- Las fechas se generan de a una, solo hasta donde se muestran. Las de varios recurrentes se unen en orden con `heapq.merge`.
+- Una fecha tiene como máximo una respuesta. Confirmarla crea el movimiento o la transferencia en la misma transacción.
+- Las fechas sin respuesta dejan de proponerse después de un año.
+- Editar o eliminar un recurrente no modifica movimientos ya registrados.
+
+---
+
 ## 6. Objetos de valor y enumeraciones
 
 ### 6.1 `Money`
@@ -432,6 +455,9 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 - `GoalStatus`: `ACTIVE`, `ACHIEVED`, `ARCHIVED`, `CLOSED`.
 - `AllocationDirection`: `CONTRIBUTION`, `WITHDRAWAL`.
 - `ExchangeRateType`: `UF`, `USD`.
+- `RecurringKind`: `INCOME`, `EXPENSE`, `TRANSFER`.
+- `Frequency`: `WEEKLY`, `MONTHLY`, `YEARLY`.
+- `ResolutionStatus`: `CONFIRMED`, `SKIPPED`.
 
 ---
 

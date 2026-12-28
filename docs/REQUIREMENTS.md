@@ -103,7 +103,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-MOV-04 (MVP)**: Permitir filtrar y buscar movimientos por rango de fechas, cuenta, tipo, categoría, grupo Kakeibo, texto y rango de monto.
 - **RF-MOV-05 (MVP)**: Soportar registro rápido de gasto/ingreso con atajos de teclado y valores por defecto configurables.
 - **RF-MOV-08 (0.5.0)**: Al registrar un movimiento se puede guardar y agregar otro sin cerrar el formulario; se conservan la cuenta y la fecha.
-- **RF-MOV-06 (Post-MVP)**: Movimientos recurrentes programados y plantillas.
+- **RF-MOV-06 (0.6.0)**: Movimientos recurrentes; ver 5.15.
 - **RF-MOV-07 (Post-MVP)**: Adjuntar comprobantes o notas extendidas.
 
 ### 5.4 Transferencias y retiros de efectivo
@@ -112,7 +112,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-TRF-03 (MVP)**: Las transferencias internas no deben contarse como ingreso ni gasto en reportes de resultado, pero sí afectar saldos por cuenta.
 - **RF-TRF-04 (MVP)**: Modelar retiro de efectivo como transferencia desde cuenta bancaria hacia la cuenta de tipo efectivo/alcancía.
 - **RF-TRF-05 (MVP)**: Registrar fecha, monto, cuentas origen/destino, descripción y comisión cuando aplique. Si existe comisión, debe quedar trazable como gasto real asociado.
-- **RF-TRF-06 (Post-MVP)**: Transferencias programadas o recurrentes.
+- **RF-TRF-06 (0.6.0)**: Transferencias recurrentes; ver 5.15.
 
 ### 5.5 Categorías y método Kakeibo
 - **RF-KAK-01 (MVP)**: Mantener los cuatro grupos Kakeibo: *Survival*, *Optional*, *Culture*, *Extra*.
@@ -146,6 +146,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-DASH-01 (MVP)**: Dashboard inicial con saldos por cuenta, consolidado en CLP, ingresos/gastos del período, avance de presupuestos y metas.
 - **RF-DASH-02 (MVP)**: Accesos rápidos a registro de gasto, ingreso, transferencia y revisión Kakeibo.
 - **RF-DASH-03 (0.5.0)**: El inicio compara ingresos y gastos del mes con los mismos días del mes anterior, y muestra la tasa de ahorro, el gasto diario promedio, el gasto por grupo Kakeibo y las categorías con más gasto.
+- **RF-DASH-04 (0.6.0)**: El inicio muestra los tres próximos pagos recurrentes, con los atrasados primero, y permite registrarlos. Sin recurrentes, se ve igual que antes.
 - **RF-REP-01 (MVP)**: Reportes filtrables por período, cuenta, grupo Kakeibo y categoría.
 - **RF-REP-02 (MVP)**: Gráficos básicos: evolución de gastos/ingresos, distribución por grupo Kakeibo y avance de metas.
 - **RF-REP-03 (MVP)**: Exportar reportes a CSV, JSON y TXT legible.
@@ -175,6 +176,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-MAN-02 (MVP)**: Diagnóstico básico de estado de base de datos, migraciones y versión.
 - **RF-MAN-03 (0.3.0)**: Crear respaldos automáticos al abrir la aplicación, cada día o cada semana y solo si hubo cambios. La cantidad de copias que se conservan y la carpeta son configurables, y se pueden desactivar.
 - **RF-MAN-04 (0.6.0)**: Las copias automáticas y las de seguridad se guardan comprimidas. Los respaldos sin comprimir de versiones anteriores deben seguir pudiendo restaurarse.
+- **RF-MAN-05 (0.6.0)**: Los respaldos con un formato de datos anterior se convierten al restaurarlos. Uno creado con una versión más nueva se rechaza y pide actualizar la aplicación.
 
 ### 5.13 Ayuda
 - **RF-AYU-01 (0.5.0)**: Un botón de ayuda y la tecla `F1` deben abrir un manual de usuario dentro de la aplicación, en español, sin conexión, con índice y búsqueda.
@@ -190,6 +192,15 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-USR-06 (0.4.0)**: El administrador debe poder crear, desactivar y desbloquear usuarios, cambiar su rol y restablecer contraseñas, sin ver sus finanzas. Nadie puede desactivar ni cambiar el rol de su propio usuario, y los usuarios no se borran.
 - **RF-USR-07 (0.4.0)**: Las contraseñas que pone el administrador son temporales y deben cambiarse al entrar. Cada usuario puede cambiar la suya.
 - **RF-USR-08 (0.4.0)**: Tema, moneda base, cuenta y categoría por defecto, avisos y respaldos son de cada usuario. El bloqueo por inactividad y el servicio de tasas solo los cambia un administrador.
+
+### 5.15 Recurrentes y próximos pagos (0.6.0)
+- **RF-REC-01**: Guardar ingresos, gastos y transferencias que se repiten cada semana, mes o año, con un monto esperado y una fecha de término opcional.
+- **RF-REC-02**: Si el mes no tiene el día elegido (29, 30 o 31), usar el último día, sin cambiar las fechas siguientes.
+- **RF-REC-03**: Proponer cada fecha para que el usuario la confirme, corrigiendo el monto o el día si hace falta, o la omita. Nunca se registra dinero sin confirmación.
+- **RF-REC-04**: Una fecha se responde una sola vez, también si dos ventanas la confirman a la vez.
+- **RF-REC-05**: Mostrar las fechas atrasadas de hasta un año y las de los próximos 30 días.
+- **RF-REC-06**: Pausar y reanudar sin acumular las fechas intermedias. Editar o eliminar un recurrente no cambia lo ya registrado.
+- **RF-REC-07**: Conservar el historial de fechas respondidas. Se puede volver a proponer una omitida, o una cuyo movimiento se eliminó.
 
 ---
 
@@ -212,6 +223,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RNF-REN-03 (MVP)**: El sistema debe ser escalable a decenas de miles de movimientos sin degradación inaceptable en uso personal.
 - **RNF-REN-04 (0.6.0)**: Ninguna consulta puede quedar esperando sin fin: las que superan el límite de tiempo se detienen con un mensaje claro y sin cambiar datos.
 - **RNF-REN-05 (0.6.0)**: Respaldar y exportar no debe cargar todos los datos en memoria ni impedir que el usuario siga registrando.
+- **RNF-REN-06 (0.6.0)**: Al abrir la aplicación solo se prepara la sección visible; las demás, la primera vez que se visitan.
 
 ### 6.4 Usabilidad y experiencia
 - **RNF-UX-01 (MVP)**: Interfaz en español, clara y orientada a registro rápido.
@@ -265,7 +277,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - Ciclos de facturación de tarjetas de crédito.
 - Importación asistida de cartolas bancarias.
 - Consulta externa automática/programada de indicadores y múltiples fuentes.
-- Movimientos recurrentes y plantillas.
+- Plantillas de movimientos.
 - Reglas automáticas de categorización.
 - Cifrado opcional de respaldos.
 - Multiusuario, nube o conexión bancaria.

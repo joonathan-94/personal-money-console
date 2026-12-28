@@ -8,13 +8,13 @@
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
 > **Base de datos:** PostgreSQL local
 
-![Inicio: saldos, evolución de seis meses, metas y presupuestos](docs/images/inicio.png)
+![Inicio: saldos, próximos pagos, evolución de seis meses, metas y presupuestos](docs/images/inicio.png)
 
 | Movimientos | Reportes | Revisión Kakeibo |
 |---|---|---|
 | ![Lista de movimientos con filtros](docs/images/movimientos.png) | ![Gastos por grupo y categoría](docs/images/reportes.png) | ![Comparación mensual y reflexión](docs/images/revision-kakeibo.png) |
 
-![Inicio con el tema Matrix RGB: consola negra, letras verdes y detalles de neón](docs/images/matrix-rgb.png)
+![Inicio con el tema Matrix RGB: consola negra, letras verdes, detalles morados y tres sombras que acompañan el mes](docs/images/matrix-rgb.png)
 
 Las capturas usan los datos ficticios de demostración. Para probarla con ellos, ve a [6.4](#64-probar-con-datos-de-demostración); para generar el instalador, a [6.8](#68-instalador-para-windows).
 
@@ -36,11 +36,12 @@ Principios clave:
 
 ## 2. Funciones
 
-Todas estas áreas están disponibles en el MVP:
+Todas estas áreas están disponibles:
 - **Dashboard principal:** saldos por cuenta; ingresos, gastos y ahorro del mes comparados con los mismos días del mes anterior; tasa de ahorro, gasto diario promedio, gasto por grupo Kakeibo, mayores categorías, presupuestos, metas y accesos rápidos.
 - **Movimientos y cuentas:** registro, edición, eliminación, filtros, retiros de efectivo y transferencias entre cuentas (p. ej., cuenta corriente/vista, efectivo, ahorro o cuentas de ahorro previsional/voluntaria como Cuenta 2).
 - **Categorías y método Kakeibo:** clasificación articulada con los cuatro grupos Kakeibo (*Survival*, *Optional*, *Culture*, *Extra*) y categorías personalizables.
 - **Presupuestos y metas de ahorro:** planificación mensual, seguimiento de límites y aportes/retiros hacia metas.
+- **Recurrentes y próximos pagos:** ingresos, gastos y transferencias semanales, mensuales o anuales que la aplicación propone en su fecha. Solo se registran al confirmarlos.
 - **Reportes, importación y exportación:** gráficos, comparativas e intercambio de datos en CSV, TXT y JSON.
 - **Revisión Kakeibo:** instancia periódica de reflexión sobre hábitos, decisiones y resultados del período.
 - **Manual de ayuda:** dentro de la aplicación, sin conexión, con índice y búsqueda.
@@ -182,7 +183,7 @@ python -m money_console.infrastructure.seeds.demo --database-url "postgresql+psy
 python -m money_console
 ```
 
-- Carga seis meses de datos relativos a la fecha actual: cuentas, movimientos, transferencias, tasas inventadas, presupuestos, metas y revisiones.
+- Carga seis meses de datos relativos a la fecha actual: cuentas, movimientos, transferencias, tasas inventadas, presupuestos, metas, revisiones y recurrentes.
 - Solo funciona en bases cuyo nombre termina en `_demo` o `_dev`, y se detiene si ya hay cuentas que no son de la demostración. Repetir el comando no duplica nada.
 - Con `--extra-movements 50000` agrega movimientos para probar el rendimiento; `python scripts/measure_performance.py --database-url URL` mide las pantallas y cuenta sus consultas sin modificar datos. Con `--files` mide el respaldo y los CSV.
 
@@ -195,6 +196,8 @@ Al terminar, vuelve a poner tu base en `.env`.
 **Archivo > Restaurar respaldo** valida el archivo, pide confirmación y **reemplaza todos los datos actuales**. Antes guarda una copia de seguridad en la subcarpeta `backups` de la carpeta de configuración (en Windows, `%LOCALAPPDATA%\money_console\backups`) y muestra su ruta. Si algo falla, no cambia nada. Esas copias no se borran solas.
 
 **Respaldos automáticos:** al abrir la aplicación se crea uno al día, solo si hubo cambios, y se conservan los últimos 10. Se guardan comprimidos (`.json.gz`) y se restauran igual que los demás. En **Archivo > Ajustes > Respaldos** puedes elegir la frecuencia, la cantidad y la carpeta; una en otro disco también te protege si falla el principal. Los más recientes aparecen en **Archivo > Restaurar respaldo**.
+
+Los respaldos de versiones anteriores se convierten al restaurarlos. Al revés no: uno creado con esta versión no se abre en la 0.5.0 ni en las anteriores.
 
 Los archivos no están cifrados: guárdalos en un lugar seguro. Como alternativa avanzada, PostgreSQL permite copiar la base completa:
 
