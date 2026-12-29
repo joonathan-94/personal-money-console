@@ -10,6 +10,7 @@ from decimal import Decimal
 from money_console.application.ports import ReportFilter
 from money_console.domain.account import Account
 from money_console.domain.category import Category
+from money_console.domain.credit_card import CardStatus, CardTerms, Statement
 from money_console.domain.enums import (
     AccountNature,
     AccountType,
@@ -45,9 +46,13 @@ class AccountDTO:
     initial_balance_date: date
     balance: Money
     is_active: bool
+    card: CardTerms | None = None
+    card_status: CardStatus | None = None
 
     @classmethod
-    def from_entity(cls, account: Account, net_total: Decimal) -> AccountDTO:
+    def from_entity(
+        cls, account: Account, net_total: Decimal, card_status: CardStatus | None = None
+    ) -> AccountDTO:
         return cls(
             id=account.id,
             name=account.name,
@@ -58,6 +63,8 @@ class AccountDTO:
             initial_balance_date=account.initial_balance_date,
             balance=account.initial_balance + Money(net_total, account.currency),
             is_active=account.is_active,
+            card=account.card,
+            card_status=card_status,
         )
 
 
@@ -71,6 +78,7 @@ class AccountOptionDTO:
     nature: AccountNature
     currency: CurrencyUnit
     is_active: bool
+    card: CardTerms | None = None
 
     @classmethod
     def from_entity(cls, account: Account) -> AccountOptionDTO:
@@ -81,6 +89,7 @@ class AccountOptionDTO:
             nature=account.nature,
             currency=account.currency,
             is_active=account.is_active,
+            card=account.card,
         )
 
 
@@ -165,6 +174,7 @@ class MovementDTO:
     transfer_id: int | None = None
     is_transfer_fee: bool = False
     counterpart_account_name: str | None = None
+    installments: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -430,9 +440,9 @@ class RecurringDTO:
 
 @dataclass(frozen=True, slots=True)
 class UpcomingDTO:
-    """A date of a recurring item that waits for the user to register or skip it."""
+    """A date that waits for the user: that of a recurring item or the payment of a card."""
 
-    item_id: int
+    item_id: int | None
     name: str
     kind: RecurringKind
     amount: Money
@@ -441,14 +451,44 @@ class UpcomingDTO:
     account_name: str
     to_account_name: str | None
     category_name: str | None
+    to_account_id: int | None = None
+    card_id: int | None = None
 
     @property
-    def id(self) -> tuple[int, date]:
-        return self.item_id, self.due_on
+    def id(self) -> tuple[int | None, int | None, date]:
+        return self.item_id, self.card_id, self.due_on
 
     @property
     def is_late(self) -> bool:
         return self.days_left < 0
+
+
+@dataclass(frozen=True, slots=True)
+class StatementLineDTO:
+    """What a statement asks for a purchase; a payment is negative.
+
+    The debt that the card had at the beginning has no kind.
+    """
+
+    occurred_on: date
+    kind: MovementKind | None
+    description: str | None
+    amount: Money
+    installment: int
+    installments: int
+
+
+@dataclass(frozen=True, slots=True)
+class StatementDTO:
+    """`previous_balance` is unknown for a statement that has not started."""
+
+    statement: Statement
+    is_closed: bool
+    previous_balance: Money | None
+    lines: tuple[StatementLineDTO, ...]
+    total: Money
+    has_previous: bool
+    has_next: bool
 
 
 @dataclass(frozen=True, slots=True)

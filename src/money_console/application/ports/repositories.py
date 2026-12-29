@@ -98,7 +98,20 @@ class MovementRow(NamedTuple):
     occurred_on: date
     description: str | None
     category_id: int | None
+    installments: int | None
     is_deleted: bool
+
+
+class CardMovement(NamedTuple):
+    """What a statement needs to know of a movement of a credit card."""
+
+    account_id: int
+    kind: MovementKind
+    direction: MovementDirection
+    amount: Decimal
+    occurred_on: date
+    description: str | None
+    installments: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,6 +247,13 @@ class MovementRepositoryPort(Protocol):
 
     def net_totals_by_account(self) -> Mapping[int, Decimal]:
         """Return inflows minus outflows per account, ignoring deleted movements."""
+        ...
+
+    def list_for_cards(self, since: Mapping[int, date]) -> Sequence[CardMovement]:
+        """Return the movements of each account since a day, the oldest first.
+
+        They include the older purchases that may still have an installment to come.
+        """
         ...
 
     def period_totals(

@@ -161,6 +161,13 @@ def test_updating_from_version_0_5_keeps_the_data(integration_engine, services, 
     with integration_engine.begin() as connection:
         connection.execute(text("DROP TABLE recurring_dates, recurring_items, monthly_plans"))
         connection.execute(text("ALTER TABLE audit_events DROP COLUMN changes"))
+        connection.execute(text("ALTER TABLE movements DROP COLUMN installments"))
+        connection.execute(
+            text(
+                "ALTER TABLE accounts DROP COLUMN closing_day, DROP COLUMN due_day, "
+                "DROP COLUMN credit_limit, DROP COLUMN minimum_percent"
+            )
+        )
         connection.execute(
             text("UPDATE alembic_version SET version_num = '0002_closed_budget_amount'")
         )

@@ -166,11 +166,18 @@ def test_restoring_brings_everything_back(session_factory, services, data) -> No
 def test_a_backup_of_the_first_versions_can_still_be_restored(
     session_factory, services, data
 ) -> None:
-    """Up to 0.5.0 nothing repeated and there were no plans; everything else is the same."""
+    """Up to 0.5.0 nothing repeated, there were no plans and the cards had no dates."""
     added = ("recurring_items", "recurring_dates", "monthly_plans")
     content = json.loads("".join(services.backups.create()))
     for table in added:
         del content["data"][table]
+    empty = (
+        ("accounts", ("closing_day", "due_day", "credit_limit", "minimum_percent")),
+        ("movements", ("installments",)),
+    )
+    for table, columns in empty:
+        for row in content["data"][table]:
+            assert [row.pop(column) for column in columns] == [None] * len(columns)
     content |= {"schema_version": 1, "app_version": "0.5.0"}
     balances = {a.name: a.balance for a in services.accounts.list_all()}
 
@@ -182,6 +189,9 @@ def test_a_backup_of_the_first_versions_can_still_be_restored(
     del content["data"]["audit_events"]
     for table in added:
         del restored[table]
+    for table, columns in empty:
+        for row in restored[table]:
+            assert [row.pop(column) for column in columns] == [None] * len(columns)
     assert restored == content["data"]
 
 

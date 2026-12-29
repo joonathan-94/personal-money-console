@@ -34,6 +34,7 @@ from money_console.application.ports import MovementFilter
 from money_console.bootstrap import resolve_alembic_script_location
 from money_console.config.settings import load_settings, require_database_url
 from money_console.domain.account import Account
+from money_console.domain.credit_card import CardTerms
 from money_console.domain.enums import (
     AccountNature,
     AccountType,
@@ -68,6 +69,12 @@ CHECKING, WALLET, PIGGY_BANK, SAVINGS, CARD, DOLLARS, VOLUME = (
     "Tarjeta de crédito",
     "Cuenta USD",
     "Cuenta de volumen",
+)
+CARD_TERMS = CardTerms(
+    closing_day=20,
+    due_day=5,
+    credit_limit=Money(Decimal(1_500_000), CurrencyUnit.CLP),
+    minimum_percent=Decimal(5),
 )
 ACCOUNTS = (
     (CHECKING, AccountType.CHECKING, CurrencyUnit.CLP, 420_000),
@@ -182,6 +189,7 @@ def _save_account(
             currency=currency,
             initial_balance=Money(Decimal(balance), currency),
             initial_balance_date=opened_on,
+            card=CARD_TERMS if is_credit else None,
             uuid=_demo_uuid(name),
         )
     ).id
@@ -236,7 +244,8 @@ class _Demo:
             self._move(period, day, account, MovementKind.EXPENSE, varied, text, category, tags)
         self._transfer(period, 2, CHECKING, WALLET, 60_000, "Retiro de efectivo")
         self._transfer(period, 4, CHECKING, SAVINGS, 90_000, "Ahorro del mes")
-        self._transfer(period, 25, CHECKING, CARD, 120_000, "Pago de tarjeta")
+        if index > 0:
+            self._pay_card(period)
         if index % 2 == 0:
             self._transfer(period, 10, WALLET, PIGGY_BANK, 8_000, "Monedas a la alcancía")
         if index in (1, 4):
@@ -254,6 +263,17 @@ class _Demo:
                 "Diferencia al contar",
                 direction=MovementDirection.OUTFLOW,
             )
+        if index == 4:
+            self._move(
+                period,
+                12,
+                CARD,
+                MovementKind.EXPENSE,
+                239_940,
+                "Audífonos",
+                "Compras personales",
+                installments=6,
+            )
         if index == 3:
             self._move(
                 period,
@@ -266,6 +286,13 @@ class _Demo:
                 ("emergencia", "hogar"),
             )
 
+    def _pay_card(self, period: Period) -> None:
+        """Pay before its due date all that the card asked for the month before."""
+        closing = period.shift(-1).start.replace(day=CARD_TERMS.closing_day)
+        statement = self._services.cards.get_statement(self._accounts[CARD], closing)
+        amount = int(statement.total.amount)
+        self._transfer(period, 4, CHECKING, CARD, amount, "Pago de tarjeta")
+
     def _move(
         self,
         period: Period,
@@ -277,6 +304,7 @@ class _Demo:
         category: str | None = None,
         tags: Sequence[str] = (),
         direction: MovementDirection | None = None,
+        installments: int | None = None,
     ) -> None:
         occurred_on = period.start.replace(day=day)
         if occurred_on > self._today:
@@ -291,6 +319,7 @@ class _Demo:
                 category_id=self._categories[category] if category else None,
                 direction=direction,
                 tag_ids=frozenset(self._tags[name] for name in tags),
+                installments=installments,
             )
         )
 

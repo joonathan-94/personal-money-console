@@ -12,6 +12,7 @@ from decimal import Decimal
 from money_console.application.errors import ImportValidationError
 from money_console.application.ports import (
     ActivityRecord,
+    CardMovement,
     MovementFilter,
     MovementRow,
     MovementTotal,
@@ -90,12 +91,30 @@ class _FakeMovements(_FakeRepository):
                     r.occurred_on,
                     r.description,
                     r.category_id,
+                    r.installments,
                     r.is_deleted,
                 )
                 for r in sorted(self.rows.values(), key=lambda r: (r.occurred_on, r.id))
                 if include_deleted or not r.is_deleted
             ]
         )
+
+    def list_for_cards(self, since):
+        return [
+            CardMovement(
+                r.account_id,
+                r.kind,
+                r.direction,
+                r.amount.amount,
+                r.occurred_on,
+                r.description,
+                r.installments,
+            )
+            for r in sorted(self.rows.values(), key=lambda r: (r.occurred_on, r.id))
+            if not r.is_deleted
+            and r.account_id in since
+            and (r.installments or r.occurred_on >= since[r.account_id])
+        ]
 
     def search(self, criteria: MovementFilter, *, limit=None, offset=0, total=None):
         rows = [

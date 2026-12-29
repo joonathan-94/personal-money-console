@@ -16,6 +16,7 @@ from sqlalchemy import (
     Index,
     MetaData,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -63,6 +64,22 @@ class Account(Base):
             "OR (currency = 'UF' AND initial_balance = round(initial_balance, 4))",
             name="balance_precision",
         ),
+        CheckConstraint(
+            "(closing_day IS NULL AND due_day IS NULL AND credit_limit IS NULL "
+            "AND minimum_percent IS NULL) "
+            "OR (account_type = 'CREDIT' AND closing_day IS NOT NULL AND due_day IS NOT NULL "
+            "AND closing_day BETWEEN 1 AND 31 AND due_day BETWEEN 1 AND 31)",
+            name="card_days",
+        ),
+        CheckConstraint(
+            "credit_limit > 0 AND credit_limit = round(credit_limit, "
+            "CASE currency WHEN 'CLP' THEN 0 WHEN 'USD' THEN 2 ELSE 4 END)",
+            name="credit_limit",
+        ),
+        CheckConstraint(
+            "minimum_percent > 0 AND minimum_percent <= 100",
+            name="minimum_percent",
+        ),
         Index("ix_accounts_is_active", "is_active", postgresql_where=text("is_active")),
     )
 
@@ -78,6 +95,10 @@ class Account(Base):
         Numeric(18, 4), nullable=False, server_default=text("0")
     )
     initial_balance_date: Mapped[date] = mapped_column(Date, nullable=False)
+    closing_day: Mapped[int | None] = mapped_column(SmallInteger)
+    due_day: Mapped[int | None] = mapped_column(SmallInteger)
+    credit_limit: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    minimum_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -287,6 +308,10 @@ class Movement(Base):
             "OR (currency = 'UF' AND amount = round(amount, 4))",
             name="precision",
         ),
+        CheckConstraint(
+            "installments IS NULL OR (kind = 'EXPENSE' AND installments BETWEEN 2 AND 48)",
+            name="installments",
+        ),
         Index(
             "uq_movements_transfer_out",
             "transfer_id",
@@ -335,6 +360,12 @@ class Movement(Base):
             "linked_transfer_id",
             postgresql_where=text("linked_transfer_id IS NOT NULL"),
         ),
+        Index(
+            "ix_movements_installments",
+            "account_id",
+            "occurred_on",
+            postgresql_where=text("installments IS NOT NULL AND deleted_at IS NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=False), primary_key=True)
@@ -360,6 +391,7 @@ class Movement(Base):
     exchange_rate_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("exchange_rates.id"), nullable=True
     )
+    installments: Mapped[int | None] = mapped_column(SmallInteger)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

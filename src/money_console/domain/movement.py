@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
+from money_console.domain.credit_card import MAX_INSTALLMENTS, MIN_INSTALLMENTS
 from money_console.domain.enums import (
     DomainError,
     MovementDirection,
@@ -39,6 +40,7 @@ class Movement:
     transfer_id: int | None = None
     linked_transfer_id: int | None = None
     exchange_rate_id: int | None = None
+    installments: int | None = None
     id: int | None = None
     uuid: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
@@ -53,6 +55,7 @@ class Movement:
         self._check_direction()
         self._check_category()
         self._check_transfer()
+        self._check_installments()
         self.description = (self.description or "").strip() or None
 
     def _check_direction(self) -> None:
@@ -80,6 +83,16 @@ class Movement:
         if self.linked_transfer_id is not None and self.kind is not MovementKind.EXPENSE:
             raise MovementValidationError(
                 "linked_transfer_id is only allowed for EXPENSE fee movements."
+            )
+
+    def _check_installments(self) -> None:
+        if self.installments is None:
+            return
+        if self.kind is not MovementKind.EXPENSE:
+            raise MovementValidationError("Solo un gasto se paga en cuotas.")
+        if not MIN_INSTALLMENTS <= self.installments <= MAX_INSTALLMENTS:
+            raise MovementValidationError(
+                f"Las cuotas van de {MIN_INSTALLMENTS} a {MAX_INSTALLMENTS}."
             )
 
     @property

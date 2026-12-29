@@ -20,6 +20,7 @@ from sqlalchemy import (
     FromClause,
     Numeric,
     Select,
+    SmallInteger,
     String,
     Table,
     Text,
@@ -261,11 +262,16 @@ def _from_json(value: Any, column: Column[Any]) -> Any:
         raise ValueError(column.name)
     if isinstance(column.type, JSONB):
         return _parse_changes(value)
-    expected = bool if isinstance(column.type, Boolean) else str
-    if not isinstance(value, expected):
+    # A bool is an int too, so it is not enough to ask whether it is an instance.
+    # The other whole numbers are references, which travel as text.
+    plain = {Boolean: bool, SmallInteger: int}
+    expected = next((plain[kind] for kind in plain if isinstance(column.type, kind)), str)
+    if type(value) is not expected:
         raise TypeError(column.name)
-    if expected is bool:
-        return value
+    return value if expected is not str else _from_text(value, column)
+
+
+def _from_text(value: str, column: Column[Any]) -> Any:
     if column.foreign_keys or isinstance(column.type, PGUUID):
         return UUID(value)
     if isinstance(column.type, Numeric):

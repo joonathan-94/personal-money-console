@@ -22,7 +22,7 @@ from money_console.domain.account import Account
 from money_console.domain.category import Category
 
 # Increase it whenever a migration changes the tables, and say in _UPGRADES what changed.
-BACKUP_SCHEMA_VERSION = 4
+BACKUP_SCHEMA_VERSION = 5
 ROWS_PER_PIECE = 1000
 _LAST_CHANGE = re.compile(r'"last_change": "([^"]*)"')
 
@@ -170,11 +170,23 @@ def _add_changes(tables: BackupTables) -> BackupTables:
     return {**tables, "audit_events": events}
 
 
+def _add_cards(tables: BackupTables) -> BackupTables:
+    terms = dict.fromkeys(("closing_day", "due_day", "credit_limit", "minimum_percent"))
+    return {
+        **tables,
+        "accounts": [{**account, **terms} for account in tables.get("accounts", ())],
+        "movements": [
+            {**movement, "installments": None} for movement in tables.get("movements", ())
+        ],
+    }
+
+
 # How to read what each older version saved: one step per version, applied in order.
 _UPGRADES: Mapping[int, Callable[[BackupTables], BackupTables]] = {
     1: _add_recurring,
     2: _add_plans,
     3: _add_changes,
+    4: _add_cards,
 }
 
 
