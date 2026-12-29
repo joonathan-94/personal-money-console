@@ -2,7 +2,7 @@
 
 **Personal Money Console** es una aplicación de escritorio local y *offline-first* para la gestión consciente de finanzas personales, inspirada en el método japonés **Kakeibo**. Permite registrar y trazar cada movimiento de dinero, administrar cuentas y transferencias, planificar presupuestos y metas de ahorro, analizar reportes y reflexionar sobre hábitos financieros, manteniendo los datos bajo control local.
 
-> **Estado del proyecto:** MVP completo (F0 a F8), versión 0.5.0  
+> **Estado del proyecto:** MVP completo (F0 a F8), versión 0.6.0  
 > **Plataforma objetivo inicial:** Windows  
 > **Lenguaje principal:** Python  
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
@@ -19,6 +19,10 @@
 | Reportes | Revisión Kakeibo |
 |---|---|
 | ![Gastos por grupo y categoría](docs/images/reportes.png) | ![Comparación mensual y reflexión](docs/images/revision-kakeibo.png) |
+
+| Sugerencias al registrar | Historial de actividad |
+|---|---|
+| ![Formulario de un gasto: la lista de descripciones usadas y, al elegir una, la categoría y la cuenta completadas](docs/images/sugerencias.png) | ![Lista de lo creado, cambiado y eliminado, con los datos de antes y después de un gasto](docs/images/historial.png) |
 
 ![Inicio con el tema Matrix RGB: consola negra, letras verdes, detalles morados y tres sombras que acompañan el mes](docs/images/matrix-rgb.png)
 
@@ -45,6 +49,7 @@ Principios clave:
 Todas estas áreas están disponibles:
 - **Dashboard principal:** saldos por cuenta; ingresos, gastos y ahorro del mes comparados con los mismos días del mes anterior; tasa de ahorro, gasto diario promedio, gasto por grupo Kakeibo, mayores categorías, presupuestos, metas y accesos rápidos.
 - **Movimientos y cuentas:** registro, edición, eliminación, filtros, retiros de efectivo y transferencias entre cuentas (p. ej., cuenta corriente/vista, efectivo, ahorro o cuentas de ahorro previsional/voluntaria como Cuenta 2).
+- **Sugerencias y avisos:** al escribir la descripción se completan la categoría, la cuenta y el monto habituales, y la aplicación pregunta si algo parece repetido, fuera de lo normal o pendiente en Recurrentes. Se calcula en el equipo, sin Internet, y se puede apagar.
 - **Categorías y método Kakeibo:** clasificación articulada con los cuatro grupos Kakeibo (*Survival*, *Optional*, *Culture*, *Extra*) y categorías personalizables.
 - **Presupuestos y metas de ahorro:** planificación mensual, seguimiento de límites y aportes/retiros hacia metas.
 - **Recurrentes y próximos pagos:** ingresos, gastos y transferencias semanales, mensuales o anuales que la aplicación propone en su fecha. Solo se registran al confirmarlos.
@@ -55,7 +60,7 @@ Todas estas áreas están disponibles:
 - **Manual de ayuda:** dentro de la aplicación, sin conexión, con índice y búsqueda.
 - **Temas:** automático (sigue a Windows), claro, oscuro y Matrix RGB, de estilo consola.
 - **Lectura cómoda:** tres tamaños de texto, contraste reforzado y tonos cálidos con menos luz azul, en cualquier tema. Los colores se distinguen también con daltonismo.
-- **Historial de actividad:** qué se creó, cambió o eliminó y cuándo, con el valor de antes y el de después, y los accesos de cada usuario.
+- **Historial de actividad:** qué se creó, cambió o eliminó y cuándo, con todos los datos antes y después. Con búsqueda, filtros y acceso desde cada sección, y con los accesos de cada usuario.
 - **Conversiones CLP / USD / UF:** conversiones y referencias en ambos sentidos con registro de valores y fechas, sin alterar cálculos históricos.
 
 ---
@@ -179,7 +184,9 @@ Los montos se escriben con punto para los miles y coma para los decimales (`1.23
 
 En las listas, `Enter` abre la fila elegida, `Supr` la elimina (siempre pregunta antes) y el botón derecho muestra lo que puedes hacer con ella. Los gráficos muestran las cifras exactas al pasar el ratón.
 
-El mismo menú ofrece **Ver historial**, con todo lo que ocurrió con esa fila. El historial completo está en **Ver > Historial de actividad**.
+El mismo menú ofrece **Ver historial**, con todo lo que ocurrió con esa fila. El botón **Historial** de cada sección muestra lo que se hizo en ella, y `Ctrl+H`, todo.
+
+Al registrar un movimiento, `↓` en la descripción muestra las que más usas.
 
 El tema se elige con el botón al pie del menú lateral o en **Ver > Tema**, cambia al instante y se recuerda. Ahí mismo están el tamaño del texto, el contraste reforzado y los tonos cálidos. Las transiciones (listas, menús, botones, secciones, cambio de tema, cifras y gráficos) y las animaciones de Matrix RGB se apagan en **Ajustes**; tampoco se muestran si Windows tiene desactivados los efectos de animación.
 
@@ -230,7 +237,7 @@ En **Archivo > Exportar a CSV** e **Importar desde CSV** se intercambian movimie
 |---|---|---|
 | Cuentas | `nombre`, `tipo`, `moneda`, `saldo_inicial`, `fecha_saldo_inicial` | `naturaleza`, `activa`, `uuid` |
 | Categorías | `nombre`, `grupo` | `activa`, `uuid` |
-| Movimientos | `fecha`, `tipo`, `cuenta`, `monto` | `moneda`, `sentido`, `categoria`, `etiquetas`, `descripcion`, `uuid`, `cuenta_uuid`, `categoria_uuid` |
+| Movimientos | `fecha`, `tipo`, `cuenta`, `monto` | `moneda`, `sentido`, `categoria`, `etiquetas`, `descripcion`, `cuotas`, `uuid`, `cuenta_uuid`, `categoria_uuid` |
 
 - Importa primero cuentas y categorías, y después movimientos. Las etiquetas deben existir.
 - Fechas: `2026-01-31`, `31-01-2026` o `31/01/2026`. Números: sin separador de miles y con coma para los decimales (`1500,75`). Las deudas llevan saldo inicial negativo.

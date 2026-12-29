@@ -97,7 +97,7 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 ### 4.5 Historial, edición, soft delete y auditoría
 - Los movimientos pueden editarse o eliminarse con confirmación explícita.
 - La eliminación de movimientos es lógica mediante `deleted_at`; no se borra físicamente en operación normal.
-- Se registran eventos simples de auditoría (`entity_type`, `entity_id`, `action`, `occurred_at`, `summary`, `changes`) para altas, ediciones, eliminaciones, restauraciones y cambios relevantes.
+- Se registran eventos de auditoría (`entity_type`, `entity_id`, `action`, `occurred_at`, `summary`, `changes`) para altas, ediciones, eliminaciones, restauraciones y cambios relevantes. Guardar sin cambios no genera ninguno.
 - Cuentas, categorías, metas y etiquetas se desactivan o archivan; no se eliminan si tienen historial.
 - Las tasas/indicadores son inmutables: una corrección crea un nuevo registro, no sobrescribe el anterior.
 - Los presupuestos de períodos cerrados se conservan históricamente y no se recalculan silenciosamente.
@@ -198,7 +198,7 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 - No se permiten montos cero, fechas inválidas ni precisión excedida.
 
 **Reglas de edición**
-- Editar un movimiento genera evento de auditoría y actualiza `updated_at`.
+- Editar un movimiento actualiza `updated_at` y, si algo cambió, genera un evento de auditoría. Sus etiquetas forman parte de él.
 - Cambiar categoría, cuenta, monto o fecha debe validar invariantes y consistencia de transferencias asociadas.
 - Eliminar una pierna de transferencia directamente no está permitido; se elimina la transferencia completa.
 
@@ -403,12 +403,13 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 | `action` | texto | `CREATE`, `UPDATE`, `SOFT_DELETE`, `RESTORE`, `DEACTIVATE`, `ARCHIVE`, etc. |
 | `occurred_at` | TIMESTAMPTZ | Fecha/hora |
 | `summary` | texto | Resumen legible del cambio |
-| `changes` | mapa opcional | Campos modificados, con su valor anterior y el nuevo |
+| `changes` | mapa opcional | Cada campo del registro, con su valor anterior y el nuevo; son iguales si no cambió |
 
 **Invariantes**
 - Append-only en operación normal.
 - No reemplaza soft delete ni historial de tasas; los complementa.
-- Desde la 0.6.0 guarda el valor anterior y el nuevo de cada campo relevante; en un borrado definitivo, los últimos valores. Las cuentas y categorías se guardan por su nombre de ese momento. De las reflexiones Kakeibo solo consta qué respuesta cambió.
+- Desde la 0.6.0 guarda el registro completo, antes y después, así que se entiende por sí solo aunque ese registro cambie otra vez o se borre. Las cuentas, categorías, metas y etiquetas constan por su nombre de ese momento. De las reflexiones Kakeibo solo consta qué respuesta cambió.
+- Los datos que no guardaron los eventos más antiguos se completan al leerlos con los valores actuales, y se indica.
 - No se requiere auditoría de nivel empresarial: no hay firmas ni protección frente a quien tenga acceso directo a la base.
 
 ---
@@ -558,6 +559,21 @@ Módulo `domain/credit_card.py`, sin acceso a datos.
 - Siempre se cumple: por pagar + próximo estado + estados posteriores = deuda, salvo que haya saldo a favor.
 - La deuda inicial entra en el estado de su fecha. Un corte cuenta como cerrado al día siguiente.
 
+### 7.9 Sugerencias y avisos (0.6.0)
+Módulos `domain/habits.py`, `domain/doubts.py` y `domain/text.py`, sin acceso a datos. Dos textos se comparan sin acentos, mayúsculas ni signos.
+
+**Lo habitual (`Habits`)**, a partir de los últimos 5.000 movimientos con descripción de dos años:
+- Agrupa los de igual descripción. Cada uno pesa la mitad que otro 90 días más nuevo, así que una costumbre nueva reemplaza pronto a la anterior.
+- `complete`: las palabras conocidas están ordenadas, y una búsqueda binaria encuentra las que empiezan como lo escrito.
+- `recall`: propone la categoría y la cuenta que reúnan el 60 % del peso, y el último monto si al menos la mitad de los recientes repite el anterior. Para una descripción nueva, la categoría en la que coincida el 75 % de las parecidas, sin contar números ni palabras como «de» o «con».
+
+**Lo que puede ser un error**; el usuario decide:
+- `find_repeated`: mismo monto y una descripción equivalente, con tres días de diferencia como máximo. Sin descripción, solo el mismo día, cuenta y categoría. Si ya hubo dos así de cercanos, es una costumbre y no se pregunta.
+- `find_usual`: un monto que supera a la vez el triple de la mediana, la mediana más cuatro desviaciones medianas y 1,25 veces el mayor. La mediana no se altera por un gasto excepcional. Exige cinco movimientos con esa descripción u ocho de su categoría.
+- `find_pending`: una fecha sin responder de un recurrente parecido, a siete días como máximo.
+
+El servicio pregunta después de escribir el movimiento y antes de confirmar la transacción (`NeedsConfirmationError`): si el usuario no insiste, no queda rastro.
+
 ---
 
 ## 8. Invariantes globales
@@ -602,6 +618,7 @@ Son candidatos para trazabilidad y pruebas; no implican infraestructura de event
 | Configuración y arranque | Configuración de aplicación; diagnóstico de BD; no es núcleo de dominio |
 | Cuentas | `Account`, `BalanceCalculator` |
 | Movimientos | `Movement`, `AuditEvent` |
+| Sugerencias y avisos | `Habits`, `find_repeated`, `find_usual`, `find_pending` |
 | Transferencias y retiros | `Transfer`, `Movement` (piernas), `TransferService` |
 | Categorías Kakeibo | `Category`, `KakeiboGroup` |
 | Presupuestos | `Budget`, `BudgetProgressCalculator` |

@@ -420,11 +420,16 @@ Estas restricciones garantizan a lo más una pierna de salida, una de entrada y 
 | `action` | VARCHAR(30) | No | `CREATE`, `UPDATE`, `SOFT_DELETE`, `RESTORE`, `DEACTIVATE`, `ARCHIVE`, etc. |
 | `occurred_at` | TIMESTAMPTZ | No | Default `now()` |
 | `summary` | TEXT | No | Resumen legible |
-| `changes` | JSONB | Sí | `{campo: [antes, después]}`; `null` como valor si el contenido es privado. Desde la migración `0005` |
+| `changes` | JSONB | Sí | `{campo: [antes, después]}` con todos los campos; `null` como valor si el contenido es privado y cambió. Desde la migración `0005` |
 
 **Restricciones**
 - `ck_audit_events_reference`: `entity_id IS NOT NULL OR entity_uuid IS NOT NULL`.
 - Append-only; sin `updated_at` ni borrado lógico.
+
+**Contenido de `changes`**
+- Los valores son textos: los montos llevan su moneda y las referencias, el nombre que tenían. Un identificador no significaría nada después de restaurar un respaldo.
+- Un campo sin cambios lleva dos textos iguales. Uno vacío antes y después no se guarda.
+- Los eventos más antiguos tienen `changes` vacío o solo lo que cambió. No se reescriben: se completan al leerlos.
 
 ---
 
@@ -549,6 +554,7 @@ Los índices únicos parciales de `movements` y `budgets` también sirven como �
 
 ### 8.2 Búsqueda de texto
 - MVP: búsqueda con `ILIKE` sobre `movements.description` apoyada en los índices de fecha/cuenta; no se habilita `pg_trgm` inicialmente.
+- Desde la 0.6.0, una expresión regular por palabra con todas las formas de cada letra (`[aAáÁ…]`), también en `audit_events.changes`. No necesita `unaccent` ni depende del idioma de la base. Con 50.000 movimientos: 22 ms, frente a 16 de `ILIKE` y 91 o más si se quitan los acentos de cada fila.
 - Post-MVP: evaluar `pg_trgm`/GIN si el volumen o la experiencia de búsqueda lo requieren.
 
 ### 8.3 Saldos y consolidación
@@ -777,7 +783,7 @@ python -m money_console.infrastructure.seeds.demo --database-url "$MONEY_CONSOLE
 - Sin particionamiento de tablas.
 - Sin triggers complejos de negocio; integridad fuerte en dominio/aplicación y transacciones, con `CHECK`/`FK`/`UNIQUE` en BD.
 - Sin `pgcrypto`; se usa `gen_random_uuid()` nativo.
-- Sin tablas de auditoría por entidad: `audit_events` guarda en una sola columna los campos que cambiaron.
+- Sin tablas de auditoría por entidad: `audit_events` guarda en una sola columna el registro completo, antes y después.
 - Sin columna materializada de saldo ni saldo consolidado en BD.
 - Sin tabla de estados de cuenta: se calculan desde los movimientos, así una corrección nunca deja un estado desactualizado.
 - Sin borrado físico de entidades con historial; soft delete/desactivación.

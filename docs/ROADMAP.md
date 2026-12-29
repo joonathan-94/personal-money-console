@@ -364,10 +364,8 @@ Demostrables en GitHub, sin esperar al final:
 | 0.3.0 | Respaldos automáticos e instalador para Windows | Publicada |
 | 0.4.0 | Usuarios con finanzas separadas, roles e inicio de sesión | Publicada |
 | 0.5.0 | Nuevo diseño, animaciones, primeros pasos guiados y manual de ayuda integrado | Publicada |
-| 0.6.0 | Optimización general (9.2), movimientos recurrentes, plan del mes, opciones de lectura, historial de actividad, tarjetas con corte y pago, sugerencias | En curso |
+| 0.6.0 | Optimización general (9.2), movimientos recurrentes, plan del mes, opciones de lectura, historial de actividad, tarjetas con corte y pago, sugerencias y avisos | Publicada |
 | 1.0.0 | Ajustes finales y revisión completa | Pendiente |
-
-De la 0.6.0 ya están la optimización general, los recurrentes con próximos pagos, el plan del mes con colchón y proyección, una revisión de toda la interfaz (controles, avisos, transiciones y uso con teclado), paletas y opciones para leer mejor, el historial de actividad y las tarjetas con corte, pago y cuotas.
 
 Cada versión es utilizable por sí sola, por lo que el orden puede cambiar al terminar cualquiera.
 
@@ -399,6 +397,8 @@ Sin cambios apreciables: la primera página de Movimientos (60 a 150 ms, según 
 | Abrir: tiempo hasta ver algo en pantalla | unos 2 s | unos 0,4 s |
 
 **Límites conocidos** con ese volumen: restaurar un respaldo tarda unos 130 s, revisarlo usa unos 2 GB de memoria y la ventana puede detenerse hasta 3 s. No se agregaron índices ni saldos acumulados: con 50.000 movimientos todas las pantallas tardan menos de 80 ms.
+
+Después de esta medición, la 0.6.0 cambió la forma de restaurar: con 57.000 movimientos y su historial completo, de 18 a 8 s.
 
 Se repite con `demo_seed --extra-movements 500000` y `scripts/measure_performance.py` (con `--files`, respaldo y CSV). Las tasas adicionales se cargaron aparte.
 
