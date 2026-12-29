@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "money-console"
-version = "0.5.0"
+version = "0.6.0"
 description = "Local, offline-first desktop app for mindful personal finance management inspired by the Kakeibo method."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
