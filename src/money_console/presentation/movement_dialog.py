@@ -10,18 +10,49 @@ from PySide6.QtWidgets import QLineEdit, QListWidget, QListWidgetItem, QWidget
 from money_console.application import AppServices, MovementInput, MovementService
 from money_console.application.dto import AccountOptionDTO, CategoryDTO, MovementDTO, TagDTO
 from money_console.config.settings import AppSettings
+from money_console.domain.credit_card import (
+    MAX_INSTALLMENTS,
+    CardEntry,
+    CardTerms,
+    installment_of,
+)
 from money_console.domain.enums import AccountNature, MovementDirection, MovementKind
+from money_console.domain.money import Money, round_to_unit
 from money_console.presentation.formatting import (
     KAKEIBO_GROUP_HINTS,
     KAKEIBO_GROUP_LABELS,
     MOVEMENT_KIND_LABELS,
     InputError,
+    format_date,
 )
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import scaled
-from money_console.presentation.widgets import AmountEdit, ChoiceBox, DateEdit, FormDialog, Note
+from money_console.presentation.widgets import (
+    AmountEdit,
+    ChoiceBox,
+    DateEdit,
+    FormDialog,
+    Note,
+    NumberEdit,
+)
 
 TAGS_HEIGHT = 112  # Five tags.
+CARD_LINES = 2
+
+
+def describe_purchase(terms: CardTerms, purchase: CardEntry) -> str:
+    """Say when a purchase with a card will have to be paid."""
+    first = terms.statement_of(purchase.occurred_on)
+    closing, due = format_date(first.closing), format_date(first.due)
+    count = purchase.installments
+    if count == 1:
+        return f"Entra en el estado que cierra el {closing} y se paga hasta el {due}."
+    asked = purchase.asked_in(terms, first)
+    share = installment_of(purchase.amount, count)
+    amounts = f"{count} cuotas de {share}"
+    if asked is not None and asked[1] != share:
+        amounts = f"Una cuota de {asked[1]} y {count - 1} de {share}"
+    return f"{amounts}. La primera entra en el estado que cierra el {closing}."
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +161,9 @@ class MovementDialog(FormDialog):
 
         self.form.addRow("Cuenta:", self.account_box)
         self.form.addRow("Fecha:", self.date_edit)
+        self._cards = {account.id: account for account in lookups.accounts if account.card}
+        if kind is MovementKind.EXPENSE:
+            self._add_installments(movement)
         self.form.addRow("Descripción:", self.description_edit)
 
         self.tag_list = QListWidget(self)
@@ -155,6 +189,51 @@ class MovementDialog(FormDialog):
             if self.direction_box is not None:
                 self.direction_box.set_value(movement.direction)
 
+    def _add_installments(self, movement: MovementDTO | None) -> None:
+        """Only for a card with a closing day, or to correct what already has installments."""
+        count = movement.installments if movement else None
+        self._keeps_installments = count is not None
+        self.installments_edit = NumberEdit(1, MAX_INSTALLMENTS, count or 1, self)
+        self.installments_edit.setSpecialValueText("Sin cuotas")
+        self.card_label = Note(parent=self)
+        # It changes while typing and the rows must not move.
+        self.card_label.setMinimumHeight(self.fontMetrics().lineSpacing() * CARD_LINES)
+        self.card_label.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.form.addRow("Cuotas sin interés:", self.installments_edit)
+        self.form.addRow("", self.card_label)
+        for changed in (
+            self.account_box.currentIndexChanged,
+            self.installments_edit.valueChanged,
+            self.amount_edit.textChanged,
+            self.date_edit.dateChanged,
+        ):
+            changed.connect(self._sync_installments)
+        self._sync_installments()
+
+    def _sync_installments(self) -> None:
+        card = self._cards.get(self.account_box.value())
+        shown = card is not None or self._keeps_installments
+        self.form.setRowVisible(self.installments_edit, shown)
+        self.form.setRowVisible(self.card_label, card is not None)
+        if card is None:
+            return
+        try:
+            amount = round_to_unit(self.amount_edit.value(), card.currency)
+        except InputError:
+            self.card_label.setText("El gasto cuenta completo en su fecha.")
+            return
+        purchase = CardEntry(
+            self.date_edit.value(), Money(amount, card.currency), self.installments_edit.value()
+        )
+        self.card_label.setText(describe_purchase(card.card, purchase))
+        self.make_room()
+
+    def _read_installments(self) -> int | None:
+        if self._kind is not MovementKind.EXPENSE:
+            return None
+        used = self.form.isRowVisible(self.installments_edit) and self.installments_edit.value() > 1
+        return self.installments_edit.value() if used else None
+
     def _explain_group(self) -> None:
         group = self._groups.get(self.category_box.value())
         self.hint_label.setText(
@@ -168,6 +247,7 @@ class MovementDialog(FormDialog):
         if self.category_box is not None:
             self.category_box.set_value(None)
             self.category_box.set_value(self._initial_category_id)
+            self.installments_edit.setValue(1)
         for row in range(self.tag_list.count()):
             self.tag_list.item(row).setCheckState(Qt.CheckState.Unchecked)
         self.amount_edit.setFocus()
@@ -195,6 +275,7 @@ class MovementDialog(FormDialog):
             direction=self.direction_box.value() if self.direction_box else None,
             exchange_rate_id=self._movement.exchange_rate_id if self._movement else None,
             tag_ids=self.selected_tag_ids(),
+            installments=self._read_installments(),
         )
         if self._movement is None:
             return lambda: self._service.create(data)

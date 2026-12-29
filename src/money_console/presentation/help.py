@@ -43,7 +43,7 @@ FOLDER = Path(__file__).with_name("manual")
 LINK_SCHEME = "tema"
 INDEX: Mapping[str, tuple[str, ...]] = {
     "Para empezar": ("primeros-pasos", "kakeibo", "dudas"),
-    "Día a día": ("inicio", "movimientos", "transferencias", "cuentas"),
+    "Día a día": ("inicio", "movimientos", "transferencias", "cuentas", "tarjetas"),
     "Planificación": ("presupuestos", "metas", "revision", "recurrentes", "plan"),
     "Análisis": ("reportes",),
     "Configuración": ("categorias", "etiquetas", "tasas", "usuarios", "ajustes", "atajos"),

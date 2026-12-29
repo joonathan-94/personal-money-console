@@ -465,6 +465,8 @@ class MovementsPage(Page):
         if movement.category_name and movement.kakeibo_group:
             group = KAKEIBO_GROUP_LABELS[movement.kakeibo_group]
             parts.append(f"{movement.category_name} ({group})")
+        if movement.installments:
+            parts.append(f"En {movement.installments} cuotas")
         if movement.tags:
             parts.append("Etiquetas: " + ", ".join(tag.name for tag in movement.tags))
         if movement.is_deleted:

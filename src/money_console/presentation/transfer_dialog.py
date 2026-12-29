@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer
@@ -10,6 +11,7 @@ from money_console.application import TransferInput, TransferService
 from money_console.application.dto import AccountDTO, TransferDTO, TransferQuote
 from money_console.config.settings import AppSettings
 from money_console.domain.enums import AccountNature, AccountType
+from money_console.domain.money import Money
 from money_console.presentation.errors import error_message
 from money_console.presentation.formatting import InputError, format_date, format_decimal
 from money_console.presentation.movement_dialog import MovementLookups
@@ -18,6 +20,24 @@ from money_console.presentation.widgets import AmountEdit, ChoiceBox, DateEdit, 
 
 QUOTE_DELAY_MS = 250
 QUOTE_LINES = 3
+
+
+@dataclass(frozen=True, slots=True)
+class CardPayment:
+    """A transfer to a credit card. Without an amount, the user writes it."""
+
+    card_id: int
+    amount: Money | None
+
+
+def payment_accounts(
+    lookups: MovementLookups, card_id: int
+) -> tuple[list[AccountDTO], list[AccountDTO]]:
+    """Return the accounts with own money, from which a card can be paid, and the card."""
+    return (
+        [a for a in lookups.accounts if a.is_active and a.nature is AccountNature.ASSET],
+        [a for a in lookups.accounts if a.id == card_id],
+    )
 
 
 def transfer_accounts(
@@ -69,15 +89,27 @@ class TransferDialog(FormDialog):
         transfer: TransferDTO | None = None,
         *,
         withdrawal: bool = False,
+        payment: CardPayment | None = None,
     ) -> None:
         title = "Retiro de efectivo" if withdrawal else "Nueva transferencia"
+        if payment is not None:
+            title = "Pagar tarjeta"
         super().__init__("Editar transferencia" if transfer else title, runner, parent)
+        if payment is not None:
+            self.help_topic = "tarjetas"
         self._service = service
         self._transfer = transfer
         self._accounts = {account.id: account for account in lookups.accounts}
         self._last_quote = 0
 
-        sources, destinations = transfer_accounts(lookups, withdrawal=withdrawal, transfer=transfer)
+        self._payment = payment
+        self._placed_in: AmountEdit | None = None
+        if payment is None:
+            sources, destinations = transfer_accounts(
+                lookups, withdrawal=withdrawal, transfer=transfer
+            )
+        else:
+            sources, destinations = payment_accounts(lookups, payment.card_id)
         self.from_box = ChoiceBox(_labels(sources), self)
         self.to_box = ChoiceBox(_labels(destinations), self)
         self.amount_label = QLabel(self)
@@ -112,6 +144,8 @@ class TransferDialog(FormDialog):
             self._fill(transfer)
         else:
             self._choose_defaults(sources, destinations, settings)
+        if payment is not None:
+            self.description_edit.setText(f"Pago de {destinations[0].name}")
 
         self._quote_timer = QTimer(self)
         self._quote_timer.setSingleShot(True)
@@ -140,10 +174,13 @@ class TransferDialog(FormDialog):
         self, sources: list[AccountDTO], destinations: list[AccountDTO], settings: AppSettings
     ) -> None:
         """Start with the preferred account and, if possible, avoid a currency conversion."""
+        is_payment = self._payment is not None
         source = max(
             sources,
             key=lambda account: (
+                is_payment and account.currency is destinations[0].currency,
                 account.id == settings.ui.default_account_id,
+                is_payment and account.account_type is AccountType.CHECKING,
                 account.currency == settings.general.base_currency,
             ),
         )
@@ -168,7 +205,19 @@ class TransferDialog(FormDialog):
         self.received_label.setText(f"Recibido en {destination.currency.value}:")
         self.form.setRowVisible(self.received_edit, self.is_cross_currency)
         self.form.setRowVisible(self.quote_label, self.is_cross_currency)
+        self._place_payment()
         self._request_quote()
+
+    def _place_payment(self) -> None:
+        """Write what the card asks for in the field that has its currency."""
+        if self._payment is None or self._payment.amount is None:
+            return
+        field = self.received_edit if self.is_cross_currency else self.amount_edit
+        if field is not self._placed_in:
+            if self._placed_in is not None:
+                self._placed_in.clear()
+            field.set_value(self._payment.amount.amount)
+            self._placed_in = field
 
     def _sync_fee(self) -> None:
         self.fee_category_box.setEnabled(bool(self.fee_edit.text().strip()))

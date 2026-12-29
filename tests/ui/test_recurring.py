@@ -251,7 +251,7 @@ def test_home_shows_the_next_dates_and_registers_them(
     assert first.when_label.text() == "Atrasado 1 día · -$21.990"
     assert (first.name_label.text(), third.name_label.text()) == ("Internet", "Seguro")
     assert second.name_label.text().endswith("…") and "no cabe entero" in second.toolTip()
-    assert strip.count_label.text() == "1 sin confirmar"
+    assert strip.count_label.text() == "1 atrasado"
 
     qtbot.mouseClick(first, Qt.MouseButton.LeftButton)
     open_form().submit()

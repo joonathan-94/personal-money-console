@@ -223,6 +223,9 @@ class DashboardPage(Page):
         )
 
     def _confirm_date(self, entry: UpcomingDTO) -> None:
+        if entry.card_id is not None:
+            self.pay_card(entry.card_id, entry.amount)
+            return
         dialog = ConfirmDateDialog(self.services.recurring, self._runner, self, entry)
         self.open_form(dialog, dialog.done_text)
 

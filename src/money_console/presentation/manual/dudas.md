@@ -10,7 +10,7 @@ Busca primero un movimiento que falte o esté repetido. Si no lo encuentras, usa
 
 ## ¿Cómo registro una compra con tarjeta de crédito?
 
-La compra es un gasto en la cuenta de la tarjeta. El pago de la tarjeta es una [transferencia](tema:transferencias) desde tu banco. Así el gasto se cuenta una sola vez.
+La compra es un gasto en la cuenta de la tarjeta. El pago de la tarjeta es una [transferencia](tema:transferencias) desde tu banco. Así el gasto se cuenta una sola vez. Para seguir su corte, sus cuotas y su fecha de pago, mira [Tarjetas de crédito](tema:tarjetas).
 
 ## Eliminé un movimiento por error
 

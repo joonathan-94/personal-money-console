@@ -382,7 +382,8 @@ class UpcomingStrip(QFrame):
     def show_entries(self, entries: Sequence[UpcomingDTO]) -> None:
         self.setVisible(bool(entries))
         late = sum(entry.is_late for entry in entries)
-        self.count_label.setText(f"{late} sin confirmar" if late else f"{len(entries)} en 30 días")
+        delayed = f"{late} {'atrasado' if late == 1 else 'atrasados'}"
+        self.count_label.setText(delayed if late else f"{len(entries)} en 30 días")
         self.count_label.set_tone(Tone.WARNING if late else Tone.MUTED)
         room = SHOWN_DATES if text_scale() == 1 else SHOWN_DATES - 1  # Never cut an amount.
         entries = entries[:room]

@@ -6,7 +6,7 @@ Mover dinero entre tus cuentas no es ganar ni gastar. Por eso una transferencia 
 
 - *Ahorrar:* de tu cuenta del banco a la de ahorro.
 - *Sacar efectivo:* **Retirar efectivo** lleva dinero de una cuenta a una de tipo **Efectivo**.
-- *Pagar la tarjeta:* de tu banco a la cuenta de la tarjeta.
+- *Pagar la tarjeta:* de tu banco a la cuenta de la tarjeta. Con **Pagar tarjeta** se abre con el monto escrito; más en [Tarjetas de crédito](tema:tarjetas).
 
 Se abren desde [Movimientos](tema:movimientos), o con `Ctrl+T` y `Ctrl+R`.
 

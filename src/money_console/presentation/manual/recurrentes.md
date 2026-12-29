@@ -20,6 +20,8 @@ Los pagos atrasados y los de los próximos 30 días aparecen en esta sección y,
 - **Confirmar** registra el movimiento. Antes puedes corregir el monto y la fecha, por ejemplo si la cuenta de la luz llegó más alta. También puedes hacerlo antes de la fecha.
 - **Omitir** descarta solo esa fecha, sin registrar nada.
 
+Lo que pide una [tarjeta](tema:tarjetas) también aparece en la lista, con el botón **Pagar**. No se puede omitir: desaparece cuando la pagas.
+
 Si desactivaste su cuenta o su categoría, edita el recurrente y elige otra antes de confirmar.
 
 Cada fecha se responde una sola vez, así que no se puede registrar dos veces por error. Las que nadie responde en un año dejan de proponerse.

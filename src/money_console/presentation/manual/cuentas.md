@@ -14,7 +14,9 @@ El saldo actual es el inicial más todos tus movimientos. No se escribe a mano: 
 
 ## Tarjetas de crédito
 
-Una tarjeta muestra lo que debes, en negativo. Compra con ella registrando gastos, y págala con una [transferencia](tema:transferencias).
+Una tarjeta muestra lo que debes, en negativo. Compra con ella registrando gastos, y págala con **Pagar tarjeta** o con una [transferencia](tema:transferencias).
+
+Si indicas su día de corte y su día de pago, debajo de la lista verás cuánto pagar y hasta cuándo. Más en [Tarjetas de crédito](tema:tarjetas).
 
 ## Desactivar
 
