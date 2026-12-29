@@ -61,6 +61,7 @@ COLUMNS: dict[CsvKind, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "categoria",
             "etiquetas",
             "descripcion",
+            "cuotas",
             "uuid",
             "cuenta_uuid",
             "categoria_uuid",
@@ -203,6 +204,7 @@ def _export_movements(uow: UnitOfWork) -> Iterable[dict[str, str]]:
             "categoria": category_name,
             "etiquetas": tag_cells.get(movement.id, ""),
             "descripcion": escape_text(movement.description or ""),
+            "cuotas": str(movement.installments or ""),
             "uuid": str(movement.uuid),
             "cuenta_uuid": account_uuid,
             "categoria_uuid": category_uuid,
@@ -363,6 +365,7 @@ def _plan_movements(
             occurred_on=row.date("fecha"),
             description=row.text("descripcion") or None,
             category_id=category.id if category else None,
+            installments=_installments(row, account),
             uuid=uuid or uuid4(),
         )
         check_date(movement.occurred_on)
@@ -403,6 +406,17 @@ def _direction(row: Row, kind: MovementKind) -> MovementDirection:
     if fixed not in (None, direction):
         raise CellError(f"El sentido de un movimiento «{MOVEMENT_KIND_LABELS[kind]}» no coincide.")
     return direction
+
+
+def _installments(row: Row, account: Account) -> int | None:
+    if not row.text("cuotas"):
+        return None
+    if account.account_type is not AccountType.CREDIT:
+        raise CellError("Las cuotas solo se usan en compras con tarjeta de crédito.")
+    count = row.number_value("cuotas")
+    if count != count.to_integral_value():
+        raise CellError("«cuotas» debe ser un número entero.")
+    return None if count == 1 else int(count)
 
 
 def _find_tag(tags: dict[str, Tag], name: str) -> Tag:

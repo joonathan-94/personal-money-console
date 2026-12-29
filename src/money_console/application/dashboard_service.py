@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 from money_console.application.budget_service import build_budget_period
+from money_console.application.card_service import review_cards
 from money_console.application.dto import (
     AccountDTO,
     DashboardDTO,
@@ -69,7 +70,8 @@ class DashboardService:
             )
             categories = {category.id: category for category in uow.categories.list_all()}
             budgets = build_budget_period(uow, current, alert_threshold, categories)
-            upcoming = list_upcoming(uow, accounts, categories.values(), today)
+            cards = review_cards(uow, accounts, net_totals, today)
+            upcoming = list_upcoming(uow, accounts, categories.values(), cards, today)
             plans = uow.plans.find([current.shift(-1), current])
             return DashboardDTO(
                 overview=overview,

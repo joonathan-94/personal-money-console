@@ -23,7 +23,12 @@ from money_console.application.errors import ConflictError, NotFoundError, Valid
 from money_console.application.goal_allocations import save_movement
 from money_console.application.ports import MovementFilter, UnitOfWork, UnitOfWorkFactory
 from money_console.domain.account import Account
-from money_console.domain.enums import AccountNature, MovementDirection, MovementKind
+from money_console.domain.enums import (
+    AccountNature,
+    AccountType,
+    MovementDirection,
+    MovementKind,
+)
 from money_console.domain.money import Money
 from money_console.domain.movement import Movement
 
@@ -51,6 +56,7 @@ class MovementInput:
     direction: MovementDirection | None = None
     exchange_rate_id: int | None = None
     tag_ids: frozenset[int] = frozenset()
+    installments: int | None = None
 
     def resolve_direction(self) -> MovementDirection:
         if self.kind not in (*_FIXED_DIRECTIONS, MovementKind.ADJUSTMENT):
@@ -87,6 +93,7 @@ class MovementService:
             description=data.description,
             category_id=data.category_id,
             exchange_rate_id=data.exchange_rate_id,
+            installments=data.installments,
         )
         return cls._save(uow, movement, data.tag_ids)
 
@@ -112,6 +119,7 @@ class MovementService:
                 description=data.description,
                 category_id=data.category_id,
                 exchange_rate_id=data.exchange_rate_id,
+                installments=data.installments,
             )
             result = self._to_dto(uow, self._save(uow, movement, data.tag_ids))
             uow.commit()
@@ -200,6 +208,9 @@ class MovementService:
                 "Los ingresos solo se registran en cuentas con dinero tuyo, no en deudas."
             )
 
+        if data.installments is not None and account.account_type is not AccountType.CREDIT:
+            raise ValidationError("Las cuotas solo se usan en compras con tarjeta de crédito.")
+
         if data.category_id is not None:
             require_category(
                 uow, data.category_id, current_id=current.category_id if current else None
@@ -271,6 +282,7 @@ class MovementService:
                     kakeibo_group=category.kakeibo_group if category else None,
                     tags=tuple(sorted(movement_tags, key=lambda tag: tag.name)),
                     exchange_rate_id=movement.exchange_rate_id,
+                    installments=movement.installments,
                     is_deleted=movement.is_deleted,
                     transfer_id=movement.transfer_id or movement.linked_transfer_id,
                     is_transfer_fee=movement.linked_transfer_id is not None,

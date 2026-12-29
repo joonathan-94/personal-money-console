@@ -4,13 +4,16 @@ from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
+from money_console.application.card_service import review_cards
 from money_console.application.checks import check_date
 from money_console.application.dto import AccountDTO
 from money_console.application.errors import ConflictError, NotFoundError
 from money_console.application.ports import UnitOfWork, UnitOfWorkFactory
 from money_console.domain.account import Account, AccountValidationError
+from money_console.domain.credit_card import CardTerms
 from money_console.domain.enums import AccountNature, AccountType, AuditAction, CurrencyUnit
 from money_console.domain.money import Money
+from money_console.domain.period import business_today
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,7 +21,8 @@ class AccountInput:
     """Editable account data.
 
     `initial_balance` is signed: debt on a liability account is negative.
-    `nature` may be omitted except for accounts of type OTHER.
+    `nature` may be omitted except for accounts of type OTHER. `card` is optional even for
+    a credit card: without it, the application only knows how much is owed.
     """
 
     name: str
@@ -27,6 +31,7 @@ class AccountInput:
     initial_balance: Decimal
     initial_balance_date: date
     nature: AccountNature | None = None
+    card: CardTerms | None = None
 
     def resolve_nature(self) -> AccountNature:
         if self.nature is not None:
@@ -45,6 +50,7 @@ class AccountInput:
             currency=self.currency,
             initial_balance=Money(self.initial_balance, self.currency),
             initial_balance_date=self.initial_balance_date,
+            card=self.card,
         )
 
 
@@ -72,6 +78,7 @@ class AccountService:
                 currency=data.currency,
                 initial_balance=Money(data.initial_balance, data.currency),
                 initial_balance_date=data.initial_balance_date,
+                card=data.card,
             )
             changes_meaning = (updated.currency, updated.nature) != (
                 current.currency,
@@ -108,9 +115,13 @@ class AccountService:
     def list_all(self, *, active_only: bool = False) -> tuple[AccountDTO, ...]:
         with self._uow_factory() as uow:
             totals = uow.movements.net_totals_by_account()
+            accounts = uow.accounts.list_all(active_only=active_only)
+            cards = review_cards(uow, accounts, totals, business_today())
             return tuple(
-                AccountDTO.from_entity(account, totals.get(account.id, Decimal(0)))
-                for account in uow.accounts.list_all(active_only=active_only)
+                AccountDTO.from_entity(
+                    account, totals.get(account.id, Decimal(0)), cards.get(account.id)
+                )
+                for account in accounts
             )
 
     def _set_active(self, account_id: int, *, active: bool) -> AccountDTO:

@@ -8,6 +8,7 @@ from money_console.application.account_service import AccountInput, AccountServi
 from money_console.application.activity_service import ActivityService
 from money_console.application.backup_service import BackupService
 from money_console.application.budget_service import BudgetInput, BudgetService
+from money_console.application.card_service import CardService
 from money_console.application.category_service import CategoryService
 from money_console.application.csv_service import CsvService
 from money_console.application.dashboard_service import DashboardService
@@ -38,6 +39,7 @@ class AppServices:
     rates: RateService
     movements: MovementService
     transfers: TransferService
+    cards: CardService
     budgets: BudgetService
     goals: GoalService
     recurring: RecurringService
@@ -61,6 +63,7 @@ class AppServices:
             rates=RateService(uow_factory, rate_provider),
             movements=MovementService(uow_factory),
             transfers=TransferService(uow_factory),
+            cards=CardService(uow_factory),
             budgets=BudgetService(uow_factory),
             goals=GoalService(uow_factory),
             recurring=RecurringService(uow_factory),
@@ -84,6 +87,7 @@ __all__ = [
     "BackupService",
     "BudgetInput",
     "BudgetService",
+    "CardService",
     "CategoryService",
     "ConfirmInput",
     "CsvService",

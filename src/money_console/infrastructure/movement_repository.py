@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator, Sequence
-from datetime import UTC, date, datetime
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from operator import eq, ge, le
 
@@ -10,6 +10,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Select,
+    and_,
     case,
     cast,
     delete,
@@ -22,10 +23,12 @@ from sqlalchemy import (
 from sqlalchemy.orm import Session
 
 from money_console.application.ports.repositories import (
+    CardMovement,
     MovementFilter,
     MovementRow,
     MovementTotal,
 )
+from money_console.domain.credit_card import MAX_INSTALLMENTS
 from money_console.domain.enums import KakeiboGroup, MovementDirection, MovementKind
 from money_console.domain.money import CurrencyUnit, Money
 from money_console.domain.movement import Movement
@@ -77,6 +80,7 @@ class MovementRepository:
             db_movement.transfer_id = movement.transfer_id
             db_movement.linked_transfer_id = movement.linked_transfer_id
             db_movement.exchange_rate_id = movement.exchange_rate_id
+            db_movement.installments = movement.installments
             db_movement.updated_at = now
             db_movement.deleted_at = movement.deleted_at
             self._session.flush()
@@ -166,6 +170,7 @@ class MovementRepository:
             table.occurred_on,
             table.description,
             table.category_id,
+            table.installments,
             table.deleted_at.is_not(None),
         ).order_by(table.occurred_on, table.id)
         if not include_deleted:
@@ -184,6 +189,7 @@ class MovementRepository:
             occurred_on,
             description,
             category_id,
+            installments,
             is_deleted,
         ) in self._session.execute(stmt.execution_options(yield_per=ROWS_PER_READ)):
             yield MovementRow(
@@ -197,6 +203,7 @@ class MovementRepository:
                 occurred_on,
                 description,
                 category_id,
+                installments,
                 is_deleted,
             )
 
@@ -228,6 +235,63 @@ class MovementRepository:
             .group_by(DBMovement.account_id)
         )
         return dict(self._session.execute(stmt).all())
+
+    def list_for_cards(self, since: Mapping[int, date]) -> Sequence[CardMovement]:
+        if not since:
+            return []
+        table = DBMovement.__table__.c
+        # The oldest purchase that may still have an installment to come.
+        longest = timedelta(days=31 * MAX_INSTALLMENTS)
+        stmt = (
+            select(
+                table.account_id,
+                table.kind,
+                table.direction,
+                table.amount,
+                table.occurred_on,
+                table.description,
+                table.installments,
+            )
+            .where(
+                table.deleted_at.is_(None),
+                or_(
+                    *(
+                        and_(
+                            table.account_id == account_id,
+                            or_(
+                                table.occurred_on >= day,
+                                and_(
+                                    table.installments.is_not(None),
+                                    table.occurred_on >= day - longest,
+                                ),
+                            ),
+                        )
+                        for account_id, day in since.items()
+                    )
+                ),
+            )
+            .order_by(table.occurred_on, table.id)
+        )
+        return [
+            CardMovement(
+                account_id=account_id,
+                kind=MovementKind(kind),
+                direction=MovementDirection(direction),
+                amount=amount,
+                occurred_on=occurred_on,
+                description=description,
+                installments=installments,
+            )
+            for (
+                account_id,
+                kind,
+                direction,
+                amount,
+                occurred_on,
+                description,
+                installments,
+            ) in self._session.execute(stmt)
+        ]
 
     def period_totals(
         self,
@@ -357,6 +421,7 @@ class MovementRepository:
             "transfer_id": movement.transfer_id,
             "linked_transfer_id": movement.linked_transfer_id,
             "exchange_rate_id": movement.exchange_rate_id,
+            "installments": movement.installments,
             "created_at": movement.created_at,
             "updated_at": now,
             "deleted_at": movement.deleted_at,
@@ -399,6 +464,7 @@ class MovementRepository:
             transfer_id=db.transfer_id,
             linked_transfer_id=db.linked_transfer_id,
             exchange_rate_id=db.exchange_rate_id,
+            installments=db.installments,
             created_at=db.created_at,
             updated_at=db.updated_at,
             deleted_at=db.deleted_at,

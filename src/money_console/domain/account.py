@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
+from money_console.domain.credit_card import CardTerms
 from money_console.domain.enums import AccountNature, AccountType, DomainError, parse_member
 from money_console.domain.money import CurrencyUnit, Money
 
@@ -20,6 +21,7 @@ class Account:
     currency: CurrencyUnit
     initial_balance: Money
     initial_balance_date: date
+    card: CardTerms | None = None
     id: int | None = None
     uuid: UUID = field(default_factory=uuid4)
     is_active: bool = True
@@ -43,6 +45,18 @@ class Account:
                 f"Initial balance currency ({self.initial_balance.unit.value}) "
                 f"must match account currency ({self.currency.value})."
             )
+        self._check_card()
+
+    def _check_card(self) -> None:
+        if self.card is None:
+            return
+        if self.account_type is not AccountType.CREDIT:
+            raise AccountValidationError(
+                "Solo una tarjeta de crédito tiene día de corte y día de pago."
+            )
+        limit = self.card.credit_limit
+        if limit is not None and limit.unit is not self.currency:
+            raise AccountValidationError("The credit limit needs the currency of the account.")
 
     def _check_nature(self) -> None:
         if self.account_type is AccountType.CREDIT and self.nature is not AccountNature.LIABILITY:

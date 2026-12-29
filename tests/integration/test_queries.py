@@ -26,6 +26,7 @@ from money_console.application.ports import (
     MovementTotal,
     ReportFilter,
 )
+from money_console.domain.credit_card import CardTerms
 from money_console.domain.enums import (
     AccountType,
     AuditAction,
@@ -100,6 +101,34 @@ def add_days(services, account_id, category_id) -> Callable[[range], None]:
     return add
 
 
+@pytest.fixture
+def add_cards(services, category_id) -> Callable[[int], None]:
+    """Add credit cards with a closing day and a purchase in installments."""
+
+    def add(count: int) -> None:
+        for day in range(1, count + 1):
+            card = AccountInput(
+                f"Tarjeta {count}-{day}",
+                AccountType.CREDIT,
+                CurrencyUnit.CLP,
+                Decimal(0),
+                date(2026, 1, 1),
+                card=CardTerms(day, 20),
+            )
+            services.movements.create(
+                MovementInput(
+                    services.accounts.create(card).id,
+                    MovementKind.EXPENSE,
+                    Decimal(1000),
+                    CURRENT.shift(-1).start,
+                    category_id=category_id,
+                    installments=3,
+                )
+            )
+
+    return add
+
+
 @contextmanager
 def _watch(engine: Engine) -> Iterator[list[int]]:
     """Collect how many values each query sends."""
@@ -118,9 +147,10 @@ def _watch(engine: Engine) -> Iterator[list[int]]:
 @pytest.mark.parametrize(
     ("name", "limit"),
     [
-        ("home", 13),
+        ("home", 14),
+        ("accounts", 3),
         ("movements", 6),
-        ("recurring", 4),
+        ("recurring", 6),
         ("plan", 8),
         ("review", 8),
         ("report", 5),
@@ -128,10 +158,12 @@ def _watch(engine: Engine) -> Iterator[list[int]]:
     ],
 )
 def test_opening_a_section_takes_a_fixed_number_of_queries(
-    integration_engine, services, add_days, name, limit
+    integration_engine, services, add_days, add_cards, name, limit
 ) -> None:
     services.plans.save(CURRENT, PlanInput(Decimal(1000), Decimal(100)))
+    add_cards(1)
     open_section = {
+        "accounts": services.accounts.list_all,
         "home": lambda: services.dashboard.get(USD),
         "movements": services.movements.search,
         "history": lambda: services.activity.list_page(ActivityFilter()),
@@ -146,6 +178,7 @@ def test_opening_a_section_takes_a_fixed_number_of_queries(
     with _watch(integration_engine) as few:
         open_section()
     add_days(range(2, 20))
+    add_cards(5)
     with _watch(integration_engine) as many:
         open_section()
     assert len(many) == len(few) <= limit

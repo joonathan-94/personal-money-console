@@ -33,6 +33,7 @@ _AMOUNTS: Mapping[str, str] = {
     "savings_target": "currency",
     "source_amount": "source_currency",
     "destination_amount": "destination_currency",
+    "credit_limit": "currency",
 }
 # Kept as the name they had: an id would mean nothing after restoring a backup.
 _REFERENCES: Mapping[str, type[Account | Category]] = {
@@ -56,6 +57,10 @@ _PLAIN = (
     "starts_on",
     "ends_on",
     "reviewed_on",
+    "closing_day",
+    "due_day",
+    "minimum_percent",
+    "installments",
 )
 # Personal reflections: the history says that they changed, never what they say.
 _PRIVATE = ("summary", "what_worked", "what_to_improve", "savings_reflection")
@@ -170,6 +175,8 @@ def _shown(session: Session, name: str, value: object, unit: str | None) -> str 
     if name in _REFERENCES:
         related = session.get(_REFERENCES[name], value)
         return related.name if related is not None else None
-    if isinstance(value, Decimal) and unit is not None:
-        return str(Money(value, CurrencyUnit(unit)))
+    if isinstance(value, Decimal):
+        if unit is not None:
+            return str(Money(value, CurrencyUnit(unit)))
+        return f"{value.normalize():f}".replace(".", ",")
     return value.isoformat() if isinstance(value, date) else str(value)

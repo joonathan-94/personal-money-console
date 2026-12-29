@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from money_console.domain.account import Account
+from money_console.domain.credit_card import CardTerms
 from money_console.domain.money import CurrencyUnit, Money
 from money_console.infrastructure.audit import AuditAction, AuditEvent, record_audit_event
 from money_console.infrastructure.models import Account as DBAccount
@@ -29,27 +30,14 @@ class AccountRepository:
                 currency=account.currency.value,
                 initial_balance=account.initial_balance.amount,
                 initial_balance_date=account.initial_balance_date,
+                **_card_values(account),
                 is_active=account.is_active,
                 created_at=account.created_at,
                 updated_at=now,
             )
             self._session.add(db_account)
             self._session.flush()
-            account = Account(
-                id=db_account.id,
-                uuid=db_account.uuid,
-                name=db_account.name,
-                account_type=db_account.account_type,
-                nature=db_account.nature,
-                currency=db_account.currency,
-                initial_balance=Money(
-                    db_account.initial_balance, CurrencyUnit(db_account.currency)
-                ),
-                initial_balance_date=db_account.initial_balance_date,
-                is_active=db_account.is_active,
-                created_at=db_account.created_at,
-                updated_at=db_account.updated_at,
-            )
+            account = self._to_domain(db_account)
             record_audit_event(
                 self._session,
                 AuditEvent(
@@ -67,6 +55,8 @@ class AccountRepository:
             db_account.currency = account.currency.value
             db_account.initial_balance = account.initial_balance.amount
             db_account.initial_balance_date = account.initial_balance_date
+            for name, value in _card_values(account).items():
+                setattr(db_account, name, value)
             db_account.is_active = account.is_active
             db_account.updated_at = now
             self._session.flush()
@@ -106,7 +96,31 @@ class AccountRepository:
             currency=currency,
             initial_balance=Money(db.initial_balance, currency),
             initial_balance_date=db.initial_balance_date,
+            card=_read_card(db),
             is_active=db.is_active,
             created_at=db.created_at,
             updated_at=db.updated_at,
         )
+
+
+def _card_values(account: Account) -> dict[str, object]:
+    card = account.card
+    limit = card.credit_limit if card else None
+    return {
+        "closing_day": card.closing_day if card else None,
+        "due_day": card.due_day if card else None,
+        "credit_limit": limit.amount if limit else None,
+        "minimum_percent": card.minimum_percent if card else None,
+    }
+
+
+def _read_card(db: DBAccount) -> CardTerms | None:
+    if db.closing_day is None or db.due_day is None:
+        return None
+    limit = db.credit_limit
+    return CardTerms(
+        closing_day=db.closing_day,
+        due_day=db.due_day,
+        credit_limit=None if limit is None else Money(limit, CurrencyUnit(db.currency)),
+        minimum_percent=db.minimum_percent,
+    )

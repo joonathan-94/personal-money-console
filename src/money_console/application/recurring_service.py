@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from heapq import merge
 
+from money_console.application.card_service import card_payments, review_cards
 from money_console.application.checks import check_date, require_account, require_category
 from money_console.application.dto import (
     RecurringDTO,
@@ -23,6 +24,7 @@ from money_console.application.transfer_service import (
 )
 from money_console.domain.account import Account
 from money_console.domain.category import Category
+from money_console.domain.credit_card import CardStatus
 from money_console.domain.enums import (
     AccountNature,
     AuditAction,
@@ -144,16 +146,21 @@ class RecurringService:
         today = business_today()
         with self._uow_factory() as uow:
             items = uow.recurring.list_all()
-            if not items:
-                return RecurringPageDTO((), ())
-            resolved = read_answers(uow, items, today)
-            names = _Names.build(uow.accounts.list_all(), uow.categories.list_all())
+            accounts = uow.accounts.list_all()
+            cards = {}
+            if any(account.card is not None for account in accounts):
+                totals = uow.movements.net_totals_by_account()
+                cards = review_cards(uow, accounts, totals, today)
+            resolved = read_answers(uow, items, today) if items else {}
+            names = _Names.build(accounts, uow.categories.list_all() if items else ())
         return RecurringPageDTO(
             items=tuple(
                 _to_dto(item, names, item.next_date(today, resolved.get(item.id, ())))
                 for item in items
             ),
-            upcoming=_merge_upcoming(items, resolved, names, today),
+            upcoming=_with_cards(
+                _merge_upcoming(items, resolved, names, today), accounts, cards, today
+            ),
         )
 
     def confirm(self, item_id: int, due_on: date, data: ConfirmInput) -> None:
@@ -261,14 +268,27 @@ class _Names:
 
 
 def list_upcoming(
-    uow: UnitOfWork, accounts: Iterable[Account], categories: Iterable[Category], today: date
+    uow: UnitOfWork,
+    accounts: Sequence[Account],
+    categories: Iterable[Category],
+    cards: Mapping[int, CardStatus],
+    today: date,
 ) -> tuple[UpcomingDTO, ...]:
     """Return the late dates and those of the next days, with a single extra query at most."""
     items = uow.recurring.list_all(active_only=True)
-    if not items:
-        return ()
-    names = _Names.build(accounts, categories)
-    return _merge_upcoming(items, read_answers(uow, items, today), names, today)
+    answers = read_answers(uow, items, today) if items else {}
+    recurring = _merge_upcoming(items, answers, _Names.build(accounts, categories), today)
+    return _with_cards(recurring, accounts, cards, today)
+
+
+def _with_cards(
+    recurring: tuple[UpcomingDTO, ...],
+    accounts: Iterable[Account],
+    cards: Mapping[int, CardStatus],
+    today: date,
+) -> tuple[UpcomingDTO, ...]:
+    payments = card_payments(accounts, cards, recurring, today)
+    return tuple(merge(recurring, payments, key=lambda entry: entry.due_on))
 
 
 def _merge_upcoming(
@@ -290,6 +310,7 @@ def _merge_upcoming(
             account_name=names.accounts[item.account_id],
             to_account_name=names.accounts.get(item.to_account_id),
             category_name=names.categories.get(item.category_id),
+            to_account_id=item.to_account_id,
         )
         for item, due_on in list_open_dates(items, resolved, today, until)
     )
