@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
@@ -35,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from money_console.domain.text import fold
 from money_console.presentation.matrix_effects import CAPTION_ROLE, CaptionDelegate
 from money_console.presentation.palettes import Tone
 from money_console.presentation.theme import MATRIX_FONTS, ToneLabel, scaled, shown_look
@@ -53,15 +53,6 @@ SLUG_ROLE = CAPTION_ROLE + 1
 INDEX_WIDTH = 230
 HEADING_SCALES = {1: 1.7, 2: 1.25}
 LINE_HEIGHT = 125  # Percent.
-
-
-def fold(text: str) -> str:
-    """Ignore case and accents, keeping the length so that positions stay valid."""
-    folded = []
-    for char in text:
-        plain = unicodedata.normalize("NFD", char)[0].lower()
-        folded.append(plain if len(plain) == 1 else char)
-    return "".join(folded)
 
 
 @dataclass(frozen=True, slots=True)

@@ -6,6 +6,7 @@ Se abren con `Ctrl+,` o en **Archivo > Ajustes**. Son de cada usuario, salvo don
 
 - **Moneda base**: en la que ves tus totales. Cambiarla no modifica tus movimientos.
 - **Cuenta para registro rápido** y **Categoría para gastos**: aparecen ya elegidas al registrar.
+- **Completar datos y avisar de posibles errores**: las dos ayudas para registrar que se explican en [Movimientos](tema:movimientos).
 - **Avisar en presupuestos desde**: el porcentaje de uso en que un presupuesto pasa a «Cerca del límite».
 - **Animaciones**: puedes apagarlas. Tampoco se muestran si Windows las tiene desactivadas.
 - **Bloquear sin uso tras**: solo lo cambia un administrador, para todos.

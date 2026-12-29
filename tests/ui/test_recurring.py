@@ -190,7 +190,7 @@ def test_pause_history_and_delete(page, add, context, open_form, settle, monkeyp
     settle()
     assert not page.toggle_button.isEnabled()
     page.table.selectRow(0)
-    page.history_button.click()
+    page.dates_button.click()
     form = open_form()
     assert _rows(form.table) == [[format_date(TODAY - timedelta(days=3)), "Omitida", "—"]]
     form.table.selectRow(0)
@@ -224,7 +224,7 @@ def test_history_explains_why_a_date_stays_registered(
     page.reload()
     settle()
     page.table.selectRow(0)
-    page.history_button.click()
+    page.dates_button.click()
     form = open_form()
     form.table.selectRow(0)
     form.submit()

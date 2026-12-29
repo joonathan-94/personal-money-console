@@ -159,6 +159,7 @@ class ReviewDialog(FormDialog):
 class ReviewPage(MonthlyPage):
     title = "Revisión Kakeibo"
     help_topic = "revision"
+    history_types = ("MonthlyPlan", "KakeiboReview")
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)

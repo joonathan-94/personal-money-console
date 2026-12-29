@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from itertools import count
 
 import pytest
 from sqlalchemy import Engine, event, text
@@ -154,14 +155,17 @@ def _watch(engine: Engine) -> Iterator[list[int]]:
         ("plan", 8),
         ("review", 8),
         ("report", 5),
-        ("history", 2),
+        ("history", 1),
+        ("habits", 1),
+        ("asking", 12),
     ],
 )
 def test_opening_a_section_takes_a_fixed_number_of_queries(
-    integration_engine, services, add_days, add_cards, name, limit
+    integration_engine, services, account_id, category_id, add_days, add_cards, name, limit
 ) -> None:
     services.plans.save(CURRENT, PlanInput(Decimal(1000), Decimal(100)))
     add_cards(1)
+    amounts = count(5)  # The same one twice would be asked about.
     open_section = {
         "accounts": services.accounts.list_all,
         "home": lambda: services.dashboard.get(USD),
@@ -172,6 +176,13 @@ def test_opening_a_section_takes_a_fixed_number_of_queries(
         "review": lambda: services.reviews.get_period(CURRENT, USD),
         "report": lambda: services.reports.generate(
             ReportFilter(CURRENT.shift(-1).start, CURRENT.end), USD
+        ),
+        "habits": lambda: services.movements.get_habits(
+            MovementKind.EXPENSE, accounts=[account_id], categories=[category_id]
+        ),
+        "asking": lambda: services.movements.create(
+            MovementInput(account_id, MovementKind.INCOME, Decimal(next(amounts)), CURRENT.start),
+            ask=True,
         ),
     }[name]
     add_days(range(2))
@@ -210,7 +221,7 @@ def test_importing_saves_the_movements_in_batches(
             CsvKind.MOVEMENTS, f"fecha;tipo;cuenta;monto;categoria;descripcion\n{rows}"
         )
     assert summary.new == 20
-    assert len(sent) <= 7
+    assert len(sent) <= 8
 
 
 def test_many_rates_are_the_ones_found_one_by_one(session_factory) -> None:
@@ -285,7 +296,8 @@ def test_a_batch_leaves_the_same_as_saving_one_by_one(
                     "WHERE id >= :first ORDER BY id",
                     "SELECT movement_id - :first, tag_id FROM movement_tags "
                     "WHERE movement_id >= :first ORDER BY 1, 2",
-                    "SELECT a.entity_id - :first, a.action, a.summary FROM audit_events a "
+                    "SELECT a.entity_id - :first, a.action, a.summary, a.changes "
+                    "FROM audit_events a "
                     "JOIN movements m ON m.uuid = a.entity_uuid AND m.id = a.entity_id "
                     "WHERE a.entity_type = 'Movement' AND m.id >= :first ORDER BY a.id",
                 )
@@ -293,8 +305,7 @@ def test_a_batch_leaves_the_same_as_saving_one_by_one(
 
     with SqlAlchemyUnitOfWork(session_factory) as uow:
         for movement, tag_ids in entries():
-            saved = uow.movements.save(movement, audit_action=AuditAction.IMPORT)
-            uow.movements.set_tags(saved.id, tag_ids)
+            uow.movements.save(movement, tag_ids=tag_ids, audit_action=AuditAction.IMPORT)
         uow.commit()
     one_by_one = read(1)
     with SqlAlchemyUnitOfWork(session_factory) as uow:

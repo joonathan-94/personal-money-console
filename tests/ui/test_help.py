@@ -78,7 +78,7 @@ def test_the_manual_lists_every_shortcut(qtbot, context) -> None:
     sections = {f"Ctrl+{digit}" for digit in range(10)}
     listed = set(re.findall(r"`([^`]+)`", topics()["atajos"].markdown))
     assert sections <= keys
-    assert (keys - sections) | {"Ctrl+0", "Ctrl+9"} == listed - {"Enter", "Supr", "Esc"}
+    assert (keys - sections) | {"Ctrl+0", "Ctrl+9"} == listed - {"Enter", "Supr", "Esc", "↓"}
     window.idle_monitor.set_minutes(0)
 
 

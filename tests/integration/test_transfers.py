@@ -84,7 +84,8 @@ def test_transfer_life_cycle_stays_consistent(session_factory, services, transfe
         "SELECT string_agg(action, ',' ORDER BY id) FROM audit_events "
         "WHERE entity_type = 'Transfer'"
     )
-    assert _scalar(session_factory, actions) == "CREATE,UPDATE,UPDATE,UPDATE,SOFT_DELETE,RESTORE"
+    # Adding the fee again changed another movement, not the transfer.
+    assert _scalar(session_factory, actions) == "CREATE,UPDATE,UPDATE,SOFT_DELETE,RESTORE"
 
 
 def test_failure_in_the_fee_rolls_back_everything(session_factory, services, transfer_data) -> None:

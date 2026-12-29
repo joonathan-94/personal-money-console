@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -60,16 +61,17 @@ def _income(account_id: int, description: str) -> Movement:
 
 
 @pytest.mark.integration
-def test_catalog_updates_are_audited_as_updates(db_session: Session) -> None:
-    accounts = AccountRepository(db_session)
-    accounts.save(accounts.save(_account()))
-    categories = CategoryRepository(db_session)
-    categories.save(categories.save(Category(name="Ocio", kakeibo_group=KakeiboGroup.OPTIONAL)))
-    tags = TagRepository(db_session)
-    tags.save(tags.save(Tag(name="viaje")))
-
-    for entity_type in ("Account", "Category", "Tag"):
-        assert _actions(db_session, entity_type) == ["CREATE", "UPDATE"]
+def test_only_what_changed_is_audited_as_an_update(db_session: Session) -> None:
+    for repository, entity in (
+        (AccountRepository(db_session), _account()),
+        (CategoryRepository(db_session), Category("Ocio", KakeiboGroup.OPTIONAL)),
+        (TagRepository(db_session), Tag(name="viaje")),
+    ):
+        saved = repository.save(entity)
+        repository.save(saved)
+        assert _actions(db_session, type(entity).__name__) == ["CREATE"]
+        repository.save(replace(saved, name="Otro nombre"))
+        assert _actions(db_session, type(entity).__name__) == ["CREATE", "UPDATE"]
 
 
 @pytest.mark.integration
@@ -77,13 +79,29 @@ def test_movement_audit_action_is_inferred(db_session: Session) -> None:
     account = AccountRepository(db_session).save(_account())
     repo = MovementRepository(db_session)
     movement = repo.save(_income(account.id, "Bono"))
-    repo.save(movement)
+    movement = repo.save(replace(movement, description="Aguinaldo"))
     movement.soft_delete()
     repo.save(movement)
     movement.restore()
     repo.save(movement)
 
     assert _actions(db_session, "Movement") == ["CREATE", "UPDATE", "SOFT_DELETE", "RESTORE"]
+
+
+@pytest.mark.integration
+def test_search_ignores_accents_case_and_order(db_session: Session) -> None:
+    account = AccountRepository(db_session).save(_account())
+    movements = MovementRepository(db_session)
+    for description in ("Café con leche", "CAFÉ", "Leche", "Año nuevo"):
+        movements.save(_income(account.id, description))
+
+    def find(text: str) -> set[str | None]:
+        return {m.description for m in movements.search(MovementFilter(search_text=text))}
+
+    assert find("cafe") == find("CAFÉ") == {"Café con leche", "CAFÉ"}
+    assert find("leche caf") == {"Café con leche"}
+    assert find("ano") == {"Año nuevo"}
+    assert find("  ") == {"Café con leche", "CAFÉ", "Leche", "Año nuevo"}
 
 
 @pytest.mark.integration

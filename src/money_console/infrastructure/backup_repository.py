@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Any
+from functools import partial
+from itertools import batched
+from typing import Any, NamedTuple
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     Column,
@@ -24,9 +28,11 @@ from sqlalchemy import (
     String,
     Table,
     Text,
+    bindparam,
     cast,
     func,
     insert,
+    literal_column,
     select,
     text,
 )
@@ -63,6 +69,7 @@ TABLES: tuple[Table, ...] = tuple(
     )
 )
 ROWS_PER_READ = 2000
+ROWS_PER_WRITE = 5000
 _MOMENT_FORMAT = 'YYYY-MM-DD"T"HH24:MI:SS.US"+00:00"'
 _DECIMAL = re.compile(r"-?\d+(\.\d+)?")
 
@@ -147,7 +154,7 @@ class BackupRepository:
                 values.append(record)
                 if "uuid" in table.columns:
                     ids[row["uuid"]] = number
-            self._session.execute(insert(table), values)
+            self._insert(table, values)
             if "id" in table.columns:
                 sequence = func.pg_get_serial_sequence(table.name, "id")
                 self._session.execute(select(func.setval(sequence, len(rows))))
@@ -160,6 +167,16 @@ class BackupRepository:
                 summary=f"Restored a backup with {len(tables['movements'])} movements.",
             ),
         )
+
+    def _insert(self, table: Table, rows: Sequence[dict[str, Any]]) -> None:
+        """Let PostgreSQL turn blocks of JSON into rows, much faster than one INSERT for each."""
+        names = list(rows[0])
+        source = func.json_populate_recordset(
+            literal_column(f"NULL::{table.name}"), cast(bindparam("block", type_=Text), JSON)
+        ).table_valued(*names)
+        statement = insert(table).from_select(names, select(source))
+        for block in batched(rows, ROWS_PER_WRITE):
+            self._session.execute(statement, {"block": json.dumps(block, default=str)})
 
 
 def _select_as_json(table: Table) -> Select[tuple[str]]:
@@ -192,23 +209,18 @@ def _parse_tables(tables: BackupTables) -> dict[str, list[dict[str, Any]]]:
     known: dict[str, set[UUID]] = {}
     result: dict[str, list[dict[str, Any]]] = {}
     for table in TABLES:
-        fields = {_field_name(column): column for column in _exported_columns(table)}
+        fields = {_field_name(column): _field_of(column) for column in _exported_columns(table)}
         rows = []
         for number, row in enumerate(tables[table.name], start=1):
             if row.keys() != fields.keys():
                 raise _invalid(table.name, number, "tiene campos que faltan o sobran")
             parsed = {}
-            for name, column in fields.items():
+            for name, field in fields.items():
                 try:
-                    parsed[name] = _from_json(row[name], column)
+                    value = parsed[name] = field.read(row[name])
                 except (TypeError, ValueError, ArithmeticError) as exc:
                     raise _invalid(table.name, number, f"tiene un valor inválido: {name}") from exc
-                parent = _referred_table(column)
-                if (
-                    parent is not None
-                    and parsed[name] is not None
-                    and (parsed[name] not in known[parent])
-                ):
+                if field.parent and value is not None and value not in known[field.parent]:
                     raise _invalid(table.name, number, f"apunta a un dato que no existe: {name}")
             rows.append(parsed)
         if "uuid" in fields:
@@ -241,10 +253,8 @@ def _invalid(table: str, number: int, problem: str) -> ImportValidationError:
     return ImportValidationError(f"Respaldo inválido: el elemento {number} de {table} {problem}.")
 
 
-def _parse_changes(value: Any) -> dict[str, Any]:
-    """Check the values before and after each field that changed; none when it is private."""
-    if not isinstance(value, dict):
-        raise TypeError("changes")
+def _parse_changes(value: dict[str, Any]) -> dict[str, Any]:
+    """Check the values of each field before and after; none when it is private."""
     for values in value.values():
         if values is not None and not (
             isinstance(values, list)
@@ -255,32 +265,44 @@ def _parse_changes(value: Any) -> dict[str, Any]:
     return value
 
 
-def _from_json(value: Any, column: Column[Any]) -> Any:
-    if value is None:
-        if column.nullable:
+class _Field(NamedTuple):
+    """How to read the values of a column."""
+
+    expected: type
+    convert: Callable[[Any], Any]
+    is_nullable: bool
+    parent: str | None
+
+    def read(self, value: Any) -> Any:
+        if value is None and self.is_nullable:
             return None
-        raise ValueError(column.name)
-    if isinstance(column.type, JSONB):
-        return _parse_changes(value)
-    # A bool is an int too, so it is not enough to ask whether it is an instance.
-    # The other whole numbers are references, which travel as text.
-    plain = {Boolean: bool, SmallInteger: int}
-    expected = next((plain[kind] for kind in plain if isinstance(column.type, kind)), str)
-    if type(value) is not expected:
-        raise TypeError(column.name)
-    return value if expected is not str else _from_text(value, column)
+        # A bool is an int too, so it is not enough to ask whether it is an instance.
+        if type(value) is not self.expected:
+            raise TypeError(value)
+        return self.convert(value)
 
 
-def _from_text(value: str, column: Column[Any]) -> Any:
-    if column.foreign_keys or isinstance(column.type, PGUUID):
-        return UUID(value)
-    if isinstance(column.type, Numeric):
-        return _parse_number(value, column.type)
-    if isinstance(column.type, DateTime):
-        return _parse_moment(value)
-    if isinstance(column.type, Date):
-        return date.fromisoformat(value)
-    return _parse_text(value, column.type)
+def _field_of(column: Column[Any]) -> _Field:
+    kind = column.type
+    expected: type = str  # References travel as text, like everything without a type in JSON.
+    convert: Callable[[Any], Any]
+    if column.foreign_keys or isinstance(kind, PGUUID):
+        convert = UUID
+    elif isinstance(kind, JSONB):
+        expected, convert = dict, _parse_changes
+    elif isinstance(kind, Boolean):
+        expected, convert = bool, bool
+    elif isinstance(kind, SmallInteger):
+        expected, convert = int, int
+    elif isinstance(kind, Numeric):
+        convert = partial(_parse_number, kind=kind)
+    elif isinstance(kind, DateTime):
+        convert = _parse_moment
+    elif isinstance(kind, Date):
+        convert = date.fromisoformat
+    else:
+        convert = partial(_parse_text, kind=kind)
+    return _Field(expected, convert, bool(column.nullable), _referred_table(column))
 
 
 def _parse_number(value: str, kind: Numeric) -> Decimal:

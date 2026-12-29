@@ -111,7 +111,7 @@ class PlanDialog(FormDialog):
             if amount is not None:
                 edit.set_value(amount.amount)
         self.currency_box.set_value(page.currency if page.plan else start.currency)
-        self.result_label = Note(parent=self)
+        self.result_label = Note(parent=self, lines=2)
         self.form.addRow("Ingresos esperados:", self.income_edit)
         self.form.addRow(
             "", Note("Si este mes vivirás de tus ahorros, escribe cuánto piensas usar.", self)
@@ -155,6 +155,7 @@ class PlanDialog(FormDialog):
 class PlanPage(MonthlyPage):
     title = "Plan del mes"
     help_topic = "plan"
+    history_types = ("MonthlyPlan", "KakeiboReview")
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)

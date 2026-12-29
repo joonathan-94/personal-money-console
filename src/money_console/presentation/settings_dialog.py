@@ -55,6 +55,8 @@ class SettingsDialog(FormDialog):
         self.lock_spin = NumberEdit(0, 240, settings.security.lock_minutes, self)
         self.lock_spin.setSuffix(" minutos")
         self.lock_spin.setSpecialValueText("Nunca")
+        self.suggestions_check = QCheckBox("Completar datos y avisar de posibles errores", self)
+        self.suggestions_check.setChecked(settings.ui.suggestions)
         self.animations_check = QCheckBox("Mostrar animaciones", self)
         self.animations_check.setChecked(settings.ui.animations)
         self.external_check = QCheckBox("Permitir consultar tasas por Internet", self)
@@ -93,6 +95,7 @@ class SettingsDialog(FormDialog):
         general.addRow("Formato de montos:", QLabel("$1.234.567 · USD 1.234,56", self))
         general.addRow("Cuenta para registro rápido:", self.account_box)
         general.addRow("Categoría para gastos:", self.category_box)
+        general.addRow("Al registrar movimientos:", self.suggestions_check)
         general.addRow("Avisar en presupuestos desde:", self.threshold_spin)
         general.addRow("Animaciones:", self.animations_check)
         general.addRow("Bloquear sin uso tras:", self.lock_spin)
@@ -162,6 +165,7 @@ class SettingsDialog(FormDialog):
             "budgets": {"alert_threshold_percent": self.threshold_spin.value()},
             "security": {"lock_minutes": self.lock_spin.value()},
             "ui": {
+                "suggestions": self.suggestions_check.isChecked(),
                 "animations": self.animations_check.isChecked(),
                 "default_account_id": self.account_box.value(),
                 "default_category_id": self.category_box.value(),

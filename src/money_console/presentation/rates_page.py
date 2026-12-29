@@ -45,6 +45,7 @@ class _RatesView:
 class RatesPage(Page):
     title = "Tasas"
     help_topic = "tasas"
+    history_types = ("ExchangeRate",)
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)

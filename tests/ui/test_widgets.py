@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QDialogButtonBox
+from PySide6.QtWidgets import QCheckBox, QDialogButtonBox, QLineEdit
 
 from money_console.application import AccountInput
 from money_console.domain.enums import AccountType, CurrencyUnit, KakeiboGroup, MovementKind
@@ -17,7 +17,14 @@ from money_console.presentation.login_dialogs import LoginDialog, RecoverDialog
 from money_console.presentation.palettes import ThemeName, Tone
 from money_console.presentation.rates_page import RatesPage
 from money_console.presentation.theme import apply_theme, tone_color
-from money_console.presentation.widgets import Column, EmptyState, PrimaryButton, RecordTable
+from money_console.presentation.widgets import (
+    Column,
+    EmptyState,
+    FormDialog,
+    Note,
+    PrimaryButton,
+    RecordTable,
+)
 
 pytestmark = pytest.mark.ui
 
@@ -119,7 +126,7 @@ def test_forms_are_ready_to_type(qtbot, window, context, settle, open_form) -> N
     context.services.categories.create("Comida", KakeiboGroup.SURVIVAL)
     window.register(MovementKind.EXPENSE)
     form = open_form()
-    qtbot.waitUntil(lambda: form.focusWidget() is form.amount_edit)
+    qtbot.waitUntil(lambda: form.focusWidget() is form.description_edit)
     form.reject()
 
     login = LoginDialog(None, window.runner)
@@ -129,3 +136,53 @@ def test_forms_are_ready_to_type(qtbot, window, context, settle, open_form) -> N
         dialog.show()
         assert dialog.focusWidget() is field
         dialog.reject()
+
+
+def test_what_a_form_explains_does_not_move_its_rows(qtbot, qapp, window) -> None:
+    form = FormDialog("Prueba", window.runner, window)
+    qtbot.addWidget(form)
+    note, field = Note(parent=form, lines=2), QLineEdit(form)
+    form.form.addRow("", note)
+    form.form.addRow("Nombre:", field)
+    form.show()
+    place, word = field.y(), "casa "
+    in_a_line = note.width() // note.fontMetrics().horizontalAdvance(word)
+    for words in (1, in_a_line + 2):
+        note.setText(word * words)
+        qapp.processEvents()
+        assert field.y() == pytest.approx(place, abs=2), words  # Heights are rounded.
+    # A message takes the room of its text, and nothing more.
+    height = form.height()
+    form.show_error("Revisa el nombre.")
+    needed = form.error_label.fontMetrics().height() + form.layout().spacing()
+    assert form.height() - height == pytest.approx(needed, abs=2)
+
+
+def test_a_form_grows_to_show_a_wider_row(qtbot, window) -> None:
+    form = FormDialog("Prueba", window.runner, window)
+    qtbot.addWidget(form)
+    form.form.addRow("Nombre:", QLineEdit(form))
+    check = QCheckBox("Una opción que solo aparece a veces " * 4, form)
+    form.form.addRow("", check)
+    form.form.setRowVisible(check, False)
+    form.show()
+    narrow = form.width()
+    form.form.setRowVisible(check, True)
+    form.make_room()
+    assert check.sizeHint().width() <= check.width() < form.width()
+    assert form.width() > narrow
+
+
+@pytest.mark.parametrize("theme", [ThemeName.LIGHT, ThemeName.MATRIX])
+def test_rows_never_cover_the_rounded_border(window, qapp, settle, theme) -> None:
+    window.open_section("Movimientos")
+    settle()
+    table = window.stack.currentWidget().table
+    window.set_theme(theme)
+    table.show()
+    qapp.processEvents()
+    visible, area = table.viewport().mask(), table.viewport().rect()
+    assert visible.contains(area.center()) and visible.contains(area.topLeft())
+    assert not visible.contains(area.bottomLeft())
+    table.resize(table.width(), table.height() + 30)
+    assert table.viewport().mask().contains(area.bottomLeft()), "It follows the size."

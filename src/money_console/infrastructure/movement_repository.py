@@ -30,17 +30,24 @@ from money_console.application.ports.repositories import (
 )
 from money_console.domain.credit_card import MAX_INSTALLMENTS
 from money_console.domain.enums import KakeiboGroup, MovementDirection, MovementKind
+from money_console.domain.habits import PastMovement
 from money_console.domain.money import CurrencyUnit, Money
 from money_console.domain.movement import Movement
+from money_console.domain.text import fold
 from money_console.infrastructure.audit import (
+    TAGS,
     AuditAction,
     AuditEvent,
+    Values,
+    compare_rows,
     record_audit_event,
     record_audit_events,
 )
 from money_console.infrastructure.models import Category as DBCategory
 from money_console.infrastructure.models import Movement as DBMovement
 from money_console.infrastructure.models import MovementTag as DBMovementTag
+from money_console.infrastructure.models import Tag as DBTag
+from money_console.infrastructure.text_search import contains_words
 
 ROWS_PER_READ = 2000
 
@@ -53,6 +60,7 @@ class MovementRepository:
         self,
         movement: Movement,
         *,
+        tag_ids: Collection[int] | None = None,
         audit_action: AuditAction | None = None,
     ) -> Movement:
         db_movement = self._session.get(DBMovement, movement.id) if movement.id else None
@@ -63,9 +71,10 @@ class MovementRepository:
             self._session.add(db_movement)
             self._session.flush()
             movement = self._to_domain(db_movement)
+            action = audit_action or AuditAction.CREATE
+            values = self._replace_tags(movement.id, tag_ids, is_new=True)
             record_audit_event(
-                self._session,
-                self._creation_event(movement.id, movement, audit_action or AuditAction.CREATE),
+                self._session, self._creation_event(movement.id, movement, action, values)
             )
         else:
             default_action = self._infer_update_action(db_movement, movement)
@@ -97,6 +106,7 @@ class MovementRepository:
                     entity_uuid=movement.uuid,
                     action=audit_action or default_action,
                     summary=f"{verb} {movement.kind.value} movement {movement.id}.",
+                    values=self._replace_tags(movement.id, tag_ids),
                 ),
             )
         return movement
@@ -110,9 +120,9 @@ class MovementRepository:
         # The order matters: movements of the same day are listed by id.
         # Inserting in the table and not in the entity keeps rows with empty columns together.
         table = DBMovement.__table__
+        rows = [self._to_values(movement, now) for movement, _ in entries]
         ids = self._session.scalars(
-            insert(table).returning(table.c.id, sort_by_parameter_order=True),
-            [self._to_values(movement, now) for movement, _ in entries],
+            insert(table).returning(table.c.id, sort_by_parameter_order=True), rows
         ).all()
         tags = [
             {"movement_id": movement_id, "tag_id": tag_id}
@@ -121,11 +131,20 @@ class MovementRepository:
         ]
         if tags:
             self._session.execute(insert(DBMovementTag), tags)
+        names = self._tag_names(DBTag.id.in_({tag["tag_id"] for tag in tags})) if tags else {}
+        values = compare_rows(self._session, table, [(None, row) for row in rows])
         record_audit_events(
             self._session,
             [
-                self._creation_event(movement_id, movement, audit_action)
-                for movement_id, (movement, _) in zip(ids, entries, strict=True)
+                self._creation_event(
+                    movement_id,
+                    movement,
+                    audit_action,
+                    fields | _tag_values({}, {tag_id: names[tag_id] for tag_id in tag_ids}),
+                )
+                for movement_id, (movement, tag_ids), fields in zip(
+                    ids, entries, values, strict=True
+                )
             ],
         )
 
@@ -156,6 +175,39 @@ class MovementRepository:
     def count(self, criteria: MovementFilter) -> int:
         stmt = self._apply_filter(select(func.count(DBMovement.id)), criteria)
         return self._session.scalar(stmt) or 0
+
+    def list_past(
+        self,
+        criteria: MovementFilter,
+        *,
+        limit: int | None = None,
+        described: bool = False,
+        excluded_id: int | None = None,
+    ) -> list[PastMovement]:
+        table = DBMovement.__table__.c
+        columns = (
+            table.description,
+            table.category_id,
+            table.account_id,
+            table.amount,
+            table.currency,
+            table.occurred_on,
+        )
+        stmt = self._apply_filter(select(*columns), criteria).where(
+            table.linked_transfer_id.is_(None)
+        )
+        if described:
+            stmt = stmt.where(table.description.is_not(None))
+        if excluded_id is not None:
+            stmt = stmt.where(table.id != excluded_id)
+        stmt = stmt.order_by(table.occurred_on.desc(), table.id.desc()).limit(limit)
+        units = {unit.value: unit for unit in CurrencyUnit}
+        return [
+            PastMovement(description, category_id, account_id, amount, units[currency], day)
+            for description, category_id, account_id, amount, currency, day in (
+                self._session.execute(stmt)
+            )
+        ]
 
     def iter_rows(self, *, include_deleted: bool = False) -> Iterator[MovementRow]:
         table = DBMovement.__table__.c
@@ -358,13 +410,31 @@ class MovementRepository:
             ) in self._session.execute(stmt)
         ]
 
-    def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
-        self._session.execute(delete(DBMovementTag).where(DBMovementTag.movement_id == movement_id))
-        if tag_ids:
+    def _replace_tags(
+        self, movement_id: int, tag_ids: Collection[int] | None, *, is_new: bool = False
+    ) -> Values:
+        """Leave a movement with these tags, or with its own, and return what changed."""
+        of_movement = DBMovementTag.movement_id == movement_id
+        tagged = DBTag.id.in_(select(DBMovementTag.tag_id).where(of_movement))
+        before = {} if is_new else self._tag_names(tagged)
+        if tag_ids is None:
+            return _tag_values(before, before)
+        added, removed = set(tag_ids) - before.keys(), before.keys() - set(tag_ids)
+        if removed:
+            gone = DBMovementTag.tag_id.in_(removed)
+            self._session.execute(delete(DBMovementTag).where(of_movement, gone))
+        names = {}
+        if added:
             self._session.execute(
                 insert(DBMovementTag),
-                [{"movement_id": movement_id, "tag_id": tag_id} for tag_id in sorted(set(tag_ids))],
+                [{"movement_id": movement_id, "tag_id": tag_id} for tag_id in sorted(added)],
             )
+            names = self._tag_names(DBTag.id.in_(added))
+        kept = {tag_id: name for tag_id, name in before.items() if tag_id not in removed}
+        return _tag_values(before, kept | names)
+
+    def _tag_names(self, condition: ColumnElement[bool]) -> dict[int, str]:
+        return dict(self._session.execute(select(DBTag.id, DBTag.name).where(condition)).all())
 
     def tag_ids_by_movement(
         self, movement_ids: Collection[int] | None = None
@@ -396,8 +466,8 @@ class MovementRepository:
         stmt = stmt.where(
             *(compare(column, value) for column, compare, value in comparisons if value is not None)
         )
-        if text := (criteria.search_text or "").strip():
-            stmt = stmt.where(DBMovement.description.icontains(text, autoescape=True))
+        if criteria.search_text and criteria.search_text.strip():
+            stmt = stmt.where(contains_words(DBMovement.description, criteria.search_text))
         if group is not None:
             stmt = stmt.join(DBCategory, DBMovement.category_id == DBCategory.id).where(
                 DBCategory.kakeibo_group == group.value
@@ -428,7 +498,9 @@ class MovementRepository:
         }
 
     @staticmethod
-    def _creation_event(movement_id: int, movement: Movement, action: AuditAction) -> AuditEvent:
+    def _creation_event(
+        movement_id: int, movement: Movement, action: AuditAction, values: Values
+    ) -> AuditEvent:
         return AuditEvent(
             entity_type="Movement",
             entity_id=movement_id,
@@ -438,6 +510,7 @@ class MovementRepository:
                 f"Created {movement.kind.value} movement of "
                 f"{movement.amount} on account {movement.account_id}."
             ),
+            values=values,
         )
 
     @staticmethod
@@ -469,3 +542,9 @@ class MovementRepository:
             updated_at=db.updated_at,
             deleted_at=db.deleted_at,
         )
+
+
+def _tag_values(before: Mapping[int, str], after: Mapping[int, str]) -> Values:
+    """Return the names of the tags that a movement had and has, for its history."""
+    pair = [", ".join(sorted(names.values(), key=fold)) or None for names in (before, after)]
+    return {TAGS: pair} if pair != [None, None] else {}

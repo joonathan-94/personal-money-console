@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from decimal import Decimal
 
 from money_console.application.errors import ConflictError
@@ -12,14 +12,16 @@ from money_console.domain.movement import Movement
 from money_console.domain.savings_goal import GoalProgressCalculator
 
 
-def save_movement(uow: UnitOfWork, movement: Movement) -> Movement:
+def save_movement(
+    uow: UnitOfWork, movement: Movement, tag_ids: Collection[int] | None = None
+) -> Movement:
     """Store a movement and update the goal allocations linked to it.
 
     Deleting or restoring the movement does the same with its allocations. Other changes
     are rejected when the movement can no longer back what was allocated.
     """
     before = uow.movements.get_by_id(movement.id) if movement.id is not None else None
-    saved = uow.movements.save(movement)
+    saved = uow.movements.save(movement, tag_ids=tag_ids)
     if before is not None:
         _sync_allocations(uow, before, saved)
     return saved

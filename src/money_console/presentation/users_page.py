@@ -12,7 +12,7 @@ from money_console.application.user_admin_service import UserAccount, UserAdminS
 from money_console.bootstrap import AppContext
 from money_console.domain.user import Role
 from money_console.presentation.formatting import InputError
-from money_console.presentation.pages import Page
+from money_console.presentation.pages import ACCESSES, Page
 from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.widgets import (
@@ -106,6 +106,7 @@ class ResetPasswordDialog(_TemporaryPasswordDialog):
 class UsersPage(Page):
     title = "Usuarios"
     help_topic = "usuarios"
+    history_types = ACCESSES
 
     def __init__(
         self,

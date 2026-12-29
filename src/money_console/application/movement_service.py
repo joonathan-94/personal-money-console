@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from money_console.application.checks import (
@@ -11,6 +11,7 @@ from money_console.application.checks import (
     require_account,
     require_category,
 )
+from money_console.application.doubts import ask_about
 from money_console.application.dto import (
     AccountOptionDTO,
     CatalogDTO,
@@ -29,10 +30,15 @@ from money_console.domain.enums import (
     MovementDirection,
     MovementKind,
 )
+from money_console.domain.habits import Habits
 from money_console.domain.money import Money
 from money_console.domain.movement import Movement
+from money_console.domain.period import business_today
 
 DEFAULT_PAGE_SIZE = 100
+# Two years remember what is paid once a year, and the limit keeps the form fast.
+HABIT_DAYS = 730
+MAX_REMEMBERED = 5000
 
 _FIXED_DIRECTIONS = {
     MovementKind.INCOME: MovementDirection.INFLOW,
@@ -73,9 +79,16 @@ class MovementService:
     def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
         self._uow_factory = uow_factory
 
-    def create(self, data: MovementInput) -> MovementDTO:
+    def create(self, data: MovementInput, *, ask: bool = False) -> MovementDTO:
+        """Register a movement.
+
+        With `ask`, what looks like a mistake raises NeedsConfirmationError and is not saved.
+        """
         with self._uow_factory() as uow:
-            result = self._to_dto(uow, self.add(uow, data))
+            movement = self.add(uow, data)
+            if ask:
+                ask_about(uow, movement, may_be_pending=True)
+            result = self._to_dto(uow, movement)
             uow.commit()
             return result
 
@@ -95,10 +108,10 @@ class MovementService:
             exchange_rate_id=data.exchange_rate_id,
             installments=data.installments,
         )
-        return cls._save(uow, movement, data.tag_ids)
+        return save_movement(uow, movement, data.tag_ids)
 
-    def update(self, movement_id: int, data: MovementInput) -> MovementDTO:
-        """Edit a movement.
+    def update(self, movement_id: int, data: MovementInput, *, ask: bool = False) -> MovementDTO:
+        """Edit a movement; `ask` works as in create().
 
         References that do not change may be inactive, so history stays editable;
         newly assigned accounts, categories and tags must be active.
@@ -121,7 +134,10 @@ class MovementService:
                 exchange_rate_id=data.exchange_rate_id,
                 installments=data.installments,
             )
-            result = self._to_dto(uow, self._save(uow, movement, data.tag_ids))
+            saved = save_movement(uow, movement, data.tag_ids)
+            if ask and _what_is_compared(saved) != _what_is_compared(current):
+                ask_about(uow, saved)
+            result = self._to_dto(uow, saved)
             uow.commit()
             return result
 
@@ -173,11 +189,18 @@ class MovementService:
         with self._uow_factory() as uow:
             return self._load_catalog(uow)
 
-    @staticmethod
-    def _save(uow: UnitOfWork, movement: Movement, tag_ids: frozenset[int]) -> Movement:
-        saved = save_movement(uow, movement)
-        uow.movements.set_tags(saved.id, tag_ids)
-        return saved
+    def get_habits(
+        self, kind: MovementKind, *, accounts: Collection[int], categories: Collection[int]
+    ) -> Habits:
+        """Return what usually goes with each description.
+
+        `accounts` and `categories` are the ones that a new movement can use.
+        """
+        today = business_today()
+        lately = MovementFilter(kind=kind, start_date=today - timedelta(days=HABIT_DAYS))
+        with self._uow_factory() as uow:
+            past = uow.movements.list_past(lately, limit=MAX_REMEMBERED, described=True)
+        return Habits(past, today, accounts=accounts, categories=categories)
 
     @staticmethod
     def _get(uow: UnitOfWork, movement_id: int) -> Movement:
@@ -290,3 +313,14 @@ class MovementService:
                 )
             )
         return tuple(result)
+
+
+def _what_is_compared(movement: Movement) -> tuple[object, ...]:
+    """Return what can make a movement look like a mistake."""
+    return (
+        movement.amount,
+        movement.occurred_on,
+        movement.description,
+        movement.category_id,
+        movement.account_id,
+    )

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -19,6 +20,7 @@ from money_console.application.dto import MovementDTO, MovementPage, TransferDTO
 from money_console.application.ports import MovementFilter
 from money_console.bootstrap import AppContext
 from money_console.domain.enums import MovementDirection, MovementKind
+from money_console.presentation.activity_text import MOVEMENT_TYPES
 from money_console.presentation.formatting import (
     KAKEIBO_GROUP_LABELS,
     MOVEMENT_KIND_LABELS,
@@ -41,11 +43,11 @@ from money_console.presentation.widgets import (
     EmptyState,
     PrimaryButton,
     RecordTable,
+    TypingPause,
     confirm,
 )
 
 PAGE_SIZE = 100
-TYPING_DELAY_MS = 300
 
 
 def _counterpart(movement: MovementDTO) -> str:
@@ -72,11 +74,13 @@ def _summary(movement: MovementDTO) -> str:
 class MovementsPage(Page):
     title = "Movimientos"
     help_topic = "movimientos"
+    history_types = MOVEMENT_TYPES
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)
         self._offset = 0
         self._is_filtered = False
+        self._wanted: Callable[[MovementDTO], bool] | None = None
         self._build_toolbar()
         self._build_filters()
         self.table: RecordTable[MovementDTO] = RecordTable(
@@ -223,12 +227,9 @@ class MovementsPage(Page):
         self.filter_error.hide()
         self.page_layout.addWidget(self.filter_error)
 
-        self._typing_timer = QTimer(self)
-        self._typing_timer.setSingleShot(True)
-        self._typing_timer.setInterval(TYPING_DELAY_MS)
-        self._typing_timer.timeout.connect(self._apply_filters)
-        for edit in (self.text_edit, self.min_edit, self.max_edit):
-            edit.textChanged.connect(lambda _text: self._typing_timer.start())
+        self._typing_pause = TypingPause(
+            self._apply_filters, self.text_edit, self.min_edit, self.max_edit, parent=self
+        )
         for box in (
             self.account_filter,
             self.kind_filter,
@@ -279,6 +280,32 @@ class MovementsPage(Page):
         for check in (self.from_check, self.to_check, self.deleted_check):
             check.setChecked(False)
         self._apply_filters()
+
+    def find(self, entity_type: str, record_id: int) -> None:
+        """Choose a movement or a transfer in the list, whatever the filters were."""
+        services = self.services
+        if entity_type == "Transfer":
+            self.run(
+                lambda: services.transfers.get(record_id),
+                lambda found: self._show_day_of(
+                    found, lambda m: m.transfer_id == record_id and not m.is_transfer_fee
+                ),
+            )
+        else:
+            self.run(
+                lambda: services.movements.get(record_id),
+                lambda found: self._show_day_of(found, lambda m: m.id == record_id),
+            )
+
+    def _show_day_of(
+        self, record: MovementDTO | TransferDTO, is_wanted: Callable[[MovementDTO], bool]
+    ) -> None:
+        self.clear_filters()
+        self._wanted = is_wanted
+        for check, edit in ((self.from_check, self.from_edit), (self.to_check, self.to_edit)):
+            edit.set_value(record.occurred_on)
+            check.setChecked(True)
+        self.deleted_check.setChecked(record.is_deleted)
 
     def _hidden_filters(self) -> int:
         """How many of the filters that can be out of sight are in use."""
@@ -336,6 +363,7 @@ class MovementsPage(Page):
 
     def _open_editor(self, kind: MovementKind, movement: MovementDTO | None) -> None:
         services = self.services
+        habits_of = kind if self._context.settings.ui.suggestions else None
 
         def open_dialog(lookups: MovementLookups) -> None:
             if movement is None and not lookups.accounts_for(kind):
@@ -360,7 +388,7 @@ class MovementsPage(Page):
             label = MOVEMENT_KIND_LABELS[kind]
             self.open_form(dialog, f"{label} guardado")
 
-        self.run(lambda: MovementLookups.load(services), open_dialog)
+        self.run(lambda: MovementLookups.load(services, habits_of), open_dialog)
 
     def register_transfer(self, *, withdrawal: bool = False) -> None:
         """Open the form for a new transfer or cash withdrawal."""
@@ -399,7 +427,7 @@ class MovementsPage(Page):
         self.open_form(dialog, "Retiro guardado" if withdrawal else "Transferencia guardada")
 
     def _apply_filters(self) -> None:
-        self._typing_timer.stop()
+        self._typing_pause.stop()
         self._offset = 0
         self.reload()
 
@@ -420,6 +448,12 @@ class MovementsPage(Page):
             {None: "Todas las categorías"} | {c.id: c.name for c in page.catalog.categories}
         )
         self.table.set_records(page.items)
+        if self._wanted is not None:
+            found = next(filter(self._wanted, page.items), None)
+            self._wanted = None
+            if found is not None:
+                self.table.select(found.id)
+                self.table.setFocus()
         self.table.setVisible(bool(page.total))
         self.detail_label.setVisible(bool(page.total))
         self.empty_state.setVisible(not page.total and not self._is_filtered)

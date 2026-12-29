@@ -52,6 +52,7 @@ FONT_KINDS = (
     "QToolButton",
 )
 FONT_FACTOR, FONT_WEIGHT = "text_factor", "text_weight"
+COMPLETIONS_NAME = "completions"  # The list that a text field opens while typing.
 _PICTURES = QTemporaryDir()  # Removed when the application ends.
 
 
@@ -141,6 +142,9 @@ QPushButton {{
 }}
 QPushButton:hover {{ background: {look.hover}; border-color: {look.accent}; }}
 QPushButton:pressed {{ background: {look.selected}; border-color: {look.accent_alt}; }}
+QPushButton:checked {{
+    background: {look.selected}; color: {look.selected_text}; border-color: {look.accent};
+}}
 QPushButton:default {{ border-color: {look.accent}; }}
 QPushButton:focus {{ border: 2px solid {look.accent}; padding: 5px 11px; }}
 QPushButton[primary="true"] {{
@@ -170,6 +174,8 @@ QLineEdit:hover, QPlainTextEdit:hover, QComboBox:hover, QDateEdit:hover, QSpinBo
 QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QDateEdit:focus, QSpinBox:focus {{
     border: 2px solid {look.accent}; padding: 3px 5px;
 }}
+QLineEdit[proposed="true"], QComboBox[proposed="true"] {{ border-color: {look.accent}; }}
+QLineEdit[proposed="true"]:!focus, QComboBox[proposed="true"]:!focus {{ border-style: dashed; }}
 QLineEdit[invalid="true"], QComboBox[invalid="true"] {{ border-color: {look.danger}; }}
 QLineEdit:disabled, QComboBox:disabled, QDateEdit:disabled, QSpinBox:disabled {{
     background: transparent; color: {look.faint}; border-color: {look.border};
@@ -202,14 +208,16 @@ QSpinBox::up-arrow:off, QSpinBox::up-arrow:disabled {{
 }}
 QSpinBox::down-arrow:off, QSpinBox::down-arrow:disabled {{ image: url("{_arrow(look.faint)}"); }}
 QComboBox {{ combobox-popup: 0; }}
-QComboBox QAbstractItemView {{
+QComboBox QAbstractItemView, QListView#{COMPLETIONS_NAME} {{
     background: {look.surface}; border: 1px solid {look.border}; border-radius: 0;
     padding: 4px; outline: 0;
 }}
-QComboBox QAbstractItemView::item {{
+QComboBox QAbstractItemView::item, QListView#{COMPLETIONS_NAME}::item {{
     min-height: {scaled(26)}px; padding: 0 8px; border-radius: {r // 2}px;
 }}
-QComboBox QAbstractItemView::item:selected {{
+QListView#{COMPLETIONS_NAME} {{ padding: 2px 4px; }}
+QListView#{COMPLETIONS_NAME}::item:hover {{ background: {look.hover}; }}
+QComboBox QAbstractItemView::item:selected, QListView#{COMPLETIONS_NAME}::item:selected {{
     background: {look.selected}; color: {look.selected_text};
 }}
 QCheckBox {{ spacing: 8px; }}

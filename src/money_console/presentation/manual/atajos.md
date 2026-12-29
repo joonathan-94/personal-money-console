@@ -34,6 +34,7 @@
 | Atajo | Acción |
 |---|---|
 | `Enter` | En una lista, abrir la fila elegida. En un formulario, guardar |
+| `↓` | En la descripción de un movimiento, ver las que ya usaste |
 | `Supr` | Eliminar la fila elegida; siempre pregunta antes |
 | `Esc` | Cancelar un formulario |
 

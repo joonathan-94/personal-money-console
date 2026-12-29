@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import threading
 import zlib
+from collections import Counter
 from collections.abc import Collection
 from copy import copy
 from dataclasses import replace
@@ -20,6 +22,7 @@ from money_console.application.ports import (
     ResolvedRecord,
 )
 from money_console.domain.enums import MovementDirection, MovementKind
+from money_console.domain.habits import PastMovement
 
 
 class _FakeRepository:
@@ -71,11 +74,15 @@ class _FakeMovements(_FakeRepository):
         self.categories = categories
         self.tags: dict[int, frozenset[int]] = {}
 
+    def save(self, movement, *, tag_ids=None, audit_action=None):
+        saved = super().save(movement, audit_action=audit_action)
+        if tag_ids is not None:
+            self.tags[saved.id] = frozenset(tag_ids)
+        return saved
+
     def add_many(self, entries, *, audit_action) -> None:
         for movement, tag_ids in entries:
-            saved = self.save(movement, audit_action=audit_action)
-            if tag_ids:
-                self.set_tags(saved.id, tag_ids)
+            self.save(movement, tag_ids=tag_ids, audit_action=audit_action)
 
     def iter_rows(self, *, include_deleted: bool = False):
         return iter(
@@ -130,6 +137,30 @@ class _FakeMovements(_FakeRepository):
     def count(self, criteria: MovementFilter) -> int:
         return len(self.search(criteria))
 
+    def list_past(self, criteria, *, limit=None, described=False, excluded_id=None):
+        rows = [
+            PastMovement(
+                r.description,
+                r.category_id,
+                r.account_id,
+                r.amount.amount,
+                r.amount.unit,
+                r.occurred_on,
+            )
+            for r in sorted(self.rows.values(), key=lambda r: (r.occurred_on, r.id), reverse=True)
+            if not r.is_deleted
+            and r.id != excluded_id
+            and r.linked_transfer_id is None
+            and r.kind is criteria.kind
+            and criteria.direction in (None, r.direction)
+            and criteria.category_id in (None, r.category_id)
+            and (criteria.start_date or r.occurred_on) <= r.occurred_on
+            and r.occurred_on <= (criteria.end_date or r.occurred_on)
+            and criteria.min_amount in (None, r.amount.amount)
+            and (r.description or not described)
+        ]
+        return rows[:limit]
+
     def list_by_transfer(self, transfer_id: int):
         return [
             copy(r)
@@ -178,9 +209,6 @@ class _FakeMovements(_FakeRepository):
             and category_id in (None, r.category_id)
             and kakeibo_group in (None, groups.get(r.category_id))
         ]
-
-    def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
-        self.tags[movement_id] = frozenset(tag_ids)
 
     def tag_ids_by_movement(self, movement_ids: Collection[int] | None = None):
         if movement_ids is None:
@@ -373,14 +401,24 @@ class _FakeActivity:
     def __init__(self) -> None:
         self.records: list[ActivityRecord] = []
 
-    def search(self, criteria, *, limit, offset=0):
-        found = [
+    def _find(self, criteria) -> list[ActivityRecord]:
+        return [
             r
             for r in self.records
             if (not criteria.entity_types or r.entity_type in criteria.entity_types)
-            and (not criteria.actions or r.action in criteria.actions)
+            and criteria.entity_id in (None, r.entity_id)
+            and (criteria.since or r.occurred_at) <= r.occurred_at
+            and criteria.search_text in " ".join(f"{f.before} {f.after}" for f in r.fields)
+        ]
+
+    def search(self, criteria, *, limit, offset=0):
+        found = [
+            r for r in self._find(criteria) if not criteria.actions or r.action in criteria.actions
         ]
         return found[offset : offset + limit]
+
+    def count_by_action(self, criteria):
+        return Counter(r.action for r in self._find(criteria))
 
 
 class FakeUnitOfWork:
@@ -399,12 +437,17 @@ class FakeUnitOfWork:
         self.backups = _FakeBackups()
         self.activity = _FakeActivity()
         self.commits = 0
+        self._transaction = threading.local()  # The windows also read while they save.
 
     def __enter__(self) -> FakeUnitOfWork:
+        repositories = [r for r in vars(self).values() if isinstance(r, _FakeRepository)]
+        self._transaction.before = [(r, dict(r.rows)) for r in repositories]
         return self
 
-    def __exit__(self, *_: object) -> None:
-        return None
+    def __exit__(self, exc_type: type[BaseException] | None, *_: object) -> None:
+        if exc_type is not None:
+            for repository, rows in self._transaction.before:
+                repository.rows = rows
 
     def commit(self) -> None:
         self.commits += 1

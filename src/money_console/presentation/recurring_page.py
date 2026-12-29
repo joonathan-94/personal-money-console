@@ -22,8 +22,8 @@ from money_console.presentation.formatting import (
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.pages import Page
 from money_console.presentation.recurring_dialogs import (
+    AnsweredDatesDialog,
     ConfirmDateDialog,
-    HistoryDialog,
     RecurringDialog,
     account_text,
     amount_text,
@@ -48,6 +48,7 @@ def _next_text(item: RecurringDTO) -> str:
 class RecurringPage(Page):
     title = "Recurrentes"
     help_topic = "recurrentes"
+    history_types = ("RecurringItem", "RecurringDate")
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)
@@ -55,13 +56,13 @@ class RecurringPage(Page):
         self.new_button = PrimaryButton("Nuevo recurrente", self)
         self.edit_button = QPushButton("Editar", self)
         self.toggle_button = QPushButton("Pausar", self)
-        self.history_button = QPushButton("Historial", self)
+        self.dates_button = QPushButton("Fechas respondidas", self)
         self.delete_button = QPushButton("Eliminar", self)
         for button in (
             self.new_button,
             self.edit_button,
             self.toggle_button,
-            self.history_button,
+            self.dates_button,
             self.delete_button,
         ):
             toolbar.addWidget(button)
@@ -116,13 +117,13 @@ class RecurringPage(Page):
         self.new_button.clicked.connect(lambda: self._open_editor(None))
         self.edit_button.clicked.connect(self._edit_selected)
         self.toggle_button.clicked.connect(self._toggle_selected)
-        self.history_button.clicked.connect(self._show_history)
+        self.dates_button.clicked.connect(self._show_dates)
         self.delete_button.clicked.connect(self._delete_selected)
         self.confirm_button.clicked.connect(self._confirm_selected)
         self.skip_button.clicked.connect(self._skip_selected)
         self.table.doubleClicked.connect(self._edit_selected)
         self.table.set_actions(
-            self.edit_button, self.toggle_button, self.history_button, delete=self.delete_button
+            self.edit_button, self.toggle_button, self.dates_button, delete=self.delete_button
         )
         self.table.selection_changed.connect(self._sync_buttons)
         self.upcoming_table.doubleClicked.connect(self._confirm_selected)
@@ -153,7 +154,7 @@ class RecurringPage(Page):
         for button in (
             self.edit_button,
             self.toggle_button,
-            self.history_button,
+            self.dates_button,
             self.delete_button,
         ):
             button.setEnabled(item is not None)
@@ -193,13 +194,13 @@ class RecurringPage(Page):
         else:
             self._change(lambda: recurring.resume(item.id), f"«{item.name}» reanudado")
 
-    def _show_history(self) -> None:
+    def _show_dates(self) -> None:
         item, recurring = self.table.selected(), self.services.recurring
         if item is None:
             return
 
         def open_dialog(records: tuple[RecurringRecordDTO, ...]) -> None:
-            dialog = HistoryDialog(recurring, self._runner, self, item, records)
+            dialog = AnsweredDatesDialog(recurring, self._runner, self, item, records)
             self.open_form(dialog, "La fecha vuelve a estar por confirmar")
 
         self.run(lambda: recurring.list_records(item.id), open_dialog)
@@ -209,8 +210,8 @@ class RecurringPage(Page):
         if item is not None and confirm(
             self,
             "Eliminar recurrente",
-            f"¿Eliminar «{item.name}»?\n\nDejará de proponerse y perderás su historial de "
-            "fechas. Los movimientos que ya registraste no cambian.",
+            f"¿Eliminar «{item.name}»?\n\nDejará de proponerse y perderás sus fechas "
+            "respondidas. Los movimientos que ya registraste no cambian.",
             "Eliminar",
             danger=True,
         ):
@@ -223,7 +224,9 @@ class RecurringPage(Page):
         if entry is not None and entry.card_id is not None:
             self.pay_card(entry.card_id, entry.amount)
         elif entry is not None:
-            dialog = ConfirmDateDialog(self.services.recurring, self._runner, self, entry)
+            dialog = ConfirmDateDialog(
+                self.services.recurring, self._runner, self, entry, self._context.settings
+            )
             self.open_form(dialog, dialog.done_text)
 
     def _skip_selected(self) -> None:
@@ -231,7 +234,7 @@ class RecurringPage(Page):
         if entry is not None:
             self._change(
                 lambda: self.services.recurring.skip(entry.item_id, entry.due_on),
-                "Fecha omitida. Puedes recuperarla en Historial",
+                "Fecha omitida. Puedes recuperarla en Fechas respondidas",
             )
 
     def _change(self, operation: Callable[[], Any], message: str) -> None:

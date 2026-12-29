@@ -43,7 +43,13 @@ from money_console.presentation.month_shadows import MonthShadows
 from money_console.presentation.motion import BusyLine, motion
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.movements_page import MovementsPage
-from money_console.presentation.pages import AccountsPage, CategoriesPage, Page, TagsPage
+from money_console.presentation.pages import (
+    ACCESSES,
+    AccountsPage,
+    CategoriesPage,
+    Page,
+    TagsPage,
+)
 from money_console.presentation.palettes import (
     TEXT_SIZE_LABELS,
     THEME_LABELS,
@@ -274,6 +280,7 @@ class MainWindow(QMainWindow):
             page.notified.connect(self._notify)
             page.section_requested.connect(self.open_section)
             page.history_requested.connect(self.open_record_history)
+            page.activity_requested.connect(self.open_history)
             if isinstance(page, DashboardPage):
                 self._connect_dashboard(page)
             self.stack.addWidget(page)
@@ -364,7 +371,9 @@ class MainWindow(QMainWindow):
         view_menu.addMenu(self._build_theme_menu())
         self._add_action(view_menu, "Siguiente tema", "Ctrl+Shift+T", self._next_theme)
         view_menu.addSeparator()
-        self._add_action(view_menu, "Historial de actividad…", "Ctrl+H", self.open_history)
+        self._add_action(
+            view_menu, "Historial de actividad…", "Ctrl+H", lambda: self.open_history()
+        )
         self._add_action(view_menu, "Actualizar", "F5", self._reload_page)
 
         help_menu = self.menuBar().addMenu("Ayuda")
@@ -493,7 +502,7 @@ class MainWindow(QMainWindow):
         action.triggered.connect(handler)
         menu.addAction(action)
 
-    def open_history(self) -> None:
+    def open_history(self, types: tuple[str, ...] = ()) -> None:
         """Show what the user did and, with several users, who signed in."""
         load_access = None
         if self._admin is not None:
@@ -501,18 +510,33 @@ class MainWindow(QMainWindow):
         elif self._auth is not None:
             auth, name = self._auth, self._context.user.username
             load_access = lambda: auth.recent_access(name)  # noqa: E731
-        ActivityDialog(
+        dialog = ActivityDialog(
             self._context.services,
             self.runner,
             self,
+            types=types,
             load_access=load_access,
             shows_everyone=self._admin is not None,
-        ).open()
+        )
+        if types == ACCESSES:
+            dialog.show_accesses()
+        self._open_activity(dialog)
 
     def open_record_history(self, entity_type: str, record_id: int) -> None:
-        ActivityDialog(
-            self._context.services, self.runner, self, record=(entity_type, record_id)
-        ).open()
+        self._open_activity(
+            ActivityDialog(
+                self._context.services, self.runner, self, record=(entity_type, record_id)
+            )
+        )
+
+    def _open_activity(self, dialog: ActivityDialog) -> None:
+        dialog.movement_requested.connect(self.open_movement)
+        dialog.open()
+
+    def open_movement(self, entity_type: str, record_id: int) -> None:
+        """Show a movement, or a transfer, among those of its day."""
+        self.open_section(MovementsPage.title)
+        self.page(MovementsPage).find(entity_type, record_id)
 
     def _open_help(self) -> None:
         self.stack.currentWidget().open_help()
