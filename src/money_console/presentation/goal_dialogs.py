@@ -15,7 +15,7 @@ from money_console.presentation.formatting import (
     format_date,
 )
 from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.widgets import AmountEdit, ChoiceBox, DateEdit, FormDialog
+from money_console.presentation.widgets import AmountEdit, ChoiceBox, DateEdit, FormDialog, Note
 
 
 class GoalDialog(FormDialog):
@@ -51,9 +51,7 @@ class GoalDialog(FormDialog):
             },
             self,
         )
-        self.hint_label = QLabel(self)
-        self.hint_label.setWordWrap(True)
-        self.hint_label.setMinimumHeight(self.fontMetrics().lineSpacing() * 2)
+        self.hint_label = Note(parent=self, lines=2)
         self.currency_box = ChoiceBox(CURRENCY_LABELS, self)
         self.currency_box.set_value(default_currency)
         self.amount_edit = AmountEdit(self)

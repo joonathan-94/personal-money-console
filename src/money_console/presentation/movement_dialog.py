@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLineEdit, QListWidget, QListWidgetItem, QWidget
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtWidgets import QListWidget, QListWidgetItem, QWidget
 
 from money_console.application import AppServices, MovementInput, MovementService
 from money_console.application.dto import AccountOptionDTO, CategoryDTO, MovementDTO, TagDTO
@@ -16,15 +17,18 @@ from money_console.domain.credit_card import (
     CardTerms,
     installment_of,
 )
-from money_console.domain.enums import AccountNature, MovementDirection, MovementKind
+from money_console.domain.enums import AccountNature, MovementKind
+from money_console.domain.habits import Habits, Proposal
 from money_console.domain.money import Money, round_to_unit
 from money_console.presentation.formatting import (
+    DIRECTION_LABELS,
     KAKEIBO_GROUP_HINTS,
     KAKEIBO_GROUP_LABELS,
     MOVEMENT_KIND_LABELS,
     InputError,
     format_date,
 )
+from money_console.presentation.suggestions import DescriptionEdit, ProposedField
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import scaled
 from money_console.presentation.widgets import (
@@ -37,7 +41,6 @@ from money_console.presentation.widgets import (
 )
 
 TAGS_HEIGHT = 112  # Five tags.
-CARD_LINES = 2
 
 
 def describe_purchase(terms: CardTerms, purchase: CardEntry) -> str:
@@ -57,18 +60,26 @@ def describe_purchase(terms: CardTerms, purchase: CardEntry) -> str:
 
 @dataclass(frozen=True, slots=True)
 class MovementLookups:
+    """What the forms can offer."""
+
     accounts: tuple[AccountOptionDTO, ...]
     categories: tuple[CategoryDTO, ...]
     tags: tuple[TagDTO, ...]
+    habits: Habits = field(default_factory=Habits)
 
     @classmethod
-    def load(cls, services: AppServices) -> MovementLookups:
+    def load(cls, services: AppServices, habits_of: MovementKind | None = None) -> MovementLookups:
+        """Read what can be chosen and, on request, what is usual for a kind of movement."""
         catalog = services.movements.get_catalog()
-        return cls(
-            accounts=catalog.accounts,
-            categories=catalog.categories,
-            tags=catalog.tags,
+        lookups = cls(catalog.accounts, catalog.categories, catalog.tags)
+        if habits_of is None:
+            return lookups
+        habits = services.movements.get_habits(
+            habits_of,
+            accounts=lookups.accounts_for(habits_of),
+            categories=lookups.active_categories(),
         )
+        return replace(lookups, habits=habits)
 
     def accounts_for(self, kind: MovementKind, current_id: int | None = None) -> dict[int, str]:
         """Accounts that can receive the movement, plus the one it already uses."""
@@ -102,6 +113,11 @@ class MovementLookups:
 
 
 class MovementDialog(FormDialog):
+    """Form of an income, an expense or an adjustment.
+
+    The description goes first because the rest can be filled in from it.
+    """
+
     help_topic = "movimientos"
 
     def __init__(
@@ -119,7 +135,17 @@ class MovementDialog(FormDialog):
         self._service = service
         self._kind = kind
         self._movement = movement
+        self._habits = lookups.habits
+        self._proposal = Proposal()
+        self._proposed_from = ""
+        self._has_news = False  # Something was filled in and the user may not have seen it.
+        self._looks_for_mistakes = settings.ui.suggestions
+        self._accounts = {account.id: account for account in lookups.accounts}
 
+        self.description_edit = DescriptionEdit(
+            self._habits, {category.id: category.name for category in lookups.categories}, self
+        )
+        self.description_edit.setPlaceholderText("Opcional, por ejemplo «Café»")
         self.amount_edit = AmountEdit(self)
         account_id = movement.account_id if movement else None
         self.account_box = ChoiceBox(lookups.accounts_for(kind, account_id), self)
@@ -127,45 +153,63 @@ class MovementDialog(FormDialog):
             account_id if movement else lookups.default_account_id(kind, settings)
         )
         self.date_edit = DateEdit(movement.occurred_on if movement else None, self)
-        self.description_edit = QLineEdit(self)
-        self.form.addRow("Monto:", self.amount_edit)
-
         self.category_box: ChoiceBox | None = None
-        if kind is MovementKind.EXPENSE:
-            category_id = movement.category_id if movement else None
-            self.category_box = ChoiceBox(
-                {None: "Selecciona una categoría"} | lookups.active_categories(category_id), self
-            )
-            self.category_box.set_value(
-                movement.category_id if movement else settings.ui.default_category_id
-            )
-            self.form.addRow("Categoría:", self.category_box)
-            self._groups = {c.id: c.kakeibo_group for c in lookups.categories}
-            self.hint_label = Note(parent=self)
-            self.form.addRow("", self.hint_label)
-            self.category_box.currentIndexChanged.connect(self._explain_group)
-            self._explain_group()
-
         self.direction_box: ChoiceBox | None = None
-        if kind is MovementKind.ADJUSTMENT:
-            self.direction_box = ChoiceBox(
-                {
-                    MovementDirection.INFLOW: "Aumenta el saldo",
-                    MovementDirection.OUTFLOW: "Disminuye el saldo",
-                },
-                self,
-            )
-            self.form.addRow("Efecto:", self.direction_box)
-            note = Note("Los ajustes corrigen el saldo y no cuentan como ingreso ni gasto.", self)
-            self.form.addRow("", note)
 
+        self.form.addRow("Descripción:", self.description_edit)
+        self.proposal_label = Note(parent=self, lines=2)
+        self.form.addRow("", self.proposal_label)
+        self.form.setRowVisible(self.proposal_label, movement is None and settings.ui.suggestions)
+        self.form.addRow("Monto:", self.amount_edit)
+        if kind is MovementKind.EXPENSE:
+            self._add_category(lookups, movement, settings.ui.default_category_id)
+        elif kind is MovementKind.ADJUSTMENT:
+            self._add_direction()
         self.form.addRow("Cuenta:", self.account_box)
         self.form.addRow("Fecha:", self.date_edit)
         self._cards = {account.id: account for account in lookups.accounts if account.card}
         if kind is MovementKind.EXPENSE:
             self._add_installments(movement)
-        self.form.addRow("Descripción:", self.description_edit)
+        self._add_tags(lookups, movement)
 
+        if movement is None:
+            self._add_proposals()
+            self.offer_another()
+        else:
+            self.amount_edit.set_value(movement.amount.amount)
+            self.description_edit.setText(movement.description or "")
+            if self.direction_box is not None:
+                self.direction_box.set_value(movement.direction)
+        boxes = (self.category_box, self.direction_box, self.account_box)
+        self.ask_again_after(
+            self.description_edit.textChanged,
+            self.amount_edit.textChanged,
+            self.date_edit.dateChanged,
+            *(box.currentIndexChanged for box in boxes if box is not None),
+        )
+
+    def _add_category(
+        self, lookups: MovementLookups, movement: MovementDTO | None, default_id: int | None
+    ) -> None:
+        category_id = movement.category_id if movement else None
+        self.category_box = ChoiceBox(
+            {None: "Selecciona una categoría"} | lookups.active_categories(category_id), self
+        )
+        self.category_box.set_value(category_id if movement else default_id)
+        self.form.addRow("Categoría:", self.category_box)
+        self._groups = {c.id: c.kakeibo_group for c in lookups.categories}
+        self.hint_label = Note(parent=self, lines=2)
+        self.form.addRow("", self.hint_label)
+        self.category_box.currentIndexChanged.connect(self._explain_group)
+        self._explain_group()
+
+    def _add_direction(self) -> None:
+        self.direction_box = ChoiceBox(DIRECTION_LABELS, self)
+        self.form.addRow("Efecto:", self.direction_box)
+        note = Note("Los ajustes corrigen el saldo y no cuentan como ingreso ni gasto.", self)
+        self.form.addRow("", note)
+
+    def _add_tags(self, lookups: MovementLookups, movement: MovementDTO | None) -> None:
         self.tag_list = QListWidget(self)
         self.tag_list.setMaximumHeight(scaled(TAGS_HEIGHT))
         assigned = {tag.id for tag in movement.tags} if movement else set()
@@ -180,14 +224,70 @@ class MovementDialog(FormDialog):
         else:
             self.tag_list.hide()
 
-        if movement is None:
-            self._initial_category_id = settings.ui.default_category_id
-            self.offer_another()
-        else:
-            self.amount_edit.set_value(movement.amount.amount)
-            self.description_edit.setText(movement.description or "")
-            if self.direction_box is not None:
-                self.direction_box.set_value(movement.direction)
+    def _add_proposals(self) -> None:
+        self._amount = ProposedField(self.amount_edit)
+        self._account = ProposedField(self.account_box)
+        self._category = ProposedField(self.category_box) if self.category_box else None
+        self.description_edit.editingFinished.connect(self._propose)
+        self.description_edit.decided.connect(self._go_to_amount)
+        # An amount in another currency would no longer be right.
+        self.account_box.activated.connect(self._fill_in)
+        self._fill_in()
+
+    def _propose(self) -> None:
+        """Fill in what usually goes with the description, unless it is the one of before."""
+        description = self.description_edit.text().strip()
+        if description != self._proposed_from:
+            self._proposed_from = description
+            self._proposal = self._habits.recall(description)
+            self._has_news = self._fill_in()
+
+    def _fill_in(self) -> bool:
+        """Show the proposal in the fields the user has not decided. Tell if there is any."""
+        proposal, filled = self._proposal, []
+        if self._category is not None and self._category.propose(proposal.category_id):
+            filled.append("categoría")
+        if self._account.propose(proposal.account_id):
+            filled.append("cuenta")
+        amount, account = proposal.amount, self._accounts.get(self.account_box.value())
+        is_same_currency = amount and account and account.currency is amount.unit
+        if self._amount.propose(amount.amount if is_same_currency else None):
+            filled.append("monto")
+        self.proposal_label.setText(self._explain_proposal(filled))
+        return bool(filled)
+
+    def _explain_proposal(self, filled: Sequence[str]) -> str:
+        if not self._proposed_from:
+            if self._habits.is_empty:
+                return "Cuando la repitas, el resto se completará con lo que registraste antes."
+            return "Escribe o pulsa ↓ para elegir una que ya usaste y completar el resto."
+        parts = []
+        if filled:
+            *first, last = filled
+            names = f"{', '.join(first)} y {last}" if first else last
+            parts.append(f"Completado con tu historial: {names}.")
+        past = self._proposal.last
+        if past is not None and "monto" not in filled:
+            parts.append(f"La última vez: {past.money}, el {format_date(past.occurred_on)}.")
+        return " ".join(parts)
+
+    def _go_to_amount(self) -> None:
+        """Leave the description to check what comes from it, with the amount ready to change."""
+        self._propose()
+        self._has_news = False
+        self.amount_edit.setFocus(Qt.FocusReason.TabFocusReason)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        # Enter saves, but never what was filled in a moment ago and nobody has seen.
+        if (
+            event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            and self._movement is None
+            and self.focusWidget() is self.description_edit
+            and (self._has_news or self.amount_edit.is_empty)
+        ):
+            self._go_to_amount()
+            return
+        super().keyPressEvent(event)
 
     def _add_installments(self, movement: MovementDTO | None) -> None:
         """Only for a card with a closing day, or to correct what already has installments."""
@@ -195,10 +295,7 @@ class MovementDialog(FormDialog):
         self._keeps_installments = count is not None
         self.installments_edit = NumberEdit(1, MAX_INSTALLMENTS, count or 1, self)
         self.installments_edit.setSpecialValueText("Sin cuotas")
-        self.card_label = Note(parent=self)
-        # It changes while typing and the rows must not move.
-        self.card_label.setMinimumHeight(self.fontMetrics().lineSpacing() * CARD_LINES)
-        self.card_label.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.card_label = Note(parent=self, lines=2)
         self.form.addRow("Cuotas sin interés:", self.installments_edit)
         self.form.addRow("", self.card_label)
         for changed in (
@@ -241,16 +338,18 @@ class MovementDialog(FormDialog):
         )
 
     def prepare_another(self) -> None:
-        """Keep the account and the date; the category must be chosen again."""
-        self.amount_edit.clear()
+        """Keep the account and the date; the rest starts again."""
         self.description_edit.clear()
-        if self.category_box is not None:
-            self.category_box.set_value(None)
-            self.category_box.set_value(self._initial_category_id)
+        self._proposed_from, self._proposal = "", Proposal()
+        self._account.keep()
+        self._amount.start_again()
+        if self._category is not None:
+            self._category.start_again()
             self.installments_edit.setValue(1)
+        self._fill_in()
         for row in range(self.tag_list.count()):
             self.tag_list.item(row).setCheckState(Qt.CheckState.Unchecked)
-        self.amount_edit.setFocus()
+        self.description_edit.setFocus()
 
     def selected_tag_ids(self) -> frozenset[int]:
         items = (self.tag_list.item(row) for row in range(self.tag_list.count()))
@@ -277,7 +376,8 @@ class MovementDialog(FormDialog):
             tag_ids=self.selected_tag_ids(),
             installments=self._read_installments(),
         )
+        ask = self._looks_for_mistakes and not self.is_confirmed
         if self._movement is None:
-            return lambda: self._service.create(data)
+            return lambda: self._service.create(data, ask=ask)
         movement_id = self._movement.id
-        return lambda: self._service.update(movement_id, data)
+        return lambda: self._service.update(movement_id, data, ask=ask)

@@ -33,7 +33,7 @@ from money_console.presentation.formatting import (
 from money_console.presentation.help import add_help_key
 from money_console.presentation.palettes import Tone
 from money_console.presentation.stat_tile import StatTile
-from money_console.presentation.task_runner import Task, TaskRunner
+from money_console.presentation.task_runner import LatestTask, TaskRunner
 from money_console.presentation.theme import ToneLabel, set_text_factor
 from money_console.presentation.widgets import Column, RecordTable, show_failure
 
@@ -148,7 +148,7 @@ class StatementDialog(QDialog):
         self._runner = runner
         self._account = account
         self._shown: StatementDTO | None = None
-        self._loading: Task | None = None
+        self._loading = LatestTask(runner, self, lambda exc: show_failure(self, exc))
         self.setWindowTitle(f"Estados de «{account.name}»")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         add_help_key(self)
@@ -209,20 +209,8 @@ class StatementDialog(QDialog):
         self.load(None)
 
     def load(self, day: date | None) -> None:
-        if self._loading is not None:
-            self._runner.forget(self._loading)
         service, account_id = self._service, self._account.id
-
-        def deliver(statement: StatementDTO) -> None:
-            if task is self._loading:  # The user may have already asked for another one.
-                self._show(statement)
-
-        task = self._loading = self._runner.run(
-            lambda: service.get_statement(account_id, day),
-            deliver,
-            lambda exc: show_failure(self, exc),
-            owner=self,
-        )
+        self._loading.run(lambda: service.get_statement(account_id, day), self._show)
 
     def _turn(self, step: int) -> None:
         if self._shown is not None and self._account.card is not None:

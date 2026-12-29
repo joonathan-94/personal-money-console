@@ -125,7 +125,7 @@ class RecurringDialog(FormDialog):
         self.frequency_box = ChoiceBox(FREQUENCY_LABELS, self)
         self.frequency_box.set_value(Frequency.MONTHLY)
         self.next_edit = DateEdit(business_today(), self)
-        self.hint_label = Note(parent=self)
+        self.hint_label = Note(parent=self, lines=2)
         self.end_check = QCheckBox("Tiene fecha de término", self)
         # Starting today would leave a single date.
         self.end_edit = DateEdit(business_today() + timedelta(days=365), self)
@@ -228,12 +228,18 @@ class ConfirmDateDialog(FormDialog):
     help_topic = "recurrentes"
 
     def __init__(
-        self, service: RecurringService, runner: TaskRunner, parent: QWidget, entry: UpcomingDTO
+        self,
+        service: RecurringService,
+        runner: TaskRunner,
+        parent: QWidget,
+        entry: UpcomingDTO,
+        settings: AppSettings,
     ) -> None:
         kind = RECURRING_KIND_LABELS[entry.kind]
         super().__init__(f"Registrar {kind.lower()}", runner, parent, accept_text="Registrar")
         self._service = service
         self._entry = entry
+        self._looks_for_mistakes = settings.ui.suggestions
         is_transfer = entry.kind is RecurringKind.TRANSFER
         self.done_text = f"{kind} {'registrada' if is_transfer else 'registrado'}"
 
@@ -247,11 +253,13 @@ class ConfirmDateDialog(FormDialog):
         self.form.addRow("Correspondía al:", QLabel(format_date(entry.due_on), self))
         self.form.addRow(f"Monto en {entry.amount.unit.value}:", self.amount_edit)
         self.form.addRow("Fecha:", self.date_edit)
+        self.ask_again_after(self.amount_edit.textChanged, self.date_edit.dateChanged)
 
     def build_operation(self) -> Callable[[], Any]:
         entry = self._entry
         data = ConfirmInput(self.amount_edit.value(), self.date_edit.value())
-        return lambda: self._service.confirm(entry.item_id, entry.due_on, data)
+        ask = self._looks_for_mistakes and not self.is_confirmed
+        return lambda: self._service.confirm(entry.item_id, entry.due_on, data, ask=ask)
 
 
 def _record_status(record: RecurringRecordDTO) -> str:
@@ -260,7 +268,7 @@ def _record_status(record: RecurringRecordDTO) -> str:
     return "Registrada, pero la eliminaste" if record.is_deleted else "Registrada"
 
 
-class HistoryDialog(FormDialog):
+class AnsweredDatesDialog(FormDialog):
     """Dates already answered, which can go back to the list of the ones to confirm."""
 
     help_topic = "recurrentes"
@@ -274,7 +282,7 @@ class HistoryDialog(FormDialog):
         records: Sequence[RecurringRecordDTO],
     ) -> None:
         super().__init__(
-            f"Historial de «{item.name}»", runner, parent, accept_text="Volver a proponer"
+            f"Fechas respondidas de «{item.name}»", runner, parent, accept_text="Volver a proponer"
         )
         self._service = service
         self._item_id = item.id

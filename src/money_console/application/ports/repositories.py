@@ -18,6 +18,7 @@ from money_console.domain.enums import (
     MovementKind,
 )
 from money_console.domain.exchange_rate import ExchangeRate
+from money_console.domain.habits import PastMovement
 from money_console.domain.kakeibo_review import KakeiboReview
 from money_console.domain.money import Money
 from money_console.domain.monthly_plan import MonthlyPlan
@@ -121,40 +122,52 @@ class ActivityFilter:
     entity_types: tuple[str, ...] = ()
     actions: tuple[AuditAction, ...] = ()
     entity_id: int | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class ActivitySubject:
-    """How a record looks now. Each type of record fills only what it has."""
-
-    name: str | None = None
-    kind: str | None = None
-    amount: Money | None = None
-    day: str | None = None  # A date or a month.
+    since: datetime | None = None
+    search_text: str = ""
 
 
 @dataclass(frozen=True, slots=True)
 class FieldChange:
+    """What a field said before and after an event. It is the same if it did not change."""
+
     field: str
     before: str | None
     after: str | None
     is_private: bool = False  # It changed, but what it said is not kept.
 
+    @property
+    def is_change(self) -> bool:
+        return self.is_private or self.before != self.after
+
 
 @dataclass(frozen=True, slots=True)
 class ActivityRecord:
+    """Something that happened to a record, with everything that the record said."""
+
     id: int
     occurred_at: datetime
     entity_type: str
+    entity_id: int | None
     action: AuditAction
-    subject: ActivitySubject | None  # None when the record does not exist any more.
-    changes: tuple[FieldChange, ...] = ()
+    fields: tuple[FieldChange, ...] = ()
+    is_from_now: bool = False
+    """The oldest events did not keep every value: the missing ones are those it has now."""
+
+    @property
+    def changes(self) -> tuple[FieldChange, ...]:
+        return tuple(field for field in self.fields if field.is_change)
 
 
 class ActivityRepositoryPort(Protocol):
     def search(
         self, criteria: ActivityFilter, *, limit: int, offset: int = 0
-    ) -> Sequence[ActivityRecord]: ...
+    ) -> Sequence[ActivityRecord]:
+        """Return the events, the newest first."""
+        ...
+
+    def count_by_action(self, criteria: ActivityFilter) -> Mapping[AuditAction, int]:
+        """Count the events of each action, whatever the actions that the filter asks for."""
+        ...
 
 
 class AccountRepositoryPort(Protocol):
@@ -210,12 +223,20 @@ class ExchangeRateRepositoryPort(Protocol):
 
 
 class MovementRepositoryPort(Protocol):
-    def save(self, movement: Movement, *, audit_action: AuditAction | None = None) -> Movement: ...
+    def save(
+        self,
+        movement: Movement,
+        *,
+        tag_ids: Collection[int] | None = None,
+        audit_action: AuditAction | None = None,
+    ) -> Movement:
+        """Store a movement with these tags; if none are given, it keeps the ones it has."""
+        ...
 
     def add_many(
         self, entries: Sequence[tuple[Movement, Collection[int]]], *, audit_action: AuditAction
     ) -> None:
-        """Store new movements with their tags, as save() and set_tags() would one by one."""
+        """Store new movements with their tags, as save() would one by one."""
         ...
 
     def get_by_id(self, movement_id: int) -> Movement | None: ...
@@ -232,6 +253,21 @@ class MovementRepositoryPort(Protocol):
         ...
 
     def count(self, criteria: MovementFilter) -> int: ...
+
+    def list_past(
+        self,
+        criteria: MovementFilter,
+        *,
+        limit: int | None = None,
+        described: bool = False,
+        excluded_id: int | None = None,
+    ) -> Sequence[PastMovement]:
+        """Return what matters of the movements to compare others with them, the newest first.
+
+        It leaves out the fees of the transfers and, if `described`, the ones that do not
+        have a description.
+        """
+        ...
 
     def iter_rows(self, *, include_deleted: bool = False) -> Iterator[MovementRow]:
         """Yield every movement, the oldest first, without holding all of them."""
@@ -271,10 +307,6 @@ class MovementRepositoryPort(Protocol):
         Income has no category, so filtering by category or group leaves only expenses.
         The movements in the `by_month` currency come added by month, with its first day.
         """
-        ...
-
-    def set_tags(self, movement_id: int, tag_ids: Collection[int]) -> None:
-        """Replace the tags assigned to a movement."""
         ...
 
     def tag_ids_by_movement(

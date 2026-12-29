@@ -84,7 +84,7 @@ class BudgetDialog(FormDialog):
         self.form.addRow("Mes:", QLabel(format_period(period), self))
         if budget is None:
             self.form.addRow("Para:", self.scope_box)
-            self.hint_label = Note(parent=self)
+            self.hint_label = Note(parent=self, lines=2)
             self.form.addRow("", self.hint_label)
             self.scope_box.currentIndexChanged.connect(self._explain_scope)
             self._explain_scope()
@@ -121,6 +121,7 @@ class BudgetDialog(FormDialog):
 class BudgetsPage(MonthlyPage):
     title = "Presupuestos"
     help_topic = "presupuestos"
+    history_types = ("Budget",)
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)

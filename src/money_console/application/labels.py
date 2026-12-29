@@ -1,6 +1,8 @@
-"""Spanish names of the domain values, shared by the screens and the CSV files."""
+"""Spanish names of the domain values, and the dates as they are read in Chile."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from money_console.domain.enums import (
     AccountType,
@@ -34,3 +36,7 @@ MOVEMENT_KIND_LABELS = {
     MovementKind.TRANSFER_OUT: "Transferencia enviada",
     MovementKind.TRANSFER_IN: "Transferencia recibida",
 }
+
+
+def format_date(value: date) -> str:
+    return f"{value.day:02}-{value.month:02}-{value.year}"

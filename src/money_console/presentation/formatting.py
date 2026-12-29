@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection
-from datetime import date
 from decimal import ROUND_DOWN, Decimal
 
 from money_console.application.labels import ACCOUNT_TYPE_LABELS as ACCOUNT_TYPE_LABELS
 from money_console.application.labels import KAKEIBO_GROUP_HINTS as KAKEIBO_GROUP_HINTS
 from money_console.application.labels import KAKEIBO_GROUP_LABELS as KAKEIBO_GROUP_LABELS
 from money_console.application.labels import MOVEMENT_KIND_LABELS as MOVEMENT_KIND_LABELS
+from money_console.application.labels import format_date as format_date
 from money_console.domain.enums import (
     AccountNature,
     Frequency,
@@ -33,6 +33,10 @@ RECURRING_KIND_LABELS = {
     RecurringKind.EXPENSE: "Gasto",
     RecurringKind.INCOME: "Ingreso",
     RecurringKind.TRANSFER: "Transferencia",
+}
+DIRECTION_LABELS = {
+    MovementDirection.INFLOW: "Aumenta el saldo",
+    MovementDirection.OUTFLOW: "Disminuye el saldo",
 }
 FREQUENCY_LABELS = {
     Frequency.WEEKLY: "Cada semana",
@@ -57,7 +61,6 @@ MONTH_NAMES = (
 
 WEEKDAY_NAMES = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
-DATE_FORMAT = "%d-%m-%Y"
 _NUMBER = re.compile(r"-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?")
 
 
@@ -93,8 +96,8 @@ def format_decimal(value: Decimal, min_decimals: int = 0) -> str:
     return sign + integer.replace(",", ".") + (f",{fraction}" if fraction else "")
 
 
-def format_date(value: date) -> str:
-    return value.strftime(DATE_FORMAT)
+def format_count(value: int) -> str:
+    return format_decimal(Decimal(value))
 
 
 def format_days_left(days: int) -> str:

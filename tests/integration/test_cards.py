@@ -68,13 +68,15 @@ def test_the_history_tells_what_changed_in_a_card(services, card) -> None:
     data = AccountInput("Visa", AccountType.CREDIT, CLP, Decimal(0), date(2020, 1, 1))
     services.accounts.update(card, replace(data, card=TERMS))
     services.accounts.update(card, replace(data, card=changed))
-    records = services.activity.list_page(ActivityFilter(("Account",), entity_id=card)).records
-    assert {c.field: (c.before, c.after) for c in records[0].changes} == {
+    page = services.activity.list_page(ActivityFilter(("Account",), entity_id=card))
+    updated, created = page.records
+    assert {c.field: (c.before, c.after) for c in updated.changes} == {
         "due_day": ("28", "15"),
         "credit_limit": ("$500.000", "$600.000"),
         "minimum_percent": ("5,25", "7,5"),
     }
-    assert records[1].changes == (), "The same values are not a change."
+    # Saving the same values is not an event.
+    assert {c.field: c.after for c in created.changes}["due_day"] == "28"
 
 
 def test_the_statement_reads_only_what_it_needs(services, session_factory, card) -> None:

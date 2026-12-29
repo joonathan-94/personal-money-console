@@ -44,6 +44,7 @@ ALLOCATION_LABELS = {
 class GoalsPage(Page):
     title = "Metas"
     help_topic = "metas"
+    history_types = ("SavingsGoal", "GoalAllocation")
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(context, runner, parent)

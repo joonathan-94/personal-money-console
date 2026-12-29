@@ -35,7 +35,7 @@ from money_console.presentation.help import open_help
 from money_console.presentation.month_shadows import MonthShadows
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.palettes import Tone
-from money_console.presentation.task_runner import Task, TaskRunner
+from money_console.presentation.task_runner import LatestTask, TaskRunner
 from money_console.presentation.theme import Heading
 from money_console.presentation.transfer_dialog import (
     CardPayment,
@@ -52,6 +52,8 @@ from money_console.presentation.widgets import (
     show_failure,
 )
 
+ACCESSES = ("Access",)  # The history of who signed in, instead of the one of the records.
+
 
 class Page(QWidget):
     """A section of the main window that refreshes its data each time it is shown."""
@@ -61,12 +63,15 @@ class Page(QWidget):
     notified = Signal(str)
     section_requested = Signal(str)
     history_requested = Signal(str, int)
+    activity_requested = Signal(object)
+    history_types: tuple[str, ...] = ()
+    """What its history shows; by default, everything."""
 
     def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
         super().__init__(parent)
         self._context = context
         self._runner = runner
-        self._loading: Task | None = None
+        self._loading = LatestTask(runner, self, self._show_failure)
 
         self.page_layout = QVBoxLayout(self)
         self.page_layout.setContentsMargins(20, 16, 20, 16)
@@ -74,9 +79,15 @@ class Page(QWidget):
         self.help_button = QPushButton("Ayuda", self)
         self.help_button.setToolTip("Cómo usar esta sección (F1)")
         self.help_button.clicked.connect(self.open_help)
+        self.history_button = QPushButton("Historial", self)
+        self.history_button.setToolTip("Qué se ha creado, cambiado o eliminado")
+        self.history_button.clicked.connect(
+            lambda: self.activity_requested.emit(self.history_types)
+        )
         header = QHBoxLayout()
         header.addWidget(Heading(self.title, self), 1)
         header.addWidget(MonthShadows(self))
+        header.addWidget(self.history_button)
         header.addWidget(self.help_button)
         self.page_layout.addLayout(header)
 
@@ -99,19 +110,12 @@ class Page(QWidget):
         if not event.spontaneous():
             self.reload()
 
-    def run(self, operation: Callable[[], Any], on_success: Callable[[Any], None]) -> Task:
-        return self._runner.run(operation, on_success, self._show_failure, owner=self)
+    def run(self, operation: Callable[[], Any], on_success: Callable[[Any], None]) -> None:
+        self._runner.run(operation, on_success, self._show_failure, owner=self)
 
     def load(self, operation: Callable[[], Any], on_success: Callable[[Any], None]) -> None:
         """Like run(), but a newer load makes the results of older ones irrelevant."""
-        if self._loading is not None:
-            self._runner.forget(self._loading)
-
-        def deliver(result: Any) -> None:
-            if task is self._loading:
-                on_success(result)
-
-        task = self._loading = self.run(operation, deliver)
+        self._loading.run(operation, on_success)
 
     def open_form(self, dialog: FormDialog, message: str) -> None:
         def completed(_result: object) -> None:
@@ -280,6 +284,7 @@ def _state(record: AccountDTO | CategoryDTO | TagDTO) -> str:
 class AccountsPage(CatalogPage[AccountDTO]):
     title = "Cuentas"
     help_topic = "cuentas"
+    history_types = ("Account",)
     audited_as = "Account"
     new_text = "Nueva cuenta"
     empty_text = (
@@ -330,6 +335,7 @@ class AccountsPage(CatalogPage[AccountDTO]):
 class CategoriesPage(CatalogPage[CategoryDTO]):
     title = "Categorías"
     help_topic = "categorias"
+    history_types = ("Category", "Tag")
     audited_as = "Category"
     new_text = "Nueva categoría"
     empty_text = (
@@ -380,6 +386,7 @@ class CategoriesPage(CatalogPage[CategoryDTO]):
 class TagsPage(CatalogPage[TagDTO]):
     title = "Etiquetas"
     help_topic = "etiquetas"
+    history_types = ("Category", "Tag")
     audited_as = "Tag"
     new_text = "Nueva etiqueta"
     empty_text = (

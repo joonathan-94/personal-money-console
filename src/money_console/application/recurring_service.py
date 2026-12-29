@@ -8,6 +8,7 @@ from heapq import merge
 
 from money_console.application.card_service import card_payments, review_cards
 from money_console.application.checks import check_date, require_account, require_category
+from money_console.application.doubts import ask_about
 from money_console.application.dto import (
     RecurringDTO,
     RecurringPageDTO,
@@ -163,8 +164,11 @@ class RecurringService:
             ),
         )
 
-    def confirm(self, item_id: int, due_on: date, data: ConfirmInput) -> None:
-        """Register the movement or transfer of a date, together with its answer."""
+    def confirm(self, item_id: int, due_on: date, data: ConfirmInput, *, ask: bool = False) -> None:
+        """Register the movement or transfer of a date, together with its answer.
+
+        With `ask`, a movement that looks like a mistake raises NeedsConfirmationError.
+        """
         with self._uow_factory() as uow:
             item = self._get_open(uow, item_id, due_on)
             if item.kind is RecurringKind.TRANSFER:
@@ -191,6 +195,8 @@ class RecurringService:
                         category_id=item.category_id,
                     ),
                 )
+                if ask:
+                    ask_about(uow, movement)
                 record = {"movement_id": movement.id}
             uow.recurring.resolve(
                 ResolvedDate(item.id, due_on, ResolutionStatus.CONFIRMED, **record)

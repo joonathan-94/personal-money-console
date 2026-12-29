@@ -60,6 +60,7 @@ class UiSettings(BaseModel):
     high_contrast: bool = False
     warm_colors: bool = False
     animations: bool = True
+    suggestions: bool = True
     last_export_dir: str | None = None
     last_backup_dir: str | None = None
     window_geometry: str | None = None

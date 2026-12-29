@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtCore import QObject
 from shiboken6 import delete
 
-from money_console.presentation.task_runner import TaskRunner
+from money_console.presentation.task_runner import LatestTask, TaskRunner
 
 pytestmark = pytest.mark.ui
 
@@ -32,6 +32,22 @@ def test_errors_reach_the_error_callback(qtbot) -> None:
     runner.run(lambda: 1 / 0, _fail, errors.append)
     qtbot.waitUntil(lambda: bool(errors))
     assert isinstance(errors[0], ZeroDivisionError)
+
+
+def test_only_the_latest_search_matters(qtbot) -> None:
+    runner, owner = TaskRunner(), QObject()
+    latest = LatestTask(runner, owner, _fail)
+    release = threading.Event()
+    delivered: list[str] = []
+    latest.run(lambda: release.wait(5) and 1 / 0, _fail)  # Not even its error is told.
+    latest.run(lambda: "new", delivered.append)
+    release.set()
+    qtbot.waitUntil(lambda: not runner.is_busy)
+    assert delivered == ["new"]
+    latest.run(lambda: "unwanted", delivered.append)
+    latest.cancel()
+    qtbot.waitUntil(lambda: not runner.is_busy)
+    assert delivered == ["new"]
 
 
 def test_result_is_dropped_when_the_owner_is_gone(qtbot) -> None:

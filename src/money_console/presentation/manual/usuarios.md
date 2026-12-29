@@ -23,5 +23,6 @@ Esta sección solo la ve un administrador. Permite que varias personas usen la a
 - **Restablecer contraseña**: le pones otra temporal.
 - **Desbloquear**: quita la espera después de varios intentos fallidos.
 - **Desactivar**: no podrá entrar, pero sus datos se conservan.
+- **Historial**: quién entró y los intentos fallidos. Más en [Historial](tema:historial).
 
 No puedes desactivarte ni quitarte el rol a ti mismo, para que siempre quede un administrador.

@@ -18,6 +18,7 @@ from PySide6.QtCore import (
     Qt,
     QTimer,
     Signal,
+    SignalInstance,
 )
 from PySide6.QtGui import (
     QColor,
@@ -28,11 +29,14 @@ from PySide6.QtGui import (
     QPainter,
     QPaintEvent,
     QPalette,
+    QRegion,
+    QResizeEvent,
     QShowEvent,
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QButtonGroup,
     QComboBox,
     QDateEdit,
     QDialog,
@@ -56,14 +60,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from money_console.application.errors import NeedsConfirmationError
 from money_console.presentation.errors import EXPECTED_ERRORS, error_message
-from money_console.presentation.formatting import InputError, format_decimal, parse_decimal
+from money_console.presentation.formatting import (
+    InputError,
+    format_count,
+    format_decimal,
+    parse_decimal,
+)
 from money_console.presentation.help import add_help_key
 from money_console.presentation.motion import motion
 from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import (
     ToneLabel,
+    scaled,
     set_text_factor,
     shown_look,
     style_calendar,
@@ -75,10 +86,13 @@ BAR_HEIGHT = 3
 PERCENT_ROLE = Qt.ItemDataRole.UserRole
 MEASURED_ROWS = 100  # A whole page; measuring more only makes the window slower.
 EMPTY_TEXT_WIDTH = 460
+FORM_WIDTH = 398
 NOTE_WIDTH = 300
 VISIBLE_CHOICES = 14
 POPUP_MARGIN = 28  # Borders and scroll bar.
 SAVING_DELAY_MS = 250  # Most saves end before, and a flash would only distract.
+TYPING_DELAY_MS = 300
+READING_DELAY_MS = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -225,6 +239,7 @@ class RecordTable[T](QTableView):
         self.verticalHeader().hide()
         header = self.horizontalHeader()
         header.setHighlightSections(False)
+        header.setTextElideMode(Qt.TextElideMode.ElideRight)
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setResizeContentsPrecision(MEASURED_ROWS)
         for section in (stretch,) if isinstance(stretch, int) else stretch:
@@ -303,6 +318,30 @@ class RecordTable[T](QTableView):
     def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
         super().wheelEvent(event)
         self._hover(self.rowAt(round(event.position().y())))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._round_corners()
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.StyleChange:
+            self._round_corners()
+
+    def _round_corners(self) -> None:
+        """Leave out of the rows the lower corners, which belong to the rounded border."""
+        area = self.viewport().rect()
+        side = max(shown_look().radius - 1, 0)
+        shape = QRegion(area)
+        left, top, bottom = area.left(), area.bottom() + 1 - 2 * side, area.bottom() + 1 - side
+        right = area.right() + 1 - 2 * side
+        corners = [(left, left)]
+        if not self.verticalScrollBar().isVisible():
+            corners.append((right + side, right))
+        for corner, circle in corners:
+            square = QRegion(corner, bottom, side, side)
+            shape -= square - QRegion(circle, top, 2 * side, 2 * side, QRegion.RegionType.Ellipse)
+        self.viewport().setMask(shape)
 
     def _hover(self, row: int) -> None:
         if row != self.hovered_row:
@@ -413,17 +452,24 @@ class EmptyState(QWidget):
 
 
 class Note(ToneLabel):
-    """Short explanation under the field of a form, as wide as the form."""
+    """Short explanation under the field of a form, as wide as the form.
 
-    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+    One whose text changes keeps the room of its `lines` from the beginning: the rows below
+    must not move while the user is filling them in.
+    """
+
+    def __init__(self, text: str = "", parent: QWidget | None = None, *, lines: int = 1) -> None:
         super().__init__(Tone.MUTED, text, parent)
         policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)
+        if lines > 1:
+            self.setMinimumHeight(self.fontMetrics().lineSpacing() * lines)
+            self.setAlignment(Qt.AlignmentFlag.AlignTop)
 
     def sizeHint(self) -> QSize:  # noqa: N802
         # The one of QLabel assumes a narrow column and leaves a gap around short texts.
-        width = min(self.fontMetrics().horizontalAdvance(self.text()) + 4, NOTE_WIDTH)
+        width = min(self.fontMetrics().horizontalAdvance(self.text()) + 4, scaled(NOTE_WIDTH))
         return QSize(width, self.heightForWidth(width))
 
 
@@ -443,11 +489,15 @@ class AmountEdit(QLineEdit):
             exc.field = self
             raise
 
-    def value_or_none(self) -> Decimal | None:
-        return self.value() if self.text().strip() else None
+    @property
+    def is_empty(self) -> bool:
+        return not self.text().strip()
 
-    def set_value(self, value: Decimal) -> None:
-        self.setText(format_decimal(value))
+    def value_or_none(self) -> Decimal | None:
+        return None if self.is_empty else self.value()
+
+    def set_value(self, value: Decimal | None) -> None:
+        self.setText("" if value is None else format_decimal(value))
 
     def _normalize(self) -> None:
         try:
@@ -533,6 +583,10 @@ class ChoiceBox(QComboBox):
         self.set_value(current)
         self.blockSignals(False)
 
+    @property
+    def is_empty(self) -> bool:
+        return self.value() is None
+
     def value(self) -> Any:
         index = self.currentIndex()
         return self._values[index] if 0 <= index < len(self._values) else None
@@ -540,6 +594,55 @@ class ChoiceBox(QComboBox):
     def set_value(self, value: Any) -> None:
         if value in self._values:
             self.setCurrentIndex(self._values.index(value))
+
+
+class Segments(QWidget):
+    """A few choices always in sight, as buttons of which one is pressed."""
+
+    changed = Signal()
+
+    def __init__(self, choices: Mapping[Any, str], parent: QWidget) -> None:
+        super().__init__(parent)
+        self._choices = dict(choices)
+        self._group = QButtonGroup(self)  # Only one of its buttons can be pressed.
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        for number, label in enumerate(choices.values()):
+            button = QPushButton(label, self)
+            button.setCheckable(True)
+            button.setAutoExclusive(True)  # A screen reader says so, instead of a check box.
+            button.setAutoDefault(False)
+            button.setChecked(number == 0)
+            self._group.addButton(button, number)
+            row.addWidget(button)
+        row.addStretch()
+        self._group.idClicked.connect(lambda _number: self.changed.emit())
+
+    def value(self) -> Any:
+        return list(self._choices)[self._group.checkedId()]
+
+    def set_value(self, value: Any) -> None:
+        self._group.button(list(self._choices).index(value)).click()
+
+    def set_counts(self, counts: Mapping[Any, int]) -> None:
+        """Say how much there is behind each button."""
+        for button, (value, label) in zip(
+            self._group.buttons(), self._choices.items(), strict=True
+        ):
+            count = counts.get(value)
+            button.setText(label if count is None else f"{label} ({format_count(count)})")
+
+
+class TypingPause(QTimer):
+    """Waits until the user stops typing in some fields to do what takes longer."""
+
+    def __init__(self, action: Callable[[], object], *fields: QLineEdit, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setSingleShot(True)
+        self.setInterval(TYPING_DELAY_MS)
+        self.timeout.connect(action)
+        for field in fields:
+            field.textChanged.connect(lambda _text: self.start())
 
 
 class Tabs(QTabWidget):
@@ -569,18 +672,21 @@ class FormDialog(QDialog):
         self._runner = runner
         self._saving = False
         self._stay_open = False
+        self.is_confirmed = False
+        """The user has read what looks like a mistake and saves it all the same."""
         self._invalid: QWidget | None = None
         self._saving_timer = QTimer(self)
         self._saving_timer.setSingleShot(True)
         self._saving_timer.setInterval(SAVING_DELAY_MS)
         self._saving_timer.timeout.connect(lambda: self.accept_button.setText("Un momento…"))
         self.setWindowTitle(title)
-        self.setMinimumWidth(420)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         add_help_key(self)
 
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
+        # A minimum width of the window would cut the wider rows that are shown later.
+        layout.addStrut(FORM_WIDTH)
         self.form = QFormLayout()
         self.form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         layout.addLayout(self.form)
@@ -654,7 +760,30 @@ class FormDialog(QDialog):
 
     def handle_failure(self, exc: Exception) -> None:
         self._set_saving(False)
-        self.show_error(error_message(exc))
+        if isinstance(exc, NeedsConfirmationError):
+            self._ask(str(exc))
+        else:
+            self.show_error(error_message(exc))
+
+    def _ask(self, question: str) -> None:
+        """Show what looks like a mistake. Saving again goes ahead with it."""
+        self.is_confirmed = True
+        self.accept_button.setText(f"{self._accept_text} igual")
+        self._show_message(question, Tone.WARNING)
+        # The second click of a double one would answer before reading.
+        self.buttons.setEnabled(False)
+        QTimer.singleShot(READING_DELAY_MS, self, lambda: self.buttons.setEnabled(not self._saving))
+
+    def ask_again_after(self, *changes: SignalInstance) -> None:
+        """Forget the confirmation when something that can be a mistake changes."""
+        for change in changes:
+            change.connect(self._forget_confirmation)
+
+    def _forget_confirmation(self) -> None:
+        if self.is_confirmed and not self._saving:
+            self.is_confirmed = False
+            self.accept_button.setText(self._accept_text)
+            self.error_label.hide()
 
     def _set_invalid(self, field: QWidget | None) -> None:
         """Point at the field to correct until the next attempt."""
@@ -687,7 +816,7 @@ class FormDialog(QDialog):
             super().reject()
 
     def _handle_success(self, result: object) -> None:
-        self._saving = False
+        self._saving = self.is_confirmed = False
         self.completed.emit(result)
         if self._stay_open:
             self._set_saving(False)

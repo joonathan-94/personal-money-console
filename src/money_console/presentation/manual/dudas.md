@@ -6,7 +6,7 @@ En tu equipo, en una base de PostgreSQL. No se envían a ningún sitio. La únic
 
 ## Mi saldo no coincide con el del banco
 
-Busca primero un movimiento que falte o esté repetido. Si no lo encuentras, usa **Nuevo ajuste** en [Movimientos](tema:movimientos): corrige el saldo sin contar como ingreso ni gasto.
+Busca primero un movimiento que falte o esté repetido. El botón **Historial** te muestra también lo que cambiaste o eliminaste. Si no lo encuentras, usa **Nuevo ajuste** en [Movimientos](tema:movimientos): corrige el saldo sin contar como ingreso ni gasto.
 
 ## ¿Cómo registro una compra con tarjeta de crédito?
 
@@ -15,6 +15,10 @@ La compra es un gasto en la cuenta de la tarjeta. El pago de la tarjeta es una [
 ## Eliminé un movimiento por error
 
 En Movimientos abre **Más filtros**, marca **Incluir eliminados**, selecciónalo y pulsa **Restaurar**.
+
+## ¿Por qué me pregunta antes de guardar?
+
+Porque se parece a algo que ya registraste, o el monto es mucho mayor de lo habitual. Si está bien, vuelve a pulsar el botón y se guarda. Más en [Movimientos](tema:movimientos).
 
 ## Falta dinero en un total
 

@@ -22,9 +22,14 @@ from money_console.application.dto import (
 from money_console.bootstrap import AppContext
 from money_console.domain.enums import CurrencyUnit
 from money_console.domain.money import Money
-from money_console.presentation.budgets_page import ALERT_LABELS, ALERT_TONES, budget_name
+from money_console.presentation.budgets_page import ALERT_LABELS, ALERT_TONES
 from money_console.presentation.charts import ChartView, evolution_chart, group_chart
-from money_console.presentation.formatting import MONTH_NAMES, format_percent, missing_rates_notice
+from money_console.presentation.formatting import (
+    KAKEIBO_GROUP_LABELS,
+    MONTH_NAMES,
+    format_percent,
+    missing_rates_notice,
+)
 from money_console.presentation.pages import Page
 from money_console.presentation.palettes import Tone
 from money_console.presentation.plan_page import PlanButton
@@ -131,7 +136,11 @@ class DashboardPage(Page):
         )
         self.budgets_table: RecordTable[BudgetDTO] = RecordTable(
             (
-                Column("Presupuesto", budget_name),
+                # The columns are narrow, so the word «Grupo» would leave nothing else to read.
+                Column(
+                    "Presupuesto",
+                    lambda b: b.category_name or KAKEIBO_GROUP_LABELS[b.kakeibo_group],
+                ),
                 Column("Disponible", lambda b: str(b.remaining), numeric=True),
                 Column(
                     "Estado",
@@ -176,7 +185,7 @@ class DashboardPage(Page):
         self.group_chart = ChartView("Aún no hay gastos este mes.", self)
         group_card = Card("Gasto del mes por grupo Kakeibo", self.group_chart, self)
         self.chart = ChartView("Aquí verás la evolución cuando registres ingresos o gastos.", self)
-        self.chart_card = Card("Ingresos y gastos de los últimos meses", self.chart, self)
+        self.chart_card = Card("Últimos meses", self.chart, self)
 
         self._grid = QGridLayout()
         self._grid.setSpacing(12)
@@ -226,7 +235,9 @@ class DashboardPage(Page):
         if entry.card_id is not None:
             self.pay_card(entry.card_id, entry.amount)
             return
-        dialog = ConfirmDateDialog(self.services.recurring, self._runner, self, entry)
+        dialog = ConfirmDateDialog(
+            self.services.recurring, self._runner, self, entry, self._context.settings
+        )
         self.open_form(dialog, dialog.done_text)
 
     def _show_view(self, view: DashboardDTO) -> None:
@@ -266,8 +277,7 @@ class DashboardPage(Page):
         self.budgets_table.set_records(view.budgets)
         self.goals_table.set_records(view.goals)
         self.chart_card.title_label.setText(
-            f"Ingresos y gastos de los últimos {len(overview.months)} meses, "
-            f"en {overview.total.unit.value}"
+            f"Últimos {len(overview.months)} meses, en {overview.total.unit.value}"
         )
         self.chart.set_chart(evolution_chart(overview.months))
         spent = any(not group.amount.is_zero for group in insights.groups)

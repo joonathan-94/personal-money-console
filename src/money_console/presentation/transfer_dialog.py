@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QLineEdit, QWidget
 
 from money_console.application import TransferInput, TransferService
@@ -15,10 +15,15 @@ from money_console.domain.money import Money
 from money_console.presentation.errors import error_message
 from money_console.presentation.formatting import InputError, format_date, format_decimal
 from money_console.presentation.movement_dialog import MovementLookups
-from money_console.presentation.task_runner import TaskRunner
-from money_console.presentation.widgets import AmountEdit, ChoiceBox, DateEdit, FormDialog
+from money_console.presentation.task_runner import LatestTask, TaskRunner
+from money_console.presentation.widgets import (
+    AmountEdit,
+    ChoiceBox,
+    DateEdit,
+    FormDialog,
+    TypingPause,
+)
 
-QUOTE_DELAY_MS = 250
 QUOTE_LINES = 3
 
 
@@ -100,7 +105,7 @@ class TransferDialog(FormDialog):
         self._service = service
         self._transfer = transfer
         self._accounts = {account.id: account for account in lookups.accounts}
-        self._last_quote = 0
+        self._quoting = LatestTask(runner, self, self._show_quote_error)
 
         self._payment = payment
         self._placed_in: AmountEdit | None = None
@@ -147,14 +152,10 @@ class TransferDialog(FormDialog):
         if payment is not None:
             self.description_edit.setText(f"Pago de {destinations[0].name}")
 
-        self._quote_timer = QTimer(self)
-        self._quote_timer.setSingleShot(True)
-        self._quote_timer.setInterval(QUOTE_DELAY_MS)
-        self._quote_timer.timeout.connect(self._request_quote)
+        self._quote_pause = TypingPause(self._request_quote, self.amount_edit, parent=self)
         self.from_box.currentIndexChanged.connect(self._sync_currencies)
         self.to_box.currentIndexChanged.connect(self._sync_currencies)
-        self.amount_edit.textChanged.connect(lambda _text: self._quote_timer.start())
-        self.date_edit.dateChanged.connect(lambda _date: self._quote_timer.start())
+        self.date_edit.dateChanged.connect(lambda _date: self._quote_pause.start())
         self.fee_edit.textChanged.connect(self._sync_fee)
         self._sync_currencies()
         self._sync_fee()
@@ -223,9 +224,8 @@ class TransferDialog(FormDialog):
         self.fee_category_box.setEnabled(bool(self.fee_edit.text().strip()))
 
     def _request_quote(self) -> None:
-        self._quote_timer.stop()
-        self._last_quote += 1
-        request = self._last_quote
+        self._quote_pause.stop()
+        self._quoting.cancel()
         self.received_edit.setPlaceholderText("Según la tasa")
         self.quote_label.setText("")
         if not self.is_cross_currency:
@@ -238,17 +238,11 @@ class TransferDialog(FormDialog):
         on_date = self.date_edit.value()
         transfer_id = self._transfer.id if self._transfer else None
 
-        def deliver(show: Callable[[Any], None], value: object) -> None:
-            if request == self._last_quote:
-                show(value)
-
-        self._runner.run(
+        self._quoting.run(
             lambda: self._service.quote(
                 source_id, destination_id, amount, on_date, transfer_id=transfer_id
             ),
-            lambda quote: deliver(self._show_quote, quote),
-            lambda exc: deliver(self._show_quote_error, exc),
-            owner=self,
+            self._show_quote,
         )
 
     def _show_quote(self, quote: TransferQuote) -> None:
