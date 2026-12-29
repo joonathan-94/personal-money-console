@@ -167,6 +167,10 @@ MONEY_CONSOLE_DATABASE_URL=postgresql+psycopg://money_console:changeme@localhost
 | `currency` | VARCHAR(3) | No | CHECK `CLP/USD/UF` |
 | `initial_balance` | NUMERIC(18,4) | No | Default 0; precisión por unidad |
 | `initial_balance_date` | DATE | No | Fecha de apertura |
+| `closing_day` | SMALLINT | Sí | Día de corte de una tarjeta, 1 a 31. Desde la migración `0006` |
+| `due_day` | SMALLINT | Sí | Día de pago, 1 a 31. Desde `0006` |
+| `credit_limit` | NUMERIC(18,4) | Sí | Cupo, `> 0`; precisión por unidad. Desde `0006` |
+| `minimum_percent` | NUMERIC(5,2) | Sí | Pago mínimo, mayor que 0 y hasta 100. Desde `0006` |
 | `is_active` | BOOLEAN | No | Default TRUE |
 | `created_at` | TIMESTAMPTZ | No | Default `now()` |
 | `updated_at` | TIMESTAMPTZ | No | Default `now()` |
@@ -178,6 +182,8 @@ MONEY_CONSOLE_DATABASE_URL=postgresql+psycopg://money_console:changeme@localhost
   - `CHECKING`, `CASH`, `SAVINGS` ⇒ `ASSET`.
   - `OTHER` permite `ASSET` o `LIABILITY`.
 - `ck_accounts_balance_precision`: coherencia de decimales según `currency`.
+- `ck_accounts_card_days`: las cuatro columnas de tarjeta son nulas, o la cuenta es `CREDIT` y tiene ambos días.
+- `ck_accounts_credit_limit` y `ck_accounts_minimum_percent`: rangos y decimales.
 - `initial_balance` puede ser negativo en cuentas de pasivo.
 
 ### 6.2 `categories`
@@ -277,6 +283,7 @@ MONEY_CONSOLE_DATABASE_URL=postgresql+psycopg://money_console:changeme@localhost
 | `transfer_id` | BIGINT | Sí | FK `transfers(id)` |
 | `linked_transfer_id` | BIGINT | Sí | FK `transfers(id)`; usado por comisiones |
 | `exchange_rate_id` | BIGINT | Sí | FK `exchange_rates(id)`; snapshot si se capturó conversión |
+| `installments` | SMALLINT | Sí | Cuotas sin interés, 2 a 48. Desde la migración `0006` |
 | `created_at` | TIMESTAMPTZ | No | Default `now()` |
 | `updated_at` | TIMESTAMPTZ | No | Default `now()` |
 | `deleted_at` | TIMESTAMPTZ | Sí | Soft delete |
@@ -295,6 +302,7 @@ MONEY_CONSOLE_DATABASE_URL=postgresql+psycopg://money_console:changeme@localhost
   - `TRANSFER_OUT`, `TRANSFER_IN` ⇒ `transfer_id IS NOT NULL`.
   - Otros tipos ⇒ `transfer_id IS NULL`.
 - `ck_movements_linked_transfer`: `linked_transfer_id IS NULL OR kind = 'EXPENSE'`.
+- `ck_movements_installments`: nulo, o `EXPENSE` y entre 2 y 48. Que la cuenta sea `CREDIT` lo valida la aplicación.
 
 **Índices únicos parciales de integridad**
 - `uq_movements_transfer_out` sobre `(transfer_id)` `WHERE kind = 'TRANSFER_OUT'` (y no se limita por `deleted_at` para conservar unicidad histórica de la pierna).
@@ -527,6 +535,7 @@ Se aplica defensa en profundidad: la base impone `PK`, `FK`, `UNIQUE`, `CHECK` y
 | `movements` | `ix_movements_category_occurred` | `(category_id, occurred_on) WHERE deleted_at IS NULL AND category_id IS NOT NULL`. |
 | `movements` | `ix_movements_kind_occurred` | `(kind, occurred_on) WHERE deleted_at IS NULL`. |
 | `movements` | `ix_movements_linked_transfer` | `(linked_transfer_id) WHERE linked_transfer_id IS NOT NULL`. |
+| `movements` | `ix_movements_installments` | `(account_id, occurred_on) WHERE installments IS NOT NULL AND deleted_at IS NULL`; cuotas que siguen vigentes. |
 | `movement_tags` | PK `(movement_id, tag_id)` + `ix_movement_tags_tag_id` | Consultas por etiqueta. |
 | `budgets` | `ix_budgets_period_status` | `(period, status)`. |
 | `savings_goals` | `ix_savings_goals_account` | `(account_id)` parcial donde no nulo. |
@@ -635,7 +644,7 @@ No se usa como restricción automática, sino como chequeo de integridad en prue
 ## 10. Migraciones con Alembic
 
 - Migración inicial `0001_initial_schema.py` crea todas las tablas, restricciones e índices del MVP.
-- `0002_closed_budget_amount.py` conserva el gasto real de los presupuestos cerrados; `0003_recurring_items.py` agrega los recurrentes y `0004_monthly_plans.py` los planes, sin tocar las tablas existentes; `0005_activity_changes.py` agrega la columna opcional `changes` a `audit_events`.
+- `0002_closed_budget_amount.py` conserva el gasto real de los presupuestos cerrados; `0003_recurring_items.py` agrega los recurrentes y `0004_monthly_plans.py` los planes, sin tocar las tablas existentes; `0005_activity_changes.py` agrega la columna opcional `changes` a `audit_events`; `0006_credit_cards.py` agrega columnas opcionales a `accounts` y `movements` para las tarjetas, sin cambiar los datos existentes.
 - No se insertan datos semilla en migraciones.
 - `alembic/env.py` obtiene la URL desde `MONEY_CONSOLE_DATABASE_URL`/configuración; no crea bases.
 - Al arrancar, la aplicación compara la revisión actual contra `head` y ofrece aplicar migraciones pendientes mediante confirmación explícita.
@@ -691,12 +700,12 @@ Datos ficticios, claramente marcados como demostración en descripciones/notas:
   - Billetera Efectivo (CLP, `CASH`).
   - Alcancía Monedas (CLP, `CASH`).
   - Ahorro Emergencias (CLP, `SAVINGS`).
-  - Tarjeta de Crédito (CLP, `CREDIT`/`LIABILITY`, deuda inicial ficticia).
+  - Tarjeta de Crédito (CLP, `CREDIT`/`LIABILITY`, deuda inicial ficticia, con corte, pago, cupo y pago mínimo).
   - Cuenta USD (USD, `SAVINGS`) para demostrar multimoneda y tasa histórica.
 - **Categorías**: las del `base_seed` más alguna categoría adicional de ejemplo.
 - **Etiquetas**: `viaje`, `hogar`, `trabajo`, `regalo`, `emergencia`.
 - **Tasas históricas ficticias**: varios registros `UF` y `USD` con fechas de vigencia, fuente `demo` y `is_manual` según corresponda; valores inventados y no válidos para uso real.
-- **Movimientos** de 6 meses, relativos a la fecha de carga: ingresos de sueldo, gastos en distintas categorías, compras en efectivo, ajustes simples, gastos con tarjeta.
+- **Movimientos** de 6 meses, relativos a la fecha de carga: ingresos de sueldo, gastos en distintas categorías, compras en efectivo, ajustes simples, gastos con tarjeta y una compra en cuotas.
 - **Transferencias**: retiros de efectivo, transferencia a ahorro, pago de tarjeta, transferencia CLP→USD usando una tasa histórica y una transferencia con comisión modelada como gasto separado.
 - **Presupuestos**: períodos abierto y cerrado, por grupo y por categoría, incluyendo un caso cerca/superado del límite.
 - **Metas**: una meta asociada a cuenta de ahorro, una meta virtual (p. ej. viaje) y una meta asociada a alcancía.
@@ -737,7 +746,7 @@ python -m money_console.infrastructure.seeds.demo --database-url "$MONEY_CONSOLE
   5. Aplica en una transacción; rollback ante error.
 - Orden de restauración respeta dependencias: `accounts`, `categories`, `tags`, `exchange_rates`, `transfers`, `movements`, `movement_tags`, `budgets`, `savings_goals`, `goal_allocations`, `kakeibo_reviews`, `recurring_items`, `recurring_dates`, `monthly_plans`, `audit_events` (la auditoría también se restaura y se agrega un evento `RESTORE_BACKUP`).
 - Las referencias se guardan por `uuid` (`account_uuid`, `category_uuid`, …). Los `id` internos no se exportan y se asignan de nuevo al restaurar, en el mismo orden.
-- La compatibilidad depende de `schema_version`; `app_version` es informativa. Toda migración que cambie las tablas debe aumentar `BACKUP_SCHEMA_VERSION` y agregar su conversión. La versión 1 corresponde a 0.1.0–0.5.0; la 2 agrega los recurrentes; la 3, los planes; y la 4, el detalle de los cambios. La 2 y la 3 no llegaron a publicarse.
+- La compatibilidad depende de `schema_version`; `app_version` es informativa. Toda migración que cambie las tablas debe aumentar `BACKUP_SCHEMA_VERSION` y agregar su conversión. La versión 1 corresponde a 0.1.0–0.5.0; la 2 agrega los recurrentes; la 3, los planes; la 4, el detalle de los cambios; y la 5, las tarjetas. La 2, la 3 y la 4 no llegaron a publicarse.
 - CSV: exportación/importación validada de movimientos, cuentas y categorías; referencias por UUID/nombre y detección de duplicados.
 - TXT: exportación legible; importación de cartolas queda Post-MVP.
 - `pg_dump`/`pg_restore` se documenta como opción manual avanzada; no se automatiza en MVP.
@@ -770,6 +779,7 @@ python -m money_console.infrastructure.seeds.demo --database-url "$MONEY_CONSOLE
 - Sin `pgcrypto`; se usa `gen_random_uuid()` nativo.
 - Sin tablas de auditoría por entidad: `audit_events` guarda en una sola columna los campos que cambiaron.
 - Sin columna materializada de saldo ni saldo consolidado en BD.
+- Sin tabla de estados de cuenta: se calculan desde los movimientos, así una corrección nunca deja un estado desactualizado.
 - Sin borrado físico de entidades con historial; soft delete/desactivación.
 - Sin multi-tenant ni esquemas por usuario.
 - Sin `pg_trgm` en MVP.

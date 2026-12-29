@@ -50,7 +50,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - Contabilidad empresarial, impuestos, nómina o asesoría financiera/inversión.
 - Multiusuario, roles y permisos avanzados.
 - Backend web o despliegue como servicio.
-- Ciclos de facturación, fechas de corte y pago mínimo/máximo de tarjetas de crédito (evaluables a futuro; en MVP solo cuenta de pasivo simple).
+- Intereses, avances en efectivo y comisiones calculadas de tarjetas de crédito: se registran como gastos. El corte, el pago y las cuotas sin interés se incorporaron en la 0.6.0.
 
 ---
 
@@ -96,8 +96,8 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-CTA-03 (MVP)**: El sistema debe calcular y mostrar saldos actuales por cuenta en su moneda y una consolidación referencial en CLP.
 - **RF-CTA-04 (MVP)**: Debe impedir movimientos sobre cuentas inactivas salvo consulta histórica.
 - **RF-CTA-05 (MVP)**: Debe permitir múltiples cuentas de tipo efectivo/alcancía para representar billetera, alcancías o sobres físicos.
-- **RF-CTA-06 (MVP)**: Las tarjetas de crédito se modelan como cuenta de pasivo simple; los pagos se registran como transferencia desde una cuenta de activo hacia la cuenta de pasivo. Los ciclos de facturación quedan fuera de alcance.
-- **RF-CTA-07 (Post-MVP)**: Ciclos de facturación, fechas de corte y pago mínimo/máximo para tarjetas de crédito.
+- **RF-CTA-06 (MVP)**: Las tarjetas de crédito se modelan como cuenta de pasivo simple; los pagos se registran como transferencia desde una cuenta de activo hacia la cuenta de pasivo. Sin más datos, solo se conoce la deuda total.
+- **RF-CTA-07 (0.6.0)**: Fechas de corte y de pago, cupo y pago mínimo de las tarjetas de crédito; ver 5.17.
 - **RF-CTA-08 (Post-MVP)**: Conciliación bancaria asistida.
 
 ### 5.3 Movimientos
@@ -218,6 +218,16 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-PLA-06**: Mostrar cuántos meses cubre el dinero propio, descontando deudas, según el promedio de Supervivencia y el de todos los gastos de hasta seis meses completos. Funciona sin ingresos y sin plan.
 - **RF-PLA-07**: Mostrar en la Revisión Kakeibo el ahorro planeado para ese mes.
 
+### 5.17 Tarjetas con corte y pago (0.6.0)
+- **RF-TAR-01**: Indicar por tarjeta, si el usuario quiere, el día de corte, el día de pago, el cupo y el porcentaje de pago mínimo. Sin esos datos funciona como cualquier cuenta de pasivo.
+- **RF-TAR-02**: Si el mes no tiene el día de corte o de pago, usar el último. Una compra del día de corte entra en el estado que cierra ese día.
+- **RF-TAR-03**: Mostrar lo que falta pagar y hasta cuándo, lo que se facturará en el próximo corte, las cuotas posteriores, el cupo disponible y un pago mínimo aproximado. Lo que falta, lo próximo y lo posterior suman siempre la deuda.
+- **RF-TAR-04**: Todo pago cubre primero lo más antiguo. Pagar por adelantado baja el estado siguiente.
+- **RF-TAR-05**: Registrar una compra en 2 a 48 cuotas sin interés. El gasto cuenta completo en su fecha y cada estado pide solo su cuota; la primera incluye lo que no se divide exacto.
+- **RF-TAR-06**: Abrir el pago como una transferencia ya completada, que el usuario confirma o corrige.
+- **RF-TAR-07**: Incluir en los próximos pagos lo que pide cada tarjeta, sin repetirlo si ya existe una transferencia recurrente hacia ella. No es un gasto fijo del plan.
+- **RF-TAR-08**: Ver el detalle de cada estado, incluidos los futuros con las cuotas ya comprometidas.
+
 ---
 
 ## 6. Requisitos no funcionales
@@ -290,7 +300,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - Diagnóstico básico y lineamientos de respaldo local.
 
 ### 7.2 Fuera del MVP (Post-MVP)
-- Ciclos de facturación de tarjetas de crédito.
+- Ciclos de facturación de tarjetas de crédito (incorporados en la 0.6.0).
 - Importación asistida de cartolas bancarias.
 - Consulta externa automática/programada de indicadores y múltiples fuentes.
 - Plantillas de movimientos.
@@ -318,7 +328,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 
 ## 9. Decisiones adoptadas en la revisión de requisitos
 
-- **Tarjetas de crédito**: cuenta de pasivo simple en MVP; pagos como transferencia; ciclos de facturación fuera de alcance y evaluables a futuro.
+- **Tarjetas de crédito**: cuenta de pasivo simple en MVP; pagos como transferencia. Desde la 0.6.0, corte, pago, cupo y cuotas sin interés opcionales. Los intereses se registran como gasto.
 - **Metas de ahorro**: soporte de cuentas reales, efectivo/alcancía y metas virtuales; asociación opcional a cuenta; aportes/retiros trazables.
 - **TXT**: exportación legible en MVP; importación de cartolas como evolución.
 - **UF/USD**: ingreso manual siempre disponible + consulta externa explícita bajo demanda en MVP; proveedor concreto a definir en `ARCHITECTURE.md`/ADR (candidato: API pública tipo `mindicador.cl`).
