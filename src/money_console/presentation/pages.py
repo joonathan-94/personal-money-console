@@ -21,7 +21,9 @@ from money_console.application import AppServices
 from money_console.application.dto import AccountDTO, CategoryDTO, TagDTO
 from money_console.bootstrap import AppContext
 from money_console.domain.enums import CurrencyUnit
+from money_console.domain.money import Money
 from money_console.domain.period import Period
+from money_console.presentation.card_panel import CardPanel, StatementDialog
 from money_console.presentation.catalog_dialogs import AccountDialog, CategoryDialog, TagDialog
 from money_console.presentation.formatting import (
     ACCOUNT_TYPE_LABELS,
@@ -31,9 +33,15 @@ from money_console.presentation.formatting import (
 )
 from money_console.presentation.help import open_help
 from money_console.presentation.month_shadows import MonthShadows
+from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import Task, TaskRunner
 from money_console.presentation.theme import Heading
+from money_console.presentation.transfer_dialog import (
+    CardPayment,
+    TransferDialog,
+    payment_accounts,
+)
 from money_console.presentation.widgets import (
     Column,
     EmptyState,
@@ -112,6 +120,26 @@ class Page(QWidget):
 
         dialog.completed.connect(completed)
         dialog.open()
+
+    def pay_card(self, card_id: int, amount: Money | None) -> None:
+        """Open the transfer that pays a credit card, already filled in."""
+        services = self.services
+
+        def open_dialog(lookups: MovementLookups) -> None:
+            if not payment_accounts(lookups, card_id)[0]:
+                self.explain_missing("una cuenta activa con dinero tuyo", "Cuentas")
+                return
+            dialog = TransferDialog(
+                services.transfers,
+                self._runner,
+                self,
+                lookups,
+                self._context.settings,
+                payment=CardPayment(card_id, amount),
+            )
+            self.open_form(dialog, "Pago registrado")
+
+        self.run(lambda: MovementLookups.load(services), open_dialog)
 
     def explain_missing(self, what: str, section: str) -> None:
         """Offer to go where the user can create what a form needs."""
@@ -272,9 +300,27 @@ class AccountsPage(CatalogPage[AccountDTO]):
         Column("Estado", _state),
     )
 
+    def __init__(self, context: AppContext, runner: TaskRunner, parent: QWidget) -> None:
+        super().__init__(context, runner, parent)
+        self.card_panel = CardPanel(self)
+        self.page_layout.addWidget(self.card_panel)
+        self.page_layout.setStretchFactor(self.table, 1)
+        self.card_panel.pay_requested.connect(self._pay_card)
+        self.card_panel.statements_requested.connect(self._show_statements)
+        self.table.selection_changed.connect(
+            lambda: self.card_panel.show_card(self.table.records, self.table.selected())
+        )
+
     @property
     def service(self) -> Any:
         return self.services.accounts
+
+    def _pay_card(self, card: AccountDTO) -> None:
+        to_pay = card.card_status.to_pay
+        self.pay_card(card.id, to_pay if to_pay.is_positive else None)
+
+    def _show_statements(self, card: AccountDTO) -> None:
+        StatementDialog(self.services.cards, self._runner, self, card).open()
 
     def create_editor(self, record: AccountDTO | None) -> FormDialog:
         currency = CurrencyUnit(self._context.settings.general.base_currency)

@@ -672,11 +672,15 @@ class FormDialog(QDialog):
         self.error_label.set_tone(tone)
         self.error_label.setText(text)
         self.error_label.show()
-        # Without more height, the new text would cut the fields above.
-        needed = self.layout().totalHeightForWidth(self.width())
-        if needed > self.height():
-            self.resize(self.width(), needed)
+        self.make_room()
         motion().appear(self.error_label)
+
+    def make_room(self) -> None:
+        """Grow after showing more: Qt does not, and the new text would be cut."""
+        self.layout().activate()  # Otherwise it answers with the texts of before.
+        needed = self.layout().totalHeightForWidth(self.width())
+        if self.isVisible() and needed > self.height():
+            self.resize(self.width(), needed)
 
     def reject(self) -> None:
         if not self._saving:

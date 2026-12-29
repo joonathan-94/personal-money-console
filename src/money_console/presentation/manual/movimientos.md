@@ -9,6 +9,8 @@ Aquí anotas lo que entra y lo que sale.
 - **Nuevo ajuste** (`Ctrl+J`): corrige el saldo de una cuenta. No cuenta como ingreso ni gasto.
 - **Transferir** y **Retirar efectivo**: mueven dinero entre tus cuentas. Se explican en [Transferencias y retiros](tema:transferencias).
 
+Si el gasto es con una tarjeta que sigue sus fechas de corte, puedes indicar las **Cuotas sin interés**. Más en [Tarjetas de crédito](tema:tarjetas).
+
 **Guardar y agregar otro** deja el formulario abierto con la misma cuenta y fecha.
 
 ## Escribir montos

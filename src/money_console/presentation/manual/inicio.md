@@ -12,7 +12,7 @@ Si creaste el [plan del mes](tema:plan), a su lado ves cuánto puedes gastar hoy
 
 ## Próximos pagos
 
-Si tienes [recurrentes](tema:recurrentes), aquí ves los tres más cercanos. Pulsa uno para registrarlo o **Ver todos** para abrir la lista completa. Sin recurrentes, esta franja no aparece.
+Si tienes [recurrentes](tema:recurrentes) o una [tarjeta](tema:tarjetas) por pagar, aquí ves los tres más cercanos. Pulsa uno para registrarlo o **Ver todos** para abrir la lista completa. Si no hay nada pendiente, esta franja no aparece.
 
 ## El resto
 

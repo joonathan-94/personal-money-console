@@ -138,14 +138,15 @@ class RecurringPage(Page):
         self.table.set_records(page.items)
         self.upcoming_table.set_records(page.upcoming)
         self.empty_state.setVisible(not page.items)
+        self.table.setVisible(bool(page.items))
+        # A card may wait for its payment although nothing repeats.
         for widget in (
-            self.table,
             self.upcoming_label,
             self.confirm_button,
             self.skip_button,
             self.upcoming_table,
         ):
-            widget.setVisible(bool(page.items))
+            widget.setVisible(bool(page.items or page.upcoming))
 
     def _sync_buttons(self) -> None:
         item, entry = self.table.selected(), self.upcoming_table.selected()
@@ -159,7 +160,10 @@ class RecurringPage(Page):
         is_paused = item is not None and not item.is_active
         self.toggle_button.setText("Reanudar" if is_paused else "Pausar")
         self.confirm_button.setEnabled(entry is not None)
-        self.skip_button.setEnabled(entry is not None)
+        # What a card asks for has to be paid; it cannot be skipped.
+        is_card = entry is not None and entry.card_id is not None
+        self.confirm_button.setText("Pagar" if is_card else "Confirmar")
+        self.skip_button.setEnabled(entry is not None and not is_card)
 
     def _edit_selected(self) -> None:
         item = self.table.selected()
@@ -216,7 +220,9 @@ class RecurringPage(Page):
 
     def _confirm_selected(self) -> None:
         entry = self.upcoming_table.selected()
-        if entry is not None:
+        if entry is not None and entry.card_id is not None:
+            self.pay_card(entry.card_id, entry.amount)
+        elif entry is not None:
             dialog = ConfirmDateDialog(self.services.recurring, self._runner, self, entry)
             self.open_form(dialog, dialog.done_text)
 
