@@ -48,6 +48,8 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 | **Fecha respondida** | Fecha de un recurrente que el usuario confirmó u omitió. No vuelve a proponerse. |
 | **Plan del mes** | Ingresos esperados y ahorro deseado de un mes. Lo demás se calcula. |
 | **Gasto fijo** | Gasto que viene de un recurrente, pagado o por pagar. |
+| **Estado de cuenta** | Lo que una tarjeta reúne entre dos cortes, con su fecha de pago. Se calcula; no se guarda. |
+| **Cuota** | Parte de una compra con tarjeta que pide cada estado, sin interés. |
 | **Colchón** | Meses que cubre el dinero propio al gasto promedio reciente. |
 | **Tasa/indicador** | Registro histórico e inmutable de valor CLP por UF o USD, con fuente y fechas. |
 | **Etiqueta** | Clasificación transversal opcional mediante relación muchos-a-muchos con movimientos. |
@@ -124,6 +126,7 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 | `currency` | enum | `CLP`, `USD`, `UF` |
 | `initial_balance` | Money firmado | Saldo de apertura en unidad de la cuenta |
 | `initial_balance_date` | DATE | Fecha de apertura del saldo |
+| `card` | `CardTerms` opcional | Día de corte, día de pago, cupo y porcentaje mínimo. Solo `CREDIT`; el cupo usa la moneda de la cuenta |
 | `is_active` | booleano | Desactivación lógica |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Auditoría básica |
 
@@ -137,7 +140,7 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 
 **Reglas**
 - Una cuenta de crédito es cuenta de pasivo simple; los pagos se registran como transferencia desde una cuenta de activo hacia ella.
-- Los ciclos de facturación quedan fuera del MVP.
+- Con `card`, sus estados de cuenta se calculan como explica 7.8. Sin `card`, solo se conoce la deuda total.
 
 ---
 
@@ -180,6 +183,7 @@ No describe tablas, índices ni migraciones; esos detalles pertenecen a `DATABAS
 | `transfer_id` | referencia opcional | Obligatoria en piernas de transferencia |
 | `linked_transfer_id` | referencia opcional | Para gasto de comisión asociado a transferencia |
 | `exchange_rate_id` | referencia opcional | Snapshot de tasa si se capturó conversión explícita |
+| `installments` | entero opcional | De 2 a 48; solo un gasto en una cuenta `CREDIT` |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Auditoría |
 | `deleted_at` | TIMESTAMPTZ opcional | Soft delete |
 
@@ -546,6 +550,14 @@ El plan guarda solo lo que decide el usuario; los gastos fijos y lo gastado se l
 - Las transferencias no se importan desde CSV, porque exigen sus dos piernas; las comisiones se importan como gastos independientes.
 - TXT en MVP es exportación legible; importación de cartolas queda Post-MVP.
 
+### 7.8 Estados de una tarjeta (0.6.0)
+Módulo `domain/credit_card.py`, sin acceso a datos.
+- `CardTerms.statement_of`: el estado que incluye una fecha. Va del día siguiente al corte anterior hasta el corte, incluido. Se paga en el mismo mes si el día de pago es posterior al de corte; si no, en el siguiente. Un día que el mes no tiene pasa a ser el último.
+- `CardEntry`: una compra suma y un pago resta. En cuotas, cada estado pide `monto / cuotas` redondeado hacia abajo, y la primera cuota incluye la diferencia.
+- `review_card` parte de la deuda total. Resta lo que entra después del último corte y así obtiene lo que falta pagar. Por eso todo pago cubre primero lo más antiguo y basta leer desde el último estado cerrado, más las compras en cuotas de los últimos 48 meses.
+- Siempre se cumple: por pagar + próximo estado + estados posteriores = deuda, salvo que haya saldo a favor.
+- La deuda inicial entra en el estado de su fecha. Un corte cuenta como cerrado al día siguiente.
+
 ---
 
 ## 8. Invariantes globales
@@ -555,7 +567,7 @@ El plan guarda solo lo que decide el usuario; los gastos fijos y lo gastado se l
 3. Los saldos son firmados: activos positivos, pasivos negativos.
 4. Las transferencias internas no son ingreso ni gasto real.
 5. Un retiro de efectivo es transferencia hacia cuenta `CASH`.
-6. Las cuentas de crédito son pasivos simples; ciclos de facturación fuera de MVP.
+6. Las cuentas de crédito son pasivos. El corte y el pago son opcionales, y las cuotas no cambian el gasto ni el saldo.
 7. Los gastos requieren categoría activa; las categorías pertenecen a un grupo Kakeibo fijo.
 8. Las tasas/indicadores son inmutables y no alteran históricos.
 9. La consulta externa de tasas es explícita, bajo demanda y opcional; el ingreso manual siempre está disponible.

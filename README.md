@@ -12,9 +12,13 @@
 
 ![Plan del mes: cuánto se puede gastar hoy, cuánto queda, gasto estimado y colchón](docs/images/plan-del-mes.png)
 
-| Movimientos | Reportes | Revisión Kakeibo |
-|---|---|---|
-| ![Lista de movimientos con filtros](docs/images/movimientos.png) | ![Gastos por grupo y categoría](docs/images/reportes.png) | ![Comparación mensual y reflexión](docs/images/revision-kakeibo.png) |
+| Movimientos | Tarjetas de crédito |
+|---|---|
+| ![Lista de movimientos con filtros](docs/images/movimientos.png) | ![Cuentas, con lo que hay que pagar de la tarjeta, lo que se facturará, el cupo y el pago mínimo](docs/images/tarjetas.png) |
+
+| Reportes | Revisión Kakeibo |
+|---|---|
+| ![Gastos por grupo y categoría](docs/images/reportes.png) | ![Comparación mensual y reflexión](docs/images/revision-kakeibo.png) |
 
 ![Inicio con el tema Matrix RGB: consola negra, letras verdes, detalles morados y tres sombras que acompañan el mes](docs/images/matrix-rgb.png)
 
@@ -44,6 +48,7 @@ Todas estas áreas están disponibles:
 - **Categorías y método Kakeibo:** clasificación articulada con los cuatro grupos Kakeibo (*Survival*, *Optional*, *Culture*, *Extra*) y categorías personalizables.
 - **Presupuestos y metas de ahorro:** planificación mensual, seguimiento de límites y aportes/retiros hacia metas.
 - **Recurrentes y próximos pagos:** ingresos, gastos y transferencias semanales, mensuales o anuales que la aplicación propone en su fecha. Solo se registran al confirmarlos.
+- **Tarjetas de crédito:** con su día de corte y de pago, cuánto pagar y hasta cuándo, lo que se facturará después, el cupo disponible y las compras en cuotas sin interés. Es opcional por tarjeta.
 - **Plan del mes:** ingresos esperados, ahorro y gastos fijos para saber cuánto puedes gastar hoy y esta semana, cuánto costaría el mes a este ritmo y cuántos meses cubren tus ahorros.
 - **Reportes, importación y exportación:** gráficos, comparativas e intercambio de datos en CSV, TXT y JSON.
 - **Revisión Kakeibo:** instancia periódica de reflexión sobre hábitos, decisiones y resultados del período.
