@@ -108,6 +108,8 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-MOV-05 (MVP)**: Soportar registro rápido de gasto/ingreso con atajos de teclado y valores por defecto configurables.
 - **RF-MOV-08 (0.5.0)**: Al registrar un movimiento se puede guardar y agregar otro sin cerrar el formulario; se conservan la cuenta y la fecha.
 - **RF-MOV-06 (0.6.0)**: Movimientos recurrentes; ver 5.15.
+- **RF-MOV-09 (0.6.0)**: La búsqueda de texto no distingue acentos ni mayúsculas y encuentra las palabras en cualquier orden.
+- **RF-MOV-10 (0.6.0)**: Sugerencias y avisos al registrar; ver 5.18.
 - **RF-MOV-07 (Post-MVP)**: Adjuntar comprobantes o notas extendidas.
 
 ### 5.4 Transferencias y retiros de efectivo
@@ -123,7 +125,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-KAK-02 (MVP)**: Permitir crear, editar y desactivar categorías personalizables asociadas a un grupo Kakeibo.
 - **RF-KAK-03 (MVP)**: Clasificar gastos por grupo y categoría, y mostrar resúmenes por grupo.
 - **RF-KAK-04 (MVP)**: Permitir reasignar categoría de movimientos existentes con registro de cambio.
-- **RF-KAK-05 (Post-MVP)**: Reglas automáticas de categorización por comercio/texto.
+- **RF-KAK-05 (0.6.0)**: Proponer la categoría según la descripción y lo registrado antes; ver 5.18.
 
 ### 5.6 Presupuestos
 - **RF-PRE-01 (MVP)**: Definir presupuestos mensuales por grupo Kakeibo y/o categoría, con moneda base CLP o moneda de cuenta cuando aplique.
@@ -182,7 +184,10 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-MAN-03 (0.3.0)**: Crear respaldos automáticos al abrir la aplicación, cada día o cada semana y solo si hubo cambios. La cantidad de copias que se conservan y la carpeta son configurables, y se pueden desactivar.
 - **RF-MAN-04 (0.6.0)**: Las copias automáticas y las de seguridad se guardan comprimidas. Los respaldos sin comprimir de versiones anteriores deben seguir pudiendo restaurarse.
 - **RF-MAN-05 (0.6.0)**: Los respaldos con un formato de datos anterior se convierten al restaurarlos. Uno creado con una versión más nueva se rechaza y pide actualizar la aplicación.
-- **RF-MAN-06 (0.6.0)**: Consultar el historial de actividad: qué se creó, cambió, eliminó o restauró y cuándo, con el valor anterior y el nuevo de cada campo. Se filtra por tipo y acción, y cada fila de una lista ofrece su propio historial. Solo se consulta: no se edita ni deshace cambios. De las reflexiones Kakeibo se registra qué respuesta cambió, nunca su texto. Los eventos anteriores a la 0.6.0 no tienen detalle.
+- **RF-MAN-06 (0.6.0)**: Consultar el historial de actividad: qué se creó, cambió, eliminó o restauró y cuándo, con todos los datos del registro antes y después. Solo se consulta: no se edita ni deshace cambios.
+- **RF-MAN-07 (0.6.0)**: Buscar en el historial por nombre, cuenta, categoría, etiqueta, nota o monto, y filtrarlo por sección, período y acción, con la cantidad de cada acción a la vista. Se busca lo que cada evento muestra.
+- **RF-MAN-08 (0.6.0)**: Cada sección abre su parte del historial y cada fila de una lista, el suyo. El de una transferencia incluye su comisión. Desde un evento se llega al movimiento o la transferencia, aunque esté eliminado.
+- **RF-MAN-09 (0.6.0)**: Guardar sin cambios no se registra. De las reflexiones Kakeibo consta qué respuesta cambió, nunca su texto. Lo que no guardaron los eventos anteriores a la 0.6.0 se muestra como está ahora, con un aviso.
 
 ### 5.13 Ayuda
 - **RF-AYU-01 (0.5.0)**: Un botón de ayuda y la tecla `F1` deben abrir un manual de usuario dentro de la aplicación, en español, sin conexión, con índice y búsqueda.
@@ -228,6 +233,14 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RF-TAR-07**: Incluir en los próximos pagos lo que pide cada tarjeta, sin repetirlo si ya existe una transferencia recurrente hacia ella. No es un gasto fijo del plan.
 - **RF-TAR-08**: Ver el detalle de cada estado, incluidos los futuros con las cuotas ya comprometidas.
 
+### 5.18 Sugerencias y avisos al registrar (0.6.0)
+- **RF-SUG-01**: Mientras se escribe la descripción, ofrecer las que ya se usaron: primero las que empiezan igual y, entre ellas, las más habituales y recientes.
+- **RF-SUG-02**: Con una descripción conocida, proponer la categoría, la cuenta y el monto que suelen acompañarla. El monto, solo si suele repetirse. Con una nueva, proponer la categoría si las descripciones parecidas coinciden.
+- **RF-SUG-03**: Nunca cambiar lo que el usuario eligió o escribió. Lo propuesto se distingue a la vista y no se guarda sin que haya podido verlo.
+- **RF-SUG-04**: Preguntar antes de guardar si el movimiento parece ya registrado, si su monto está muy por encima de lo habitual o si corresponde a una fecha pendiente de un recurrente. Siempre se puede guardar igual.
+- **RF-SUG-05**: Comparar solo con historial suficiente. Lo que se repite por costumbre no se pregunta.
+- **RF-SUG-06**: Calcular todo en el equipo, sin Internet. Cada usuario puede desactivar las dos ayudas.
+
 ---
 
 ## 6. Requisitos no funcionales
@@ -250,6 +263,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - **RNF-REN-04 (0.6.0)**: Ninguna consulta puede quedar esperando sin fin: las que superan el límite de tiempo se detienen con un mensaje claro y sin cambiar datos.
 - **RNF-REN-05 (0.6.0)**: Respaldar y exportar no debe cargar todos los datos en memoria ni impedir que el usuario siga registrando.
 - **RNF-REN-06 (0.6.0)**: Al abrir la aplicación solo se prepara la sección visible; las demás, la primera vez que se visitan.
+- **RNF-REN-07 (0.6.0)**: Las sugerencias se calculan al abrir el formulario, no en cada tecla: escribir nunca espera a la base de datos.
 
 ### 6.4 Usabilidad y experiencia
 - **RNF-UX-01 (MVP)**: Interfaz en español, clara y orientada a registro rápido.
@@ -304,7 +318,7 @@ Cada requisito debe poder rastrearse a un flujo de uso, a un módulo funcional y
 - Importación asistida de cartolas bancarias.
 - Consulta externa automática/programada de indicadores y múltiples fuentes.
 - Plantillas de movimientos.
-- Reglas automáticas de categorización.
+- Reglas automáticas de categorización (la 0.6.0 propone la categoría según el historial).
 - Cifrado opcional de respaldos.
 - Multiusuario, nube o conexión bancaria.
 
