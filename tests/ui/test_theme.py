@@ -3,8 +3,8 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
-from PySide6.QtCore import QSize
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtCore import QPoint, QSize, Qt
+from PySide6.QtGui import QColor, QImage, QPalette
 from PySide6.QtWidgets import QApplication, QComboBox, QLabel
 
 from money_console.config.settings import load_settings
@@ -12,7 +12,22 @@ from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.goals_page import GoalsPage
 from money_console.presentation.main_window import MainWindow
 from money_console.presentation.matrix_effects import wave_hue
-from money_console.presentation.month_shadows import MonthShadows, month_stage
+from money_console.presentation.month_shadows import (
+    BLINK,
+    BLINK_EVERY,
+    EVOLVE_EVERY,
+    EVOLVE_STEP,
+    FLASH,
+    POSE,
+    POSE_EVERY,
+    POSES,
+    MonthShadows,
+    blink,
+    flash_at,
+    month_stage,
+    pose_at,
+)
+from money_console.presentation.motion import motion
 from money_console.presentation.palettes import LOOKS, ThemeName, Tone
 from money_console.presentation.settings_dialog import SettingsDialog
 from money_console.presentation.theme import (
@@ -182,3 +197,46 @@ def test_failing_to_save_the_theme_does_not_block_it(window, context) -> None:
     window.set_theme(ThemeName.DARK)
     assert active_theme() is ThemeName.DARK
     assert "No se pudo guardar" in window.toast.text
+
+
+def test_the_shadows_blink_wake_up_and_play(window, qtbot) -> None:
+    window.set_theme(ThemeName.MATRIX)
+    shadows = window.stack.currentWidget().findChild(MonthShadows)
+    assert blink(0) == 1 and blink(BLINK_EVERY - BLINK / 2) == pytest.approx(0, abs=1e-6)
+    motion().enabled = True
+    try:
+        for stage in range(3):
+            where = QPoint(stage * 38 + 17, 17)
+            qtbot.mouseMove(shadows, where)
+            qtbot.mouseClick(shadows, Qt.MouseButton.LeftButton, pos=where)
+            for _ in range(40):  # The whole trick, painted all the way.
+                shadows._advance()
+                shadows.grab()
+            assert shadows._trick is None
+    finally:
+        motion().enabled = False
+    assert shadows.sizeHint().height() <= 34
+
+
+def test_the_shadows_pose_and_change_now_and_then() -> None:
+    assert pose_at(0) == (None, 0.0)
+    struck = {pose_at(n * POSE_EVERY - POSE / 2)[0] for n in range(1, 4)}
+    assert struck == set(POSES)
+    start = EVOLVE_EVERY - 3.0
+    assert flash_at(start + FLASH / 2, 0, 2) == pytest.approx(1)
+    assert flash_at(start + FLASH / 2, 2, 2) == 0, "One after the other."
+    assert flash_at(start + 2 * EVOLVE_STEP + FLASH / 2, 2, 1) == 0, "Never beyond today."
+
+
+def test_own_pictures_take_the_place_of_the_shadows(window, tmp_path) -> None:
+    window.set_theme(ThemeName.MATRIX)
+    shadows = window.stack.currentWidget().findChild(MonthShadows)
+    drawn = shadows.grab().toImage()
+    picture = QImage(20, 30, QImage.Format.Format_ARGB32)
+    picture.fill(Qt.GlobalColor.white)
+    for number in (1, 2, 3):
+        assert picture.save(str(tmp_path / f"{number}.png"))
+    shadows.use_pictures(tmp_path)
+    assert shadows.grab().toImage() != drawn
+    shadows.use_pictures(tmp_path / "none")
+    assert shadows.grab().toImage() == drawn

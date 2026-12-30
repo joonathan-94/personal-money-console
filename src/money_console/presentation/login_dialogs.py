@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent, QGuiApplication, QKeyEvent
+from PySide6.QtGui import QCloseEvent, QGuiApplication, QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from money_console.application.auth_service import MIN_PASSWORD, AuthService
+from money_console.presentation.cat_companions import PeekingCat
 from money_console.presentation.formatting import InputError
 from money_console.presentation.help import add_help_key, open_help
 from money_console.presentation.task_runner import TaskRunner
@@ -118,6 +119,14 @@ class LoginDialog(_AuthForm):
         self.forgot_button.setAutoDefault(False)
         self.forgot_button.clicked.connect(self._recover)
         self.form.addRow("", self.forgot_button)
+        self.cat = PeekingCat(self, self.password_edit)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        # In the free corner at the left of the buttons, out of everything's way.
+        margin = self.layout().contentsMargins().left()
+        middle = self.buttons.geometry().center().y()
+        self.cat.move(margin, middle - self.cat.height() // 2)
 
     def build_operation(self) -> Callable[[], Any]:
         username, password = self.username_edit.text(), self.password_edit.text()

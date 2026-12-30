@@ -11,12 +11,14 @@ from typing import Any
 from PySide6.QtCore import (
     QAbstractTableModel,
     QDate,
+    QEasingCurve,
     QEvent,
     QModelIndex,
     QRectF,
     QSize,
     Qt,
     QTimer,
+    QVariantAnimation,
     Signal,
     SignalInstance,
 )
@@ -84,6 +86,7 @@ from money_console.presentation.theme import (
 CELL_PADDING = 20
 BAR_HEIGHT = 3
 PERCENT_ROLE = Qt.ItemDataRole.UserRole
+FILL_MS = 500
 MEASURED_ROWS = 100  # A whole page; measuring more only makes the window slower.
 EMPTY_TEXT_WIDTH = 460
 FORM_WIDTH = 398
@@ -185,6 +188,7 @@ class _CellDelegate(QStyledItemDelegate):
         percent = index.data(PERCENT_ROLE)
         if percent is None:
             return
+        filled = self.parent().bar_fill
         area = QRectF(option.rect).adjusted(6, 0, -6, -4)
         area.setTop(area.bottom() - BAR_HEIGHT)
         tone = index.data(Qt.ItemDataRole.ForegroundRole)
@@ -197,7 +201,7 @@ class _CellDelegate(QStyledItemDelegate):
         painter.setBrush(track)
         painter.drawRoundedRect(area, BAR_HEIGHT / 2, BAR_HEIGHT / 2)
         if percent > 0:
-            area.setWidth(max(area.width() * min(percent, 100) / 100, BAR_HEIGHT))
+            area.setWidth(max(area.width() * min(percent, 100) / 100 * filled, BAR_HEIGHT))
             painter.setBrush(color)
             painter.drawRoundedRect(area, BAR_HEIGHT / 2, BAR_HEIGHT / 2)
         painter.restore()
@@ -226,6 +230,14 @@ class RecordTable[T](QTableView):
         self._delete_action: QPushButton | None = None
         self._show_history: Callable[[T], object] | None = None
         self.hovered_row = -1
+        self.bar_fill = 1.0  # Part of each bar that is drawn while they are filling.
+        self._has_bars = any(column.percent is not None for column in columns)
+        self._filling = QVariantAnimation(self)
+        self._filling.setStartValue(0.0)
+        self._filling.setEndValue(1.0)
+        self._filling.setDuration(FILL_MS)
+        self._filling.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._filling.valueChanged.connect(self._fill_bars)
         self.setMouseTracking(True)
         self._model = RecordTableModel(columns, is_muted, self)
         self.setModel(self._model)
@@ -252,8 +264,11 @@ class RecordTable[T](QTableView):
 
     def set_records(self, records: Sequence[T]) -> None:
         selected = self.selected()
-        if self.records and list(records) != list(self.records):
+        changed = list(records) != list(self.records)
+        if self.records and changed:
             motion().fade(self)
+        if changed and self._has_bars and motion().enabled and self.isVisible():
+            self._filling.start()
         self.hovered_row = -1
         self._model.set_records(records)
         if selected is not None:
@@ -318,6 +333,10 @@ class RecordTable[T](QTableView):
     def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
         super().wheelEvent(event)
         self._hover(self.rowAt(round(event.position().y())))
+
+    def _fill_bars(self, part: float) -> None:
+        self.bar_fill = part
+        self.viewport().update()
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)

@@ -24,6 +24,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor,
+    QLinearGradient,
     QPainter,
     QPainterPath,
     QPaintEvent,
@@ -42,13 +43,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from money_console.presentation.theme import shown_look
+from money_console.presentation.theme import is_light, is_matrix, shown_look
 
 STATE_MS = 130
 POPUP_MS = 150
 CONTENT_MS = 200
 SCRIM_MS = 180
 PAGE_MS = 220
+UNFOLD_MS = 420
+WIPE_MS = 420
+FEATHER = 150  # Pixels of the soft edge of a section that unfolds.
+COLUMN = 16  # Width of the columns of the console wipe.
 RIPPLE_MS = 420
 REVEAL_MS = 550
 BUSY_MS = 1100
@@ -152,6 +157,50 @@ class Fade(_Overlay):
 
 class PageFade(Fade):
     """The section being left."""
+
+
+class Unfold(PageFade):
+    """In the light theme, the new section opens from the top, like a sheet of paper."""
+
+    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
+        painter = QPainter(self)
+        edge = (self.height() + FEATHER) * self.progress
+        cover = self.palette().color(QPalette.ColorRole.Window)
+        clear = QColor(cover)
+        clear.setAlpha(0)
+        soft = QLinearGradient(0, edge - FEATHER, 0, edge)
+        soft.setColorAt(0, clear)
+        soft.setColorAt(1, cover)
+        painter.fillRect(self.rect(), soft)
+        painter.setOpacity(max(1.0 - 5 * self.progress, 0.0))  # The old one leaves first.
+        painter.drawPixmap(0, 0, self._picture)
+
+
+class CodeWipe(PageFade):
+    """In the console theme, the old section falls away in columns, each one at its pace."""
+
+    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
+        painter = QPainter(self)
+        ratio = self._picture.devicePixelRatio()
+        height = self.height()
+        edge = QColor(self.palette().color(QPalette.ColorRole.Accent))
+        trail = QColor(edge)
+        trail.setAlpha(0)
+        for number, left in enumerate(range(0, self.width(), COLUMN)):
+            delay = (number * 37 % 11) / 30  # Neighbors start apart, the same every time.
+            fallen = min(max((self.progress - delay) / (1 - delay), 0.0), 1.0)
+            top = height * fallen
+            if top >= height:
+                continue
+            target = QRectF(left, top, COLUMN, height - top)
+            source = QRectF(left * ratio, top * ratio, COLUMN * ratio, (height - top) * ratio)
+            painter.drawPixmap(target, self._picture, source)
+            if fallen > 0:
+                glow = QLinearGradient(0, top - 36, 0, top)
+                glow.setColorAt(0, trail)
+                edge.setAlphaF(0.75 * (1 - fallen))
+                glow.setColorAt(1, edge)
+                painter.fillRect(QRectF(left + COLUMN / 2 - 1, top - 36, 2, 36), glow)
 
 
 class StateFade(Fade):
@@ -367,7 +416,12 @@ class Motion(QObject):
             previous.hide()
         picture = old.grab()
         stack.setCurrentWidget(page)
-        PageFade(stack, picture, PAGE_MS)
+        if is_matrix():
+            CodeWipe(stack, picture, WIPE_MS)
+        elif is_light():
+            Unfold(stack, picture, UNFOLD_MS)
+        else:
+            PageFade(stack, picture, PAGE_MS)
 
     def fade_from(self, old: QWidget, new: QWidget) -> None:
         """Turn one widget into another that has just taken its place."""

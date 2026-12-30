@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from money_console.domain.text import fold
+from money_console.presentation.cat_companions import GuideCat
 from money_console.presentation.matrix_effects import CAPTION_ROLE, CaptionDelegate
 from money_console.presentation.palettes import Tone
 from money_console.presentation.theme import MATRIX_FONTS, ToneLabel, scaled, shown_look
@@ -128,6 +129,9 @@ class HelpWindow(QDialog):
         for widget in (self.search_edit, self.no_results, self.index):
             widget.setFixedWidth(scaled(INDEX_WIDTH))
             side.addWidget(widget)
+        self.guide = GuideCat(self)
+        self.guide.setFixedWidth(scaled(INDEX_WIDTH))
+        side.addWidget(self.guide)
         side.addWidget(self.back_button)
         side.setStretchFactor(self.index, 1)
         layout = QHBoxLayout(self)
@@ -140,6 +144,7 @@ class HelpWindow(QDialog):
         self.index.currentItemChanged.connect(self._open_item)
         self.text.anchorClicked.connect(self._open_link)
         self.back_button.clicked.connect(self._go_back)
+        self.text.verticalScrollBar().valueChanged.connect(self._follow_reading)
         QShortcut(QKeySequence.StandardKey.Find, self, self.search_edit.setFocus)
         self.index.ensurePolished()  # The height of the rows depends on the style.
         self._fill_index()
@@ -185,6 +190,12 @@ class HelpWindow(QDialog):
         self._render()
         self._mark_current()
         self._highlight()
+        self.guide.open_page(next(part for part, slugs in INDEX.items() if slug in slugs))
+        self._follow_reading()
+
+    def _follow_reading(self) -> None:
+        bar = self.text.verticalScrollBar()
+        self.guide.read_to(bar.value() / bar.maximum() if bar.maximum() else 0.0)
 
     def _fill_index(self) -> None:
         query = self.search_edit.text()

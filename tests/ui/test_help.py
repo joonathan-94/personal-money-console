@@ -12,11 +12,13 @@ from PySide6.QtWidgets import QApplication, QDialog, QWidget
 import money_console.presentation as presentation
 from money_console.domain.user import Role, User
 from money_console.presentation import help as manual
+from money_console.presentation.cat_companions import NAP_AFTER, TIPS
 from money_console.presentation.dashboard_page import DashboardPage
 from money_console.presentation.help import HelpWindow, fold, open_help, search, topics
 from money_console.presentation.login_dialogs import LoginDialog
 from money_console.presentation.main_window import MainWindow
 from money_console.presentation.matrix_effects import CAPTION_ROLE
+from money_console.presentation.motion import motion
 from money_console.presentation.palettes import LOOKS, ThemeName
 from money_console.presentation.task_runner import TaskRunner
 from money_console.presentation.theme import apply_theme
@@ -214,3 +216,32 @@ def test_the_manual_follows_the_theme(help_window, qtbot) -> None:
         cursor.movePosition(QTextCursor.MoveOperation.NextCharacter)
         assert cursor.charFormat().foreground().color() == QColor(look.heading)
         assert help_window.text.palette().color(QPalette.ColorRole.Text) == QColor(look.text)
+
+
+def test_the_guide_cat_follows_the_reading_and_gives_advice(window, qtbot) -> None:
+    help_window = open_help(window, "primeros-pasos")
+    cat = help_window.guide
+    for slug, prop in (("plan", "glasses"), ("reportes", "lens"), ("acceso", "lock")):
+        help_window.open_topic(slug)
+        assert cat.prop == prop
+        cat.grab()
+    for slug in ("ajustes", "movimientos", "primeros-pasos"):
+        help_window.open_topic(slug)
+        cat.grab()
+    assert cat.tip == ""
+    qtbot.mouseClick(cat, Qt.MouseButton.LeftButton)
+    assert cat.tip == TIPS[0]
+    cat.grab()
+    flags = Qt.TextFlag.TextWordWrap.value
+    height = cat.tip_height(cat.fontMetrics(), cat.width() - 24, flags)
+    assert cat.fontMetrics().height() < height < cat.height() - 60, "Wrapped, and it fits."
+    motion().enabled = True
+    try:
+        for _ in range(round((NAP_AFTER + 2) / 0.05)):
+            cat._advance()
+        assert cat.tip == "" and cat.is_napping
+        cat.grab()
+        cat.read_to(1.0)
+        assert not cat.is_napping, "Reading wakes it up."
+    finally:
+        motion().enabled = False

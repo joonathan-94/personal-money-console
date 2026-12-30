@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import random
+
 from PySide6.QtCore import (
     QEasingCurve,
     QEvent,
@@ -14,7 +16,7 @@ from PySide6.QtCore import (
     QTimer,
     QVariantAnimation,
 )
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPaintEvent, QPalette
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPaintEvent, QPalette, QShowEvent
 from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
@@ -25,12 +27,22 @@ from PySide6.QtWidgets import (
 )
 
 from money_console.presentation.motion import motion
-from money_console.presentation.theme import NAVIGATION_INSET, is_matrix, scaled, shown_look
+from money_console.presentation.theme import (
+    NAVIGATION_INSET,
+    Heading,
+    is_light,
+    is_matrix,
+    scaled,
+    shown_look,
+)
 
 FRAME_MS = 80
 CAPTION_HEIGHT = 22
 CAPTION_FACTOR = 0.94  # Smaller than the sections, never too small to read.
 SELECT_MS = 220
+STRETCH_MS = 320
+DECODE_MS = 450
+SCRAMBLED = "01#$%&*+=<>/"
 MARK_WIDTH = 3
 CAPTION_ROLE = Qt.ItemDataRole.UserRole
 FIRST_HUE, LAST_HUE = 0.38, 0.76  # From green to violet, through cyan and blue.
@@ -38,11 +50,22 @@ WAVE_STEP = 0.004  # A full turn of the colors takes about 20 seconds.
 
 
 class Animation(QObject):
-    """Calls `advance` while its widget is visible, the theme is on and motion is allowed."""
+    """Calls `advance` while its widget is visible, its theme is on and motion is allowed.
 
-    def __init__(self, widget: QWidget, advance: object, interval: int = FRAME_MS) -> None:
+    `console` tells whether that theme is the console one, any of the others or, with
+    None, every theme.
+    """
+
+    def __init__(
+        self,
+        widget: QWidget,
+        advance: object,
+        interval: int = FRAME_MS,
+        console: bool | None = True,
+    ) -> None:
         super().__init__(widget)
         self._widget = widget
+        self._console = console
         self._timer = QTimer(self)
         self._timer.setInterval(interval)
         self._timer.timeout.connect(advance)
@@ -55,7 +78,8 @@ class Animation(QObject):
     def sync(self) -> None:
         window = self._widget.window()
         visible = self._widget.isVisible() and not window.isMinimized()
-        if motion().enabled and is_matrix() and visible:
+        themed = self._console is None or is_matrix() is self._console
+        if motion().enabled and themed and visible:
             if not self._timer.isActive():
                 self._timer.start()
         else:
@@ -114,9 +138,10 @@ class Navigation(QListWidget):
         # A wide font must shorten a name, not add a bar that covers the last one.
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._mark = QRectF()  # Relative to the first section, so scrolling does not matter.
+        self._from = QRectF()
         self._slide = QVariantAnimation(self)
-        self._slide.setDuration(SELECT_MS)
-        self._slide.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._slide.setStartValue(0.0)
+        self._slide.setEndValue(1.0)
         self._slide.valueChanged.connect(self._move_mark)
         self.currentRowChanged.connect(self._select)
 
@@ -148,13 +173,20 @@ class Navigation(QListWidget):
     def _select(self, _row: int) -> None:
         self._slide.stop()
         if motion().enabled and self.isVisible() and not self._mark.isEmpty():
-            self._slide.setStartValue(self._mark)
-            self._slide.setEndValue(self.mark_area())
+            self._from = QRectF(self._mark)
+            self._slide.setDuration(STRETCH_MS if is_light() else SELECT_MS)
             self._slide.start()
         self.viewport().update()
 
-    def _move_mark(self, area: QRectF) -> None:
-        self._mark = area
+    def _move_mark(self, progress: float) -> None:
+        start, end = self._from, self.mark_area()
+        lead = trail = QEasingCurve(QEasingCurve.Type.OutCubic).valueForProgress(progress)
+        if is_light():  # The front edge arrives first and the mark stretches on its way.
+            trail = QEasingCurve(QEasingCurve.Type.InOutCubic).valueForProgress(progress)
+        down = end.top() > start.top()
+        top = start.top() + (end.top() - start.top()) * (trail if down else lead)
+        bottom = start.bottom() + (end.bottom() - start.bottom()) * (lead if down else trail)
+        self._mark = QRectF(end.left(), top, end.width(), bottom - top)
         self.viewport().update()
 
     def _paint_mark(self) -> None:
@@ -170,6 +202,34 @@ class Navigation(QListWidget):
         painter.setBrush(QColor(look.accent_alt if is_matrix() else look.accent))
         line = QRectF(area.left(), area.top() + 7, MARK_WIDTH, area.height() - 14)
         painter.drawRoundedRect(line, MARK_WIDTH / 2, MARK_WIDTH / 2)
+
+
+class ConsoleHeading(Heading):
+    """A title that, in the console theme, is deciphered when its section is opened."""
+
+    def __init__(self, title: str, parent: QWidget) -> None:
+        super().__init__(title, parent)
+        self._decoding = QVariantAnimation(self)
+        self._decoding.setStartValue(0.0)
+        self._decoding.setEndValue(1.0)
+        self._decoding.setDuration(DECODE_MS)
+        self._decoding.valueChanged.connect(self._decode)
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not event.spontaneous() and is_matrix() and motion().enabled:
+            self._decoding.start()
+
+    def _decode(self, progress: float) -> None:
+        if not is_matrix() or progress >= 1:
+            self._sync_text()
+            return
+        known = int(len(self._title) * progress)
+        rest = (
+            " " if letter == " " else random.choice(SCRAMBLED)  # noqa: S311
+            for letter in self._title[known:]
+        )
+        self.setText(f"> {self._title[:known]}{''.join(rest)}_")
 
 
 def wave_hue(position: float) -> float:

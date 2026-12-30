@@ -1,40 +1,50 @@
-"""Three shadows of the console theme that grow with the month: its start, middle and end."""
+"""Three shadows of the console theme that keep the month company: start, middle and end.
+
+The one of the current third floats and looks around, those of the past keep watch and
+those still to come sleep. They wake up under the mouse and vanish when clicked. Those
+awake follow the pointer with their eyes, strike a pose now and then, and every so often a
+spark runs from the first to the current one, as if each turned into the next.
+
+Whoever prefers other figures can leave their own pictures, `1.png` to `3.png`, in the
+`sombras` folder next to the settings. They are never part of the program.
+"""
 
 from __future__ import annotations
 
 from calendar import monthrange
-from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import date
-from functools import cache
-from math import cos, pi, sin
+from math import pi, sin
+from pathlib import Path
 
-from PySide6.QtCore import QPointF, QSize, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPolygonF, QShowEvent
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import (
+    QColor,
+    QCursor,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+    QPixmap,
+    QShowEvent,
+)
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from money_console.presentation.matrix_effects import Animation
+from money_console.presentation.motion import motion
+from money_console.presentation.shadow_creatures import BOX, Pose, draw_creature
 from money_console.presentation.theme import is_matrix, shown_look
 
-BOX = 48  # Side of the square where each figure is drawn, before scaling it.
-SIDE = 28  # No taller than the button next to it, so the header keeps its height.
-GAP = 6
+SIDE = 34  # No taller than the button next to it, so the header keeps its height.
+GAP = 4
 STAGES = 3
-BLINK_MS = 160
-OPEN_FRAMES = 32  # The eyes close for one frame about every five seconds.
-WAITING_OPACITY = 0.22
-
-Points = Sequence[tuple[float, float]]
-
-
-@dataclass(frozen=True, slots=True)
-class _Figure:
-    body: QPainterPath
-    eyes: QPainterPath
-    pupils: QPainterPath
-    mouth: QPainterPath
-    teeth: QPainterPath
-    aura: QPainterPath
+FRAME_MS = 50
+BLINK_EVERY, BLINK = 4.6, 0.22  # Seconds.
+TRICK = 1.4  # Seconds that a clicked shadow takes to vanish and come back.
+PAST_OPACITY, FUTURE_OPACITY = 0.45, 0.3
+REACH = 260  # Pixels to a side at which the eyes are as turned as they can.
+POSE_EVERY, POSE = 8.0, 1.2
+POSES = ("tilt", "wink", "hop")
+EVOLVE_EVERY, EVOLVE_STEP, FLASH = 30.0, 0.55, 0.8
 
 
 def month_stage(day: date) -> int:
@@ -42,114 +52,53 @@ def month_stage(day: date) -> int:
     return (day.day - 1) * STAGES // monthrange(day.year, day.month)[1]
 
 
-def _path(*shapes: Points) -> QPainterPath:
-    path = QPainterPath()
-    path.setFillRule(Qt.FillRule.WindingFill)
-    for points in shapes:
-        path.addPolygon(QPolygonF([QPointF(x, y) for x, y in points]))
-        path.closeSubpath()
-    return path
+def blink(time: float) -> float:
+    """Return how open the eyes are: they close and open again now and then."""
+    into = time % BLINK_EVERY - (BLINK_EVERY - BLINK)
+    return 1.0 if into < 0 else abs(1 - 2 * into / BLINK)
 
 
-def _ellipses(*ellipses: tuple[float, float, float, float]) -> QPainterPath:
-    path = QPainterPath()
-    path.setFillRule(Qt.FillRule.WindingFill)
-    for x, y, width, height in ellipses:
-        path.addEllipse(QPointF(x, y), width, height)
-    return path
+def pose_at(time: float) -> tuple[str | None, float]:
+    """Return the pose struck at a moment, and how far into it, from 0 to 1."""
+    number, into = divmod(time, POSE_EVERY)
+    since = into - (POSE_EVERY - POSE)
+    if since < 0:
+        return None, 0.0
+    return POSES[int(number) % len(POSES)], since / POSE
 
 
-def _mirror(points: Points) -> Points:
-    return [(BOX - x, y) for x, y in points]
-
-
-def _pair(points: Points) -> QPainterPath:
-    """The same shape on both sides, joined where they meet."""
-    return _path(points).united(_path(_mirror(points)))
-
-
-def _grin(left: float, top: float, depth: float) -> QPainterPath:
-    path = QPainterPath(QPointF(left, top))
-    path.quadTo(QPointF(BOX / 2, top + depth * 0.7), QPointF(BOX - left, top))
-    path.quadTo(QPointF(BOX / 2, top + depth * 2.4), QPointF(left, top))
-    return path
-
-
-def _mist(inner: float, outer: float, tips: int) -> QPainterPath:
-    """Curls around the center that all turn the same way, some longer than others."""
-
-    def at(turn: float, radius: float) -> QPointF:
-        angle = 2 * pi * turn / tips
-        return QPointF(BOX / 2 + radius * cos(angle), BOX / 2 + 1 + radius * sin(angle))
-
-    path = QPainterPath(at(0, inner))
-    for tip in range(tips):
-        reach = outer - 2.5 * (tip % 2)
-        path.quadTo(at(tip + 0.35, reach + 1), at(tip + 1.05, reach))
-        path.quadTo(at(tip + 0.75, inner + 2), at(tip + 1, inner))
-    return path
-
-
-@cache
-def _figures() -> tuple[_Figure, _Figure, _Figure]:
-    # A ball inside its own mist.
-    eyes = _pair([(12, 18), (22.5, 23), (20, 29), (13.5, 28)])
-    ball = _Figure(
-        body=_ellipses((24, 25, 15, 15)),
-        eyes=eyes,
-        pupils=eyes.intersected(_ellipses((18, 25, 2.8, 2.8), (30, 25, 2.8, 2.8))),
-        mouth=_grin(16, 31, 4.5),
-        teeth=_pair([(18, 32.2), (21.5, 33.4), (20.3, 37)]),
-        aura=_mist(14, 23, 9),
-    )
-
-    # A pointed head with its hands floating apart.
-    half = [(24, 11), (19, 9), (11, 2), (12, 12), (4, 14), (9, 19), (5, 24), (11, 26)]
-    half += [(15, 33), (24, 41)]
-    eyes = _pair([(12, 15), (22.5, 21), (19, 25), (13.5, 23.5)])
-    head = _Figure(
-        body=_path([*half, *reversed(_mirror(half))]),
-        eyes=eyes,
-        pupils=eyes.intersected(_ellipses((17.5, 21.5, 2.6, 2.6), (30.5, 21.5, 2.6, 2.6))),
-        mouth=_grin(14.5, 27, 5),
-        teeth=_pair([(17, 28.4), (20.5, 29.8), (19.4, 33.6)]),
-        aura=_pair([(1, 29), (5, 33), (6, 27), (9, 33), (13, 31), (12, 38), (8, 43), (3, 39)]),
-    )
-
-    # A round body with pointed ears, spikes on its back and a smile from side to side.
-    body = _ellipses((24, 27, 18, 16.5), (15, 43, 6, 3.5), (33, 43, 6, 3.5))
-    for spikes in (
-        [(7, 1), (6.5, 22), (19, 12)],
-        [(16, 6), (15, 14), (24, 13), (24, 6), (20, 10)],
-        [(9, 18), (1, 21), (6, 25), (2, 31), (9, 32)],
-    ):
-        body = body.united(_pair(spikes))
-    eyes = _pair([(9.5, 15.5), (22, 22), (18.5, 25.5), (11.5, 24)])
-    mouth = _grin(8.5, 26, 7)
-    gaps = [[(x, 24), (x + 1.1, 24), (x + 1.1, 45), (x, 45)] for x in (13, 18, 23.45, 28.9, 33.9)]
-    wide = _Figure(
-        body=body,
-        eyes=eyes,
-        pupils=eyes.intersected(_ellipses((16.5, 21.5, 2.8, 2.8), (31.5, 21.5, 2.8, 2.8))),
-        mouth=mouth,
-        teeth=mouth.subtracted(_path(*gaps)),
-        aura=QPainterPath(),
-    )
-    return ball, head, wide
+def flash_at(time: float, stage: int, current: int) -> float:
+    """Return how lit a shadow is while the spark passes by, from 0 to 1."""
+    since = time % EVOLVE_EVERY - (EVOLVE_EVERY - 3.0) - stage * EVOLVE_STEP
+    if stage > current or not 0 <= since < FLASH:
+        return 0.0
+    return sin(pi * since / FLASH)
 
 
 class MonthShadows(QWidget):
-    """Lights the shadow of the current third of the month and leaves the others waiting."""
+    """Draws the three shadows, with the one of the current third of the month awake."""
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
-        self._frame = 0
+        self._time = 0.0
+        self._hovered: int | None = None
+        self._tongue = 0.0
+        self._trick: tuple[int, float] | None = None  # Which one, and since when.
+        self._gaze = 0.0
+        self._pictures: dict[int, QPixmap] = {}
+        self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.animation = Animation(self, self._advance, BLINK_MS)
+        self.animation = Animation(self, self._advance, FRAME_MS)
         self.sync_theme()
 
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(SIDE * STAGES + GAP * (STAGES - 1), SIDE)
+
+    def use_pictures(self, folder: Path) -> None:
+        """Show the pictures of this folder in place of the shadows that are drawn."""
+        found = {stage: QPixmap(str(folder / f"{stage + 1}.png")) for stage in range(STAGES)}
+        self._pictures = {stage: image for stage, image in found.items() if not image.isNull()}
+        self.update()
 
     def sync_theme(self) -> None:
         self.setVisible(is_matrix())
@@ -161,34 +110,104 @@ class MonthShadows(QWidget):
         self.setToolTip(text)
         self.setAccessibleName(text)
 
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        self._hover(min(int(event.position().x() // (SIDE + GAP)), STAGES - 1))
+
+    def leaveEvent(self, event: QEvent) -> None:  # noqa: N802
+        super().leaveEvent(event)
+        self._hover(None)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and motion().enabled:
+            stage = min(int(event.position().x() // (SIDE + GAP)), STAGES - 1)
+            self._trick = (stage, self._time)
+
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         current = month_stage(date.today())
-        for stage, figure in enumerate(_figures()):
+        for stage in range(STAGES):
             painter.save()
             painter.translate(stage * (SIDE + GAP), 0)
             painter.scale(SIDE / BOX, SIDE / BOX)
-            painter.setOpacity(1.0 if stage == current else WAITING_OPACITY)
-            closed = stage == current and self._frame == OPEN_FRAMES
-            _draw(painter, figure, closed=closed)
+            self._draw(painter, stage, current)
             painter.restore()
 
-    def _advance(self) -> None:
-        self._frame = (self._frame + 1) % (OPEN_FRAMES + 1)
-        if self._frame in (0, OPEN_FRAMES):
+    def _draw(self, painter: QPainter, stage: int, current: int) -> None:
+        awake = stage == current or stage == self._hovered
+        time = self._time + stage * 1.3  # Never two of them at the same time.
+        opacity = PAST_OPACITY if stage < current else FUTURE_OPACITY
+        struck, part = pose_at(time) if awake else (None, 0.0)
+        flash = flash_at(self._time, stage, current)
+        pose = Pose(
+            time=time if awake else 0.0,
+            open=blink(time) if awake else float(stage < current),
+            gaze=self._gaze if awake else 0.0,
+            tongue=self._tongue if stage == self._hovered else 0.0,
+            wink=struck == "wink",
+        )
+        if awake:
+            opacity = 1.0
+            painter.translate(0, 2.2 * sin(time * 2))
+        opacity += (1 - opacity) * flash
+        swell = 1 + 0.14 * flash
+        lean = 5 * self._gaze if awake else 0.0
+        if struck == "tilt":
+            lean += 16 * sin(2 * pi * part)
+        elif struck == "hop":
+            painter.translate(0, -5 * sin(pi * part))
+        painter.translate(BOX / 2, BOX / 2)
+        painter.rotate(lean)
+        painter.scale(swell, swell)
+        painter.translate(-BOX / 2, -BOX / 2)
+        if self._trick is not None and self._trick[0] == stage:
+            part = (self._time - self._trick[1]) / TRICK
+            gone = sin(min(part, 1.0) * 3.14159)  # Out and back.
+            opacity *= 1 - gone
+            painter.translate(BOX / 2, BOX / 2)
+            painter.rotate(360 * part)
+            painter.scale(1 - 0.7 * gone, 1 - 0.7 * gone)
+            painter.translate(-BOX / 2, -BOX / 2)
+        painter.setOpacity(opacity)
+        picture = self._pictures.get(stage)
+        if picture is None:
+            draw_creature(painter, stage, pose, shown_look())
+        else:
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            size = picture.size().scaled(BOX, BOX, Qt.AspectRatioMode.KeepAspectRatio)
+            area = QRectF(0, 0, size.width(), size.height())
+            area.moveCenter(QPointF(BOX / 2, BOX / 2))
+            painter.drawPixmap(area, picture, QRectF(picture.rect()))
+        if flash > 0:
+            _sparkle(painter, flash)
+
+    def _hover(self, stage: int | None) -> None:
+        if stage != self._hovered:
+            self._hovered = stage
+            self._tongue = 0.0
             self.update()
 
+    def _advance(self) -> None:
+        self._time += FRAME_MS / 1000
+        away = self.mapFromGlobal(QCursor.pos()).x() - self.width() / 2
+        self._gaze += (max(-1.0, min(away / REACH, 1.0)) - self._gaze) * 0.25  # Smoothly.
+        if self._hovered is not None:
+            self._tongue = min(self._tongue + 0.2, 1.0)
+        if self._trick is not None and self._time - self._trick[1] >= TRICK:
+            self._trick = None
+        self.update()
 
-def _draw(painter: QPainter, figure: _Figure, *, closed: bool) -> None:
-    look = shown_look()
-    violet, dark = QColor(look.accent_alt), QColor(look.window)
-    mist = QColor(violet)
-    mist.setAlphaF(0.4)
-    painter.fillPath(figure.aura, mist)
-    painter.fillPath(figure.body, violet)
-    painter.fillPath(figure.mouth, dark)
-    painter.fillPath(figure.teeth, QColor(look.selected_text))
-    if not closed:
-        painter.fillPath(figure.eyes, dark)
-        painter.fillPath(figure.pupils, QColor(look.danger))
+
+def _sparkle(painter: QPainter, strength: float) -> None:
+    """A ring and four sparks around the one that is changing."""
+    color = QColor(shown_look().selected_text)
+    color.setAlphaF(strength)
+    painter.setPen(QPen(color, 1.6))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    center = QPointF(BOX / 2, BOX / 2)
+    radius = 10 + 14 * strength
+    painter.drawEllipse(center, radius, radius)
+    for x, y in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        spark = center + QPointF(x * 17, y * 17)
+        painter.drawLine(spark - QPointF(4 * strength, 0), spark + QPointF(4 * strength, 0))
+        painter.drawLine(spark - QPointF(0, 4 * strength), spark + QPointF(0, 4 * strength))
