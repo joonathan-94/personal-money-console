@@ -403,6 +403,29 @@ Después de esta medición, la 0.6.0 cambió la forma de restaurar: con 57.000 m
 
 Se repite con `demo_seed --extra-movements 500000` y `scripts/measure_performance.py` (con `--files`, respaldo y CSV). Las tasas adicionales se cargaron aparte.
 
+#### Segunda medición, sobre la 0.6.1
+
+Diciembre de 2026, sobre la 0.6.1: 500.000 movimientos, otros tantos eventos en el historial, 9.200 tasas, 12 recurrentes y una tarjeta, en PostgreSQL 18 local. Se mide lo que cada pantalla pide a la base (mediana); los eventos del historial se repartieron en el tiempo y con el formato actual, como en un uso real.
+
+| Pantalla | Tiempo |
+|---|---|
+| Inicio (en CLP y en USD) | 125 a 150 ms |
+| Movimientos: primera página, última y búsqueda | 48 a 190 ms |
+| Cuentas, Metas y estado de la tarjeta | 79 a 85 ms |
+| Recurrentes y Plan del mes | 93 a 120 ms |
+| Reporte de 12 y de 36 meses | 45 y 128 ms |
+| Historial | 112 ms |
+| Tasas | 148 ms |
+| Presupuestos, Revisión Kakeibo, categorías y etiquetas | menos de 20 ms |
+| Sugerencias al abrir un gasto y aviso al guardarlo | menos de 40 ms |
+
+**Sobre la meta de 200 ms**, y se dejan así:
+
+- Buscar texto en el historial: unos 0,9 s. Con 50.000 eventos (más de diez años anotando diez al día) tarda unos 100 ms. Bajarlo exigiría guardar una copia del texto en cada evento y una migración, que no se justifican.
+- Reporte de 36 meses en USD: 208 ms, casi todo en convertir cada día con su tasa.
+
+No se cambiaron consultas ni índices.
+
 ### 9.3 Ideas sin planificación
 
 - Importación asistida de cartolas bancarias en TXT/CSV con mapeo.
