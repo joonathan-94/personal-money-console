@@ -20,9 +20,9 @@ from sqlalchemy import event
 
 from money_console.application import AppServices
 from money_console.application.csv_service import CsvKind
-from money_console.application.ports import MovementFilter, ReportFilter
+from money_console.application.ports import ActivityFilter, MovementFilter, ReportFilter
 from money_console.config.settings import load_settings, require_database_url
-from money_console.domain.enums import CurrencyUnit, KakeiboGroup
+from money_console.domain.enums import CurrencyUnit, KakeiboGroup, MovementKind
 from money_console.domain.period import Period
 from money_console.infrastructure.database import create_engine_from_url, create_session_factory
 from money_console.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
@@ -44,6 +44,11 @@ def screen_cases(services: AppServices, total: int) -> dict[str, Callable[[], ob
             currency,
         )
 
+    def open_history(text: str) -> None:
+        criteria = ActivityFilter(("Movement", "Transfer"), search_text=text)
+        services.activity.list_page(criteria)
+        services.activity.count_by_action(criteria)
+
     return {
         "Inicio": services.dashboard.get,
         "Inicio en USD": lambda: services.dashboard.get(usd),
@@ -56,6 +61,12 @@ def screen_cases(services: AppServices, total: int) -> dict[str, Callable[[], ob
             MovementFilter(kakeibo_group=KakeiboGroup.OPTIONAL, min_amount=Decimal(5000))
         ),
         "Recurrentes": services.recurring.get_page,
+        "Tasas": services.rates.list_all,
+        "Historial": lambda: open_history(""),
+        "Historial: buscar texto": lambda: open_history("volumen 12"),
+        "Sugerencias de un gasto": lambda: services.movements.get_habits(
+            MovementKind.EXPENSE, accounts=(), categories=()
+        ),
         "Plan del mes": lambda: services.plans.get_period(current),
         "Plan del mes en USD": lambda: services.plans.get_period(current, usd),
         "Presupuestos del mes": lambda: services.budgets.get_period(current),
