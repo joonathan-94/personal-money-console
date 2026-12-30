@@ -1,6 +1,6 @@
 # Architecture — Personal Money Console
 
-> **Estado:** Borrador en revisión (etapa de documentación)  
+> **Estado:** Vigente (1.0.0)  
 > **Tipo de documento:** Arquitectura de software  
 > **Proyecto:** Personal Money Console  
 > **Nombre corto:** Money Console  

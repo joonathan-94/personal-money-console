@@ -1,6 +1,6 @@
 # Domain Model — Personal Money Console
 
-> **Estado:** Borrador en revisión (etapa de documentación)  
+> **Estado:** Vigente (1.0.0)  
 > **Tipo de documento:** Modelo de dominio  
 > **Proyecto:** Personal Money Console  
 > **Nombre corto:** Money Console  

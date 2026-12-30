@@ -1,6 +1,6 @@
 # Requirements — Personal Money Console
 
-> **Estado:** Borrador final en revisión (etapa de documentación)  
+> **Estado:** Vigente (1.0.0)  
 > **Tipo de documento:** Especificación de requisitos  
 > **Proyecto:** Personal Money Console  
 > **Nombre corto:** Money Console  
