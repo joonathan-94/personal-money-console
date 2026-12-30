@@ -2,7 +2,7 @@
 
 **Personal Money Console** es una aplicación de escritorio local y *offline-first* para la gestión consciente de finanzas personales, inspirada en el método japonés **Kakeibo**. Permite registrar y trazar cada movimiento de dinero, administrar cuentas y transferencias, planificar presupuestos y metas de ahorro, analizar reportes y reflexionar sobre hábitos financieros, manteniendo los datos bajo control local.
 
-> **Estado del proyecto:** MVP completo (F0 a F8), versión 0.6.1  
+> **Estado del proyecto:** versión 1.0.0, estable  
 > **Plataforma objetivo inicial:** Windows  
 > **Lenguaje principal:** Python  
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
@@ -65,7 +65,7 @@ Todas estas áreas están disponibles:
 
 ---
 
-## 3. Stack tecnológico inicial
+## 3. Stack tecnológico
 
 - **Lenguaje:** Python
 - **Interfaz gráfica:** PySide6 y Qt Widgets (paquete `PySide6-Essentials`, sin WebEngine ni complementos)
@@ -73,7 +73,7 @@ Todas estas áreas están disponibles:
 - **Acceso a datos y migraciones:** SQLAlchemy 2.x, Psycopg 3 y Alembic
 - **Visualización:** gráficos dibujados con Qt (`QPainter`)
 - **Calidad y pruebas:** Pytest y Ruff
-- **Empaquetado Windows:** PyInstaller (`--onedir`) en MVP; `pyside6-deploy` evaluable Post-MVP
+- **Empaquetado Windows:** PyInstaller (`--onedir`) e Inno Setup para el instalador
 
 ---
 

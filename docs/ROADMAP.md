@@ -1,6 +1,6 @@
 # Roadmap — Personal Money Console
 
-> **Estado:** MVP implementado (F0 a F8)  
+> **Estado:** 1.0.0 (MVP y versiones posteriores implementados)  
 > **Tipo de documento:** Hoja de ruta de desarrollo  
 > **Proyecto:** Personal Money Console  
 > **Nombre corto:** Money Console  
@@ -366,7 +366,7 @@ Demostrables en GitHub, sin esperar al final:
 | 0.5.0 | Nuevo diseño, animaciones, primeros pasos guiados y manual de ayuda integrado | Publicada |
 | 0.6.0 | Optimización general (9.2), movimientos recurrentes, plan del mes, opciones de lectura, historial de actividad, tarjetas con corte y pago, sugerencias y avisos | Publicada |
 | 0.6.1 | Descarga más liviana y nuevas animaciones de los temas claro y Matrix RGB, y pequeños personajes en cada tema | Publicada |
-| 1.0.0 | Ajustes finales y revisión completa | Pendiente |
+| 1.0.0 | Ajustes finales y revisión completa | Publicada |
 
 Cada versión es utilizable por sí sola, por lo que el orden puede cambiar al terminar cualquiera.
 
