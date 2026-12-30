@@ -2,7 +2,7 @@
 
 **Personal Money Console** es una aplicación de escritorio local y *offline-first* para la gestión consciente de finanzas personales, inspirada en el método japonés **Kakeibo**. Permite registrar y trazar cada movimiento de dinero, administrar cuentas y transferencias, planificar presupuestos y metas de ahorro, analizar reportes y reflexionar sobre hábitos financieros, manteniendo los datos bajo control local.
 
-> **Estado del proyecto:** MVP completo (F0 a F8), versión 0.6.0  
+> **Estado del proyecto:** MVP completo (F0 a F8), versión 0.6.1  
 > **Plataforma objetivo inicial:** Windows  
 > **Lenguaje principal:** Python  
 > **Interfaz de escritorio:** PySide6 (Qt Widgets)  
@@ -188,7 +188,7 @@ El mismo menú ofrece **Ver historial**, con todo lo que ocurrió con esa fila. 
 
 Al registrar un movimiento, `↓` en la descripción muestra las que más usas.
 
-El tema se elige con el botón al pie del menú lateral o en **Ver > Tema**, cambia al instante y se recuerda. Ahí mismo están el tamaño del texto, el contraste reforzado y los tonos cálidos. Las transiciones (listas, menús, botones, secciones, cambio de tema, cifras y gráficos) y las animaciones de Matrix RGB se apagan en **Ajustes**; tampoco se muestran si Windows tiene desactivados los efectos de animación.
+El tema se elige con el botón al pie del menú lateral o en **Ver > Tema**, cambia al instante y se recuerda. Ahí mismo están el tamaño del texto, el contraste reforzado y los tonos cálidos. Las transiciones (listas, menús, botones, secciones, cambio de tema, cifras, barras y gráficos) y las animaciones de Matrix RGB se apagan en **Ajustes**; tampoco se muestran si Windows tiene desactivados los efectos de animación. Cada tema cambia de sección a su manera: en claro se despliega de arriba abajo y en Matrix RGB se deshace en columnas. Cada tema tiene además su propio maneki-neko al pie del menú.
 
 ### 6.4 Probar con datos de demostración
 
