@@ -520,9 +520,13 @@ class AmountEdit(QLineEdit):
 
     def _normalize(self) -> None:
         try:
-            self.set_value(self.value())
+            value = self.value()
         except InputError:
             return
+        # Written another way it is the same amount, so nobody needs to hear of a change.
+        blocked = self.blockSignals(True)
+        self.set_value(value)
+        self.blockSignals(blocked)
 
 
 def _scroll_past(field: QWidget, event: QWheelEvent, handle: Callable[[QWheelEvent], None]) -> None:

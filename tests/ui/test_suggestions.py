@@ -440,3 +440,16 @@ def test_the_list_opens_under_the_field(coffee, new_expense) -> None:
     edit, popup = form.description_edit, form.description_edit.popup
     below = edit.mapToGlobal(QPoint(0, edit.height()))
     assert abs(popup.x() - below.x()) <= 2 and popup.width() == edit.width()
+
+
+def test_leaving_the_amount_does_not_ask_twice(coffee, new_expense, settle, qtbot) -> None:
+    form = new_expense()
+    form.description_edit.setText("Café")
+    form.description_edit.decided.emit()
+    _type(form.amount_edit, "25000")
+    form.accept_button.click()
+    settle()
+    assert form.accept_button.text() == "Guardar igual"
+    form.amount_edit.editingFinished.emit()  # The field writes «25.000»: the same amount.
+    assert form.amount_edit.text() == "25.000"
+    assert form.is_confirmed and form.accept_button.text() == "Guardar igual"
