@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "money-console"
-version = "0.6.1"
+version = "1.0.0"
 description = "Local, offline-first desktop app for mindful personal finance management inspired by the Kakeibo method."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -21,7 +21,7 @@ keywords = [
     "postgresql",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: End Users/Desktop",
     "License :: OSI Approved :: MIT License",
     "Natural Language :: Spanish",
