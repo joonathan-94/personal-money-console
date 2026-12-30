@@ -26,7 +26,7 @@ El botón al pie del menú cambia el aspecto:
 - **Automático**: claro u oscuro, según Windows.
 - **Claro**: papel cálido y verde, sin blanco puro.
 - **Oscuro**: gris pizarra con verde salvia y arena. Emite muy poca luz azul.
-- **Matrix RGB**: consola con luces verdes, celestes y moradas. Tres sombras junto a **Ayuda** acompañan el mes: se ilumina la primera al comienzo, la segunda a la mitad y la tercera al cierre. En el panel de lluvia del menú aparecen la fecha y el día del mes; si no lo ves, agranda la ventana.
+- **Matrix RGB**: consola con luces verdes, celestes y moradas. Tres sombras junto a **Ayuda** acompañan el mes: despierta la primera al comienzo, la segunda a la mitad y la tercera al cierre; las que faltan duermen. Si pasas el ratón sobre una te saca la lengua, y si haces clic se esconde un momento. Siguen al ratón con la mirada. Si prefieres otras figuras, deja tus imágenes `1.png`, `2.png` y `3.png` en la carpeta `%LOCALAPPDATA%\money_console\sombras` y vuelve a abrir la aplicación. En el panel de lluvia del menú aparecen la fecha y el día del mes; si no lo ves, agranda la ventana. De vez en cuando cae entre la lluvia una bola pequeña y, después de la fecha, aparece otra que se balancea tres veces antes de cerrarse. A ratos pasan de visita un duende eléctrico y dos gatos amigos de las monedas; haz clic en el panel para llamar al siguiente. En los temas claro y oscuro, en ese lugar del menú saluda un maneki-neko, el gato de la fortuna; si haces clic, lanza una moneda. Otro se asoma al iniciar sesión y se tapa los ojos mientras escribes la contraseña, y uno más te acompaña en este manual: haz clic en él para un consejo.
 
 `Ctrl+Shift+T` pasa al siguiente.
 

@@ -290,7 +290,7 @@ Los planes de PostgreSQL usan los índices existentes donde conviene, por lo que
 
 Se repite con `demo_seed --extra-movements 50000` y `scripts/measure_performance.py`.
 
-**Prueba del ejecutable** (diciembre de 2026): ZIP extraído en una carpeta limpia, sin Python en el `PATH` y con configuración aislada. Se validaron diagnóstico, contraseña incorrecta, migraciones, primer y segundo inicio y las diez secciones. No se probó en otro equipo ni con otro usuario de Windows. La prueba se repitió con la versión 0.2.0, que además recuerda el tema: la carpeta bajó de 169 a 102 MB y el ZIP, de 85 a 47 MB.
+**Prueba del ejecutable** (diciembre de 2026): ZIP extraído en una carpeta limpia, sin Python en el `PATH` y con configuración aislada. Se validaron diagnóstico, contraseña incorrecta, migraciones, primer y segundo inicio y las diez secciones. No se probó en otro equipo ni con otro usuario de Windows. La prueba se repitió con la versión 0.2.0, que además recuerda el tema: la carpeta bajó de 169 a 102 MB y el ZIP, de 85 a 47 MB. En la 0.6.1 se dejaron fuera las partes de Qt y de Python que el programa no usa, y las bibliotecas que se colaban desde el `PATH` del equipo que compila: la carpeta bajó de 99 a 86 MB, el ZIP de 47 a 39 MB y el instalador de 38 a 31 MB.
 
 **Checklist de cierre MVP**
 - [x] Fases F0–F7 cerradas y fusionadas en `main`.
@@ -365,6 +365,7 @@ Demostrables en GitHub, sin esperar al final:
 | 0.4.0 | Usuarios con finanzas separadas, roles e inicio de sesión | Publicada |
 | 0.5.0 | Nuevo diseño, animaciones, primeros pasos guiados y manual de ayuda integrado | Publicada |
 | 0.6.0 | Optimización general (9.2), movimientos recurrentes, plan del mes, opciones de lectura, historial de actividad, tarjetas con corte y pago, sugerencias y avisos | Publicada |
+| 0.6.1 | Descarga más liviana y nuevas animaciones de los temas claro y Matrix RGB, y pequeños personajes en cada tema | Publicada |
 | 1.0.0 | Ajustes finales y revisión completa | Pendiente |
 
 Cada versión es utilizable por sí sola, por lo que el orden puede cambiar al terminar cualquiera.
