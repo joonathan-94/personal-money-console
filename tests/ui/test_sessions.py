@@ -200,7 +200,7 @@ def test_settings_of_the_system_are_only_for_administrators(qtbot, context, admi
     assert dialog.tabs.isTabVisible(dialog.tabs.count() - 1) is is_admin
 
 
-def test_the_cat_at_the_sign_in_does_not_look_at_the_password(qtbot) -> None:
+def test_the_cat_at_the_sign_in_does_not_look_at_the_password(qtbot, monkeypatch) -> None:
     dialog = LoginDialog(None, None)
     qtbot.addWidget(dialog)
     dialog.show()
@@ -211,9 +211,9 @@ def test_the_cat_at_the_sign_in_does_not_look_at_the_password(qtbot) -> None:
         place = button.geometry().translated(dialog.buttons.pos())
         assert not place.intersects(cat.geometry())
     assert not cat.is_hiding
-    dialog.password_edit.setFocus()
     dialog.password_edit.setText("secreta")
-    qtbot.waitUntil(lambda: dialog.password_edit.hasFocus(), timeout=1000)
+    # Only the active window has the focus, and the tests cannot count on being it.
+    monkeypatch.setattr(dialog.password_edit, "hasFocus", lambda: True)
     for _ in range(6):
         cat._advance()
     assert cat.covered == pytest.approx(1)
