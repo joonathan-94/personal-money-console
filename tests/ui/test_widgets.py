@@ -14,6 +14,7 @@ from money_console.application import AccountInput
 from money_console.domain.enums import AccountType, CurrencyUnit, KakeiboGroup, MovementKind
 from money_console.presentation import rates_page
 from money_console.presentation.login_dialogs import LoginDialog, RecoverDialog
+from money_console.presentation.motion import motion
 from money_console.presentation.palettes import ThemeName, Tone
 from money_console.presentation.rates_page import RatesPage
 from money_console.presentation.theme import apply_theme, tone_color
@@ -186,3 +187,18 @@ def test_rows_never_cover_the_rounded_border(window, qapp, settle, theme) -> Non
     assert not visible.contains(area.bottomLeft())
     table.resize(table.width(), table.height() + 30)
     assert table.viewport().mask().contains(area.bottomLeft()), "It follows the size."
+
+
+def test_bars_fill_up_when_their_figures_arrive(qtbot) -> None:
+    table = RecordTable(
+        (Column("Uso", lambda r: f"{r.percent} %", percent=lambda r: r.percent),), stretch=0
+    )
+    qtbot.addWidget(table)
+    table.show()
+    motion().enabled = True
+    try:
+        table.set_records([SimpleNamespace(id=1, percent=Decimal(50))])
+        qtbot.waitUntil(lambda: table.bar_fill < 1, timeout=1000)
+        qtbot.waitUntil(lambda: table.bar_fill == 1, timeout=2000)
+    finally:
+        motion().enabled = False

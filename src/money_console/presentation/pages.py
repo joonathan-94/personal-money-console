@@ -32,11 +32,11 @@ from money_console.presentation.formatting import (
     format_period,
 )
 from money_console.presentation.help import open_help
+from money_console.presentation.matrix_effects import ConsoleHeading
 from money_console.presentation.month_shadows import MonthShadows
 from money_console.presentation.movement_dialog import MovementLookups
 from money_console.presentation.palettes import Tone
 from money_console.presentation.task_runner import LatestTask, TaskRunner
-from money_console.presentation.theme import Heading
 from money_console.presentation.transfer_dialog import (
     CardPayment,
     TransferDialog,
@@ -85,8 +85,10 @@ class Page(QWidget):
             lambda: self.activity_requested.emit(self.history_types)
         )
         header = QHBoxLayout()
-        header.addWidget(Heading(self.title, self), 1)
-        header.addWidget(MonthShadows(self))
+        header.addWidget(ConsoleHeading(self.title, self), 1)
+        shadows = MonthShadows(self)
+        shadows.use_pictures(context.paths.config_dir / "sombras")
+        header.addWidget(shadows)
         header.addWidget(self.history_button)
         header.addWidget(self.help_button)
         self.page_layout.addLayout(header)

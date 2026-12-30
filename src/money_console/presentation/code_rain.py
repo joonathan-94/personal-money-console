@@ -1,5 +1,8 @@
 """Panel of the console theme: characters that fall at two depths and write the date.
 
+Between phrases a ball catches one of the shadows, and now and then something else shows
+up (`rain_guests`). A click on the panel calls a visitor.
+
 Every character is drawn once, with its glow, in a strip of pictures. A frame only places
 those pictures, tints them with one gradient and adds the bright heads on top, so it stays
 smooth without keeping the processor busy.
@@ -7,6 +10,7 @@ smooth without keeping the processor busy.
 
 from __future__ import annotations
 
+import math
 import random
 from calendar import monthrange
 from dataclasses import dataclass, field
@@ -17,18 +21,24 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QLinearGradient,
+    QMouseEvent,
     QPainter,
     QPainterPath,
     QPaintEvent,
     QPen,
     QPixmap,
+    QResizeEvent,
 )
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from money_console.presentation.capture_ball import draw_ball
 from money_console.presentation.formatting import MONTH_NAMES
+from money_console.presentation.maneki_neko import ManekiNeko
 from money_console.presentation.matrix_effects import FIRST_HUE, LAST_HUE, Animation, wave_hue
 from money_console.presentation.motion import motion
 from money_console.presentation.palettes import Look
+from money_console.presentation.rain_guests import Guests
+from money_console.presentation.shadow_creatures import BOX, Pose, draw_creature
 from money_console.presentation.theme import MATRIX_FONTS, is_matrix, shown_look
 
 FRAME_MS = 50
@@ -44,6 +54,10 @@ SURGE_SECONDS = 0.9
 # Moments of a phrase, in seconds since the previous one ended.
 WRITE, HOLD, ERASE, REST = 5.0, 7.0, 10.5, 12.0
 SCRAMBLE = 0.45  # How long each letter looks for its place.
+CAUGHT_RADIUS = 15.0
+CAUGHT_LIGHT = 0.85
+# Moments of the caught ball, within the ones of a phrase.
+APPEARS, WOBBLES, WOBBLE, CLICK = 1.0, WRITE + 1.4, 1.1, WRITE + 4.8
 
 
 @dataclass(slots=True)
@@ -175,6 +189,19 @@ class _Phrase:
         return True, 1.0
 
 
+def caught_pose(clock: float) -> tuple[float, float, float]:
+    """Return the light, the size and the turn of the caught ball at a moment of its scene."""
+    since = clock - WRITE
+    light = max(0.0, min(since / APPEARS, (REST - clock) / APPEARS, 1.0))
+    arrival = max(0.0, min(since / APPEARS, 1.0))
+    size = 0.6 + 0.4 * arrival
+    angle = -180.0 * (1 - arrival) ** 2
+    number, part = divmod(clock - WOBBLES, WOBBLE)
+    if 0 <= number < 3 and part < 0.7:  # Three times, with a rest after each one.
+        angle += 22 * math.sin(2 * math.pi * part / 0.7)
+    return light, size, angle
+
+
 def phrases(today: date) -> tuple[str, ...]:
     month = MONTH_NAMES[today.month - 1][:3].upper()
     days = monthrange(today.year, today.month)[1]
@@ -193,7 +220,6 @@ class CodeRain(QWidget):
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._layers = (
             _Layer(QSize(8, 10), 8, 0.45, (3, 7), (8, 16), 1.0),
             _Layer(QSize(11, 13), 12, 1.0, (5, 12), (8, 18), 0.85),
@@ -203,12 +229,15 @@ class CodeRain(QWidget):
         self._letters = QPixmap()
         self._heads = QPixmap()
         self._drawn_for: tuple[QSize, float, Look] | None = None
+        self.guests = Guests()
+        self._is_new = True  # Nothing has been written since the panel was prepared.
         self._turn = 0.0  # Of the colors.
         self._surge = 0.0
         self._phrase_number = 0
         self._phrase = _Phrase("")
         self._clock = QElapsedTimer()
         self.animation = Animation(self, self._advance, FRAME_MS)
+        self.lucky = ManekiNeko(self)  # What the other themes put in this space.
 
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(0, 0)
@@ -221,6 +250,14 @@ class CodeRain(QWidget):
         area = self.rect().adjusted(MARGIN, 2, -MARGIN, 0)
         seen = is_matrix() and motion().enabled and area.height() >= MIN_HEIGHT
         return area if seen else QRect()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self.lucky.setGeometry(self.rect())
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and not self.panel().isEmpty():
+            self.guests.call()
 
     def surge(self) -> None:
         """Let the rain answer to what the person has just done."""
@@ -240,10 +277,18 @@ class CodeRain(QWidget):
             layer.move(seconds * (1 + 1.6 * self._surge))
         self._turn = (self._turn + seconds / 24) % 1.0
         self._phrase.clock += seconds
-        if self._phrase.is_over or not self._phrase.text:
-            texts = phrases(date.today())
-            self._phrase = _Phrase(texts[self._phrase_number % len(texts)])
-            self._phrase_number += 1
+        if self._phrase.is_over or self._is_new:
+            self._next_scene()
+        self.guests.move(seconds, panel.size())
+        self.update(panel)
+
+    def _next_scene(self) -> None:
+        """Write the next phrase; after the last one, the ball without any."""
+        texts = (*phrases(date.today()), "")
+        self._phrase = _Phrase(texts[self._phrase_number % len(texts)])
+        self._phrase_number += 1
+        self._is_new = False
+        if self._phrase.text:
             self._letters = _draw_strip(
                 self._phrase.text,
                 LETTER,
@@ -251,7 +296,6 @@ class CodeRain(QWidget):
                 self.devicePixelRatioF(),
                 QColor(shown_look().accent),
             )
-        self.update(panel)
 
     def _prepare(self, size: QSize) -> None:
         """Draw once what does not change from one frame to the next."""
@@ -271,6 +315,8 @@ class CodeRain(QWidget):
         self._canvas.setDevicePixelRatio(ratio)
         self._glass = _draw_glass(size, ratio, look)
         self._phrase = _Phrase("")
+        self._is_new = True
+        self.guests.leave()
 
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
         panel = self.panel()
@@ -285,7 +331,12 @@ class CodeRain(QWidget):
         painter.drawRoundedRect(panel, look.radius, look.radius)
         self._draw_rain()
         painter.drawPixmap(panel.topLeft(), self._canvas)
-        self._draw_phrase(painter, QRectF(panel), look)
+        self.guests.draw_behind(painter, QRectF(panel), look)
+        if self._phrase.text:
+            self._draw_phrase(painter, QRectF(panel), look)
+        elif not self._is_new:
+            self._draw_caught(painter, QRectF(panel), look)
+        self.guests.draw_front(painter, QRectF(panel), look)
         painter.drawPixmap(panel.topLeft(), self._glass)
 
     def _draw_rain(self) -> None:
@@ -331,16 +382,12 @@ class CodeRain(QWidget):
         presence = self._phrase.presence
         if presence <= 0:
             return
+        # It goes up to leave the floor to whoever is visiting.
+        area = area.translated(0, -0.22 * area.height() * self.guests.presence)
         count = len(self._phrase.text)
         left = area.center().x() - count * LETTER.width() / 2
         top = area.center().y() - LETTER.height() / 2
-        # The rain goes dark behind the letters, so they can be read.
-        shade = QColor(look.window)
-        band = QLinearGradient(0, top - 12, 0, top + LETTER.height() + 12)
-        for position, dark in ((0, 0.0), (0.3, 0.86), (0.7, 0.86), (1, 0.0)):
-            shade.setAlphaF(dark * presence)
-            band.setColorAt(position, shade)
-        painter.fillRect(QRectF(area.left(), top - 12, area.width(), LETTER.height() + 24), band)
+        _darken_behind(painter, area, LETTER.height() + 24, presence, look)
         near = self._layers[-1]
         letters = _pieces(count, LETTER, self._letters.devicePixelRatio())
         for position in range(count):
@@ -355,6 +402,71 @@ class CodeRain(QWidget):
                 piece = near.pieces[_any_glyph()]
                 painter.drawPixmap(QPointF(x - GLOW, top - GLOW + 2), self._heads, piece)
         painter.setOpacity(1.0)
+
+    def _draw_caught(self, painter: QPainter, area: QRectF, look: Look) -> None:
+        """A ball that arrives, moves three times and stays still with a few sparks."""
+        clock = self._phrase.clock
+        light, size, angle = caught_pose(clock)
+        if light <= 0:
+            return
+        grown = CAUGHT_RADIUS * min(max(area.height() / 108, 1.0), 1.5)  # With the panel.
+        radius = min(grown, area.height() * 0.26) * size
+        _darken_behind(painter, area, 3.2 * radius, light, look)
+        center = area.center()
+        base = center + QPointF(0, radius)  # It wobbles on the floor, not on its center.
+        painter.save()
+        painter.setOpacity(light * CAUGHT_LIGHT)
+        painter.translate(base)
+        painter.rotate(angle)
+        painter.translate(-base)
+        draw_ball(painter, center, radius, 0, look)
+        painter.restore()
+        self._draw_prey(painter, center, radius, look)
+        burst = (clock - CLICK) / 0.9
+        if not 0 <= burst < 1:
+            return
+        color = QColor(look.accent)
+        color.setAlphaF((1 - burst) * light)
+        painter.setPen(QPen(color, 1.5))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(center, radius * (1 + 1.1 * burst), radius * (1 + 1.1 * burst))
+        for side, height, reach in ((-1, -0.9, 1.9), (1, -1.1, 2.2), (-1, 0.5, 2.4), (1, 0.7, 1.8)):
+            spark = center + QPointF(side * radius * (reach + burst), height * radius * (1 + burst))
+            arm = 3.5 * (1 - burst)
+            painter.drawLine(spark - QPointF(arm, 0), spark + QPointF(arm, 0))
+            painter.drawLine(spark - QPointF(0, arm), spark + QPointF(0, arm))
+        painter.setPen(Qt.PenStyle.NoPen)
+
+    def _draw_prey(self, painter: QPainter, center: QPointF, radius: float, look: Look) -> None:
+        """A shadow, each in its turn, that is pulled in and disappears inside the ball."""
+        part = (self._phrase.clock - WRITE) / (WOBBLES - WRITE)
+        if not 0 <= part < 1:
+            return
+        pull = part * part * part
+        side = (1 - pull) * (radius * 3.2)
+        size = (1 - pull) * 1.7 * radius
+        place = center + QPointF(side, -radius * 0.5 * (1 - pull) + 3 * math.sin(part * 9))
+        painter.save()
+        painter.setOpacity(min(part * 4, 1.0) * CAUGHT_LIGHT)
+        painter.translate(place)
+        painter.scale(size / BOX, size / BOX)
+        painter.translate(-BOX / 2, -BOX / 2)
+        stage = (self._phrase_number // (len(phrases(date.today())) + 1) - 1) % 3
+        draw_creature(painter, stage, Pose(time=self._phrase.clock, gaze=-1.0), look)
+        painter.restore()
+
+
+def _darken_behind(
+    painter: QPainter, area: QRectF, height: float, presence: float, look: Look
+) -> None:
+    """Dim the rain across the middle, so what is in front of it can be seen."""
+    top = area.center().y() - height / 2
+    shade = QColor(look.window)
+    band = QLinearGradient(0, top, 0, top + height)
+    for position, dark in ((0, 0.0), (0.3, 0.86), (0.7, 0.86), (1, 0.0)):
+        shade.setAlphaF(dark * presence)
+        band.setColorAt(position, shade)
+    painter.fillRect(QRectF(area.left(), top, area.width(), height), band)
 
 
 def _draw_glass(size: QSize, ratio: float, look: Look) -> QPixmap:

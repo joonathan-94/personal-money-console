@@ -198,3 +198,23 @@ def test_settings_of_the_system_are_only_for_administrators(qtbot, context, admi
     is_admin = role is Role.ADMIN
     assert dialog.lock_spin.isVisible() is is_admin
     assert dialog.tabs.isTabVisible(dialog.tabs.count() - 1) is is_admin
+
+
+def test_the_cat_at_the_sign_in_does_not_look_at_the_password(qtbot) -> None:
+    dialog = LoginDialog(None, None)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    qtbot.wait(50)
+    cat = dialog.cat
+    assert dialog.rect().contains(cat.geometry())
+    for button in dialog.buttons.buttons():
+        place = button.geometry().translated(dialog.buttons.pos())
+        assert not place.intersects(cat.geometry())
+    assert not cat.is_hiding
+    dialog.password_edit.setFocus()
+    dialog.password_edit.setText("secreta")
+    qtbot.waitUntil(lambda: dialog.password_edit.hasFocus(), timeout=1000)
+    for _ in range(6):
+        cat._advance()
+    assert cat.covered == pytest.approx(1)
+    cat.grab()

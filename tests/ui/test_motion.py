@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QVariantAnimation
 from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
-from money_console.presentation.motion import PageFade, Ripple, motion
+from money_console.presentation.matrix_effects import ConsoleHeading
+from money_console.presentation.motion import CodeWipe, PageFade, Ripple, Unfold, motion
 from money_console.presentation.palettes import LOOKS, ThemeName
 from money_console.presentation.theme import apply_theme
 from money_console.presentation.widgets import ChoiceBox
@@ -73,3 +74,38 @@ def test_nothing_moves_when_turned_off(window, qtbot) -> None:
     assert window.stack.currentIndex() == 1
     assert not window.button.findChildren(Ripple)
     assert not window.stack.findChildren(PageFade)
+
+
+@pytest.mark.ui
+@pytest.mark.parametrize(
+    ("theme", "kind"),
+    [(ThemeName.LIGHT, Unfold), (ThemeName.DARK, PageFade), (ThemeName.MATRIX, CodeWipe)],
+)
+def test_each_theme_changes_section_in_its_way(window, qapp, qtbot, theme, kind) -> None:
+    apply_theme(qapp, theme)
+    motion().show_page(window.stack, window.stack.widget(1))
+    (overlay,) = window.stack.findChildren(PageFade)
+    assert type(overlay) is kind
+    overlay.findChildren(QVariantAnimation)[0].pause()
+    for progress in (0.0, 0.2, 0.6, 1.0):
+        overlay.progress = progress
+        overlay.grab()  # It can be painted all the way.
+
+
+@pytest.mark.ui
+def test_the_console_title_is_deciphered_and_ends_readable(window, qapp, qtbot) -> None:
+    apply_theme(qapp, ThemeName.MATRIX)
+    heading = ConsoleHeading("Mis cuentas", window)
+    heading.show()
+    assert heading.accessibleName() == "Mis cuentas", "Read in full from the start."
+    qtbot.waitUntil(lambda: heading.text() != "> Mis cuentas_", timeout=1000)
+    qtbot.waitUntil(lambda: heading.text() == "> Mis cuentas_", timeout=2000)
+
+
+@pytest.mark.ui
+def test_the_title_stays_still_without_animations(window, qapp) -> None:
+    apply_theme(qapp, ThemeName.MATRIX)
+    motion().set_enabled(False)
+    heading = ConsoleHeading("Mis cuentas", window)
+    heading.show()
+    assert heading.text() == "> Mis cuentas_"

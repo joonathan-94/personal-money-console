@@ -321,6 +321,21 @@ def test_every_section_is_in_sight_and_the_mark_reaches_it(window, qtbot, settle
     settle()
 
 
+@pytest.mark.parametrize("theme", [ThemeName.LIGHT, ThemeName.DARK])
+def test_the_mark_of_the_menu_stretches_only_in_the_light_theme(window, qapp, theme) -> None:
+    window.set_theme(theme)
+    menu = window.navigation
+    start = menu.mark_area()
+    window.open_section("Metas")
+    menu._from = start
+    menu._move_mark(0.4)
+    height = menu.mark_area().height()
+    assert (menu._mark.height() > height + 1) == (theme == ThemeName.LIGHT)
+    assert start.top() < menu._mark.top() + menu._mark.height() / 2 < menu.mark_area().bottom()
+    menu._move_mark(1.0)
+    assert menu._mark == menu.mark_area()
+
+
 @pytest.mark.parametrize("animated", [True, False])
 def test_the_window_dims_behind_a_form(window, movements, open_form, qtbot, animated) -> None:
     motion().enabled = animated

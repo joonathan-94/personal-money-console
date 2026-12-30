@@ -554,6 +554,11 @@ class ToneLabel(QLabel):
         self.setPalette(palette)
 
 
+def is_light() -> bool:
+    """True when the theme on screen is the light one, chosen or given by Windows."""
+    return not is_matrix() and QColor(shown_look().window).lightness() > 128
+
+
 class Heading(QLabel):
     """Title of a page, written like a prompt in the console theme."""
 
