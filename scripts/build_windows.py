@@ -22,9 +22,19 @@ DIST = ROOT / "dist"
 PRESENTATION = ROOT / "src" / "money_console" / "presentation"
 ASSETS = PRESENTATION / "assets"
 # Development tools and libraries that some dependency would drag in without using them.
-EXCLUDED = ("tkinter", "pytest", "IPython", "numpy", "PIL", "PySide6.QtQml", "PySide6.QtQuick")
-# Parts of Qt that this program never uses: software OpenGL and the Direct2D backend.
-UNUSED_FILES = ("opengl32sw.dll", "plugins/platforms/qdirect2d.dll")
+EXCLUDED = (
+    *("tkinter", "pytest", "IPython", "numpy", "PIL", "pygments", "setuptools", "pydoc_data"),
+    *("sqlite3", "PySide6.QtNetwork", "PySide6.QtQml", "PySide6.QtQuick"),
+)
+# Parts of Qt that this program never uses: software OpenGL, other ways to draw the windows,
+# the network with its encryption, and image formats besides the icon and the drawings.
+UNUSED_FILES = (
+    "opengl32sw.dll",
+    *("Qt6Network.dll", "plugins/generic"),  # The touch plugin is what still needs it.
+    *(f"plugins/platforms/q{name}.dll" for name in ("direct2d", "minimal", "offscreen")),
+    *(f"plugins/imageformats/q{name}.dll" for name in ("gif", "icns", "jpeg", "tga", "tiff")),
+    *(f"plugins/imageformats/q{name}.dll" for name in ("wbmp", "webp")),
+)
 TRANSLATION = "qtbase_es.qm"
 
 
@@ -45,13 +55,23 @@ def _find_inno_setup() -> str | None:
 def _remove_unused_files(qt: Path) -> None:
     """Fail when a file is missing: a new version of Qt may have moved it."""
     for name in UNUSED_FILES:
-        (qt / name).unlink()
+        unused = qt / name
+        if unused.is_dir():
+            shutil.rmtree(unused)
+        else:
+            unused.unlink()
     translations = qt / "translations"
     if not (translations / TRANSLATION).is_file():
         raise FileNotFoundError(translations / TRANSLATION)
     for file in translations.glob("*.qm"):
         if file.name != TRANSLATION:
             file.unlink()
+
+
+def _system_path_only() -> dict[str, str]:
+    """PyInstaller takes libraries from PATH, such as the OpenSSL that comes with Git."""
+    windows = Path(os.environ["SYSTEMROOT"])
+    return os.environ | {"PATH": os.pathsep.join((str(windows / "System32"), str(windows)))}
 
 
 def _write_version_file(path: Path) -> None:
@@ -105,7 +125,7 @@ def main() -> int:
         *("--distpath", str(DIST), "--workpath", str(BUILD), "--specpath", str(BUILD)),
         str(ROOT / "src" / "money_console" / "__main__.py"),
     ]
-    subprocess.run(command, check=True, cwd=ROOT)  # noqa: S603
+    subprocess.run(command, check=True, cwd=ROOT, env=_system_path_only())  # noqa: S603
 
     application = DIST / NAME
     _remove_unused_files(application / "_internal" / "PySide6")
@@ -124,6 +144,7 @@ def main() -> int:
         check=True,
     )
     installer = DIST / f"money-console-{__version__}-setup.exe"
+    shutil.rmtree(BUILD.parent)  # Only kept when something fails, to find out why.
     size = sum(file.stat().st_size for file in application.rglob("*") if file.is_file())
     print(f"Folder: {application} ({size / 1e6:.0f} MB)")
     print(f"ZIP: {archive} ({Path(archive).stat().st_size / 1e6:.0f} MB)")
